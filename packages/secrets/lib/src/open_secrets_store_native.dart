@@ -11,33 +11,45 @@ Future<SecretsStore> openSecretsStore() async {
 }
 
 Future<bool> _linuxSecretServiceAvailable() async {
-  if (Platform.environment['DBUS_SESSION_BUS_ADDRESS']?.isNotEmpty != true) {
+  final address = Platform.environment['DBUS_SESSION_BUS_ADDRESS']?.trim();
+  if (address == null || address.isEmpty) {
     return false;
   }
-  Future<ProcessResult> call(String method, [List<String> args = const []]) =>
+  Future<ProcessResult> call(String path, String method, List<String> args) =>
       Process.run('gdbus', [
         'call',
-        '--session',
+        '--address',
+        address,
         '--timeout',
         '3',
         '--dest',
-        'org.freedesktop.DBus',
-        '--object-path',
-        '/org/freedesktop/DBus',
-        '--method',
-        'org.freedesktop.DBus.$method',
         'org.freedesktop.secrets',
+        '--object-path',
+        path,
+        '--method',
+        method,
         ...args,
       ]);
-  Future<bool> hasOwner() async {
-    final result = await call('NameHasOwner');
-    return result.exitCode == 0 && '${result.stdout}'.trim() == '(true,)';
-  }
 
   try {
-    if (await hasOwner()) return true;
-    final result = await call('StartServiceByName', ['0']);
-    return result.exitCode == 0 && await hasOwner();
+    // An activatable or owned name says nothing about collection readiness.
+    // This read-only probe never asks libsecret to create or unlock a keyring.
+    final alias = await call(
+      '/org/freedesktop/secrets',
+      'org.freedesktop.Secret.Service.ReadAlias',
+      ['default'],
+    );
+    if (alias.exitCode != 0) return false;
+    final collection = RegExp(r"^\(objectpath '(/[A-Za-z0-9_/]+)',\)$")
+        .firstMatch('${alias.stdout}'.trim())
+        ?.group(1);
+    if (collection == null) return false;
+    final locked = await call(
+      collection,
+      'org.freedesktop.DBus.Properties.Get',
+      ['org.freedesktop.Secret.Collection', 'Locked'],
+    );
+    return locked.exitCode == 0 && '${locked.stdout}'.trim() == '(<false>,)';
   } on ProcessException {
     // Do not call libsecret when the session bus cannot be checked safely.
     return false;
