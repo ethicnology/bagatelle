@@ -107,6 +107,80 @@ void main() {
   });
 
   testWidgets(
+    'Narrow amounts step down to text without shrinking below floors',
+    (tester) async {
+      final amount = sats(7000);
+      for (final (width, hasMark) in [
+        (390.0, true),
+        (105.0, true),
+        (70.0, false),
+        (35.0, false),
+      ]) {
+        await pumpKit(
+          tester,
+          Center(
+            child: SizedBox(
+              width: width,
+              child: KitFormattedAmount(
+                amount: amount,
+                style: const TextStyle(fontSize: 38),
+              ),
+            ),
+          ),
+        );
+        final mark = find.byType(KitBitcoinGlyph);
+        expect(mark, hasMark ? findsOneWidget : findsNothing);
+        if (hasMark) {
+          expect(
+            tester.widget<KitBitcoinGlyph>(mark).fontSize,
+            greaterThanOrEqualTo(16),
+          );
+        } else {
+          expect(
+            find.text('7\u202F000\u00A0sats', findRichText: true),
+            findsOneWidget,
+          );
+        }
+        final text = find.descendant(
+          of: find.byType(KitFormattedAmount),
+          matching: find.byType(Text),
+        );
+        expect(
+          tester.widget<Text>(text).style!.fontSize,
+          greaterThanOrEqualTo(11.5),
+        );
+        expect(find.byType(FittedBox), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'An expense shows one amount and preserves the rest in semantics',
+    (tester) async {
+      await pumpKit(
+        tester,
+        Center(
+          child: KitExpenseListTile(
+            title: 'Train',
+            payer: 'Nadia',
+            amount: euro(2000),
+            frozenSats: sats(7000),
+            verification: VerificationStatus.payeeConfirmed,
+          ),
+        ),
+      );
+      expect(find.byType(KitFormattedAmount), findsOneWidget);
+      expect(find.text('Train'), findsOneWidget);
+      expect(find.text('Payé par Nadia'), findsOneWidget);
+      expect(find.text('✓ Confirmé'), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp(r'20,00 euros.*7 000 satoshis.*Confirmé')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'Tab list excludes the add command; keyboard activates each control',
     (tester) async {
       final activations = <Object>[];
@@ -147,6 +221,28 @@ void main() {
       expect(activations, [KitTab.expenses, KitTab.balances, 'add']);
     },
   );
+
+  test('Only HTTPS and loopback HTTP invitations are accepted', () {
+    for (final authority in ['localhost:8080', '127.0.0.1', '[::1]:3000']) {
+      final link = Uri.parse('http://$authority/#invite');
+      expect(KitGroupInvite(link).link, link);
+    }
+    expect(
+      KitGroupInvite(Uri.parse('https://example.test/#invite')).link.scheme,
+      'https',
+    );
+    for (final authority in [
+      'example.test',
+      'localhost.example.test',
+      '192.168.0.1',
+      '127.0.0.2',
+    ]) {
+      expect(
+        () => KitGroupInvite(Uri.parse('http://$authority/#invite')),
+        throwsFormatException,
+      );
+    }
+  });
 
   testWidgets(
     'QR exists only on an invite and the text summary excludes its capability',
@@ -208,15 +304,14 @@ void main() {
       expect(find.byType(KitQrCode), findsNothing);
       await tester.tap(find.text('Joindre une preuve ▾'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Réf. on-chain txid:vout'));
+      await tester.enterText(find.byType(EditableText), '${'a' * 64}:0');
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(EditableText), 'référence-fictive:0');
-      await tester.tap(find.text('Marquer réglé').last);
+      await tester.tap(find.text("J'ai réglé").last);
       expect(records.single?.kind, KitEvidenceKind.onChainReference);
       expect(records.single?.shareTxid, isFalse);
       await tester.tap(find.text('□ Partager txid avec le groupe'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Marquer réglé').last);
+      await tester.tap(find.text("J'ai réglé").last);
       expect(records.last?.shareTxid, isTrue);
       expect(find.byType(KitQrCode), findsNothing);
     },

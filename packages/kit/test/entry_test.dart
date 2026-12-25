@@ -81,6 +81,22 @@ void main() {
       expect(raw, '4,50');
       await tap('⌫');
       expect(raw, '4,5');
+      expect(find.text('×'), findsOneWidget);
+      final grabber = find.descendant(
+        of: find.byType(KitSheetHeader),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SizedBox && widget.width == 36 && widget.height == 4,
+        ),
+      );
+      expect(grabber, findsOneWidget);
+      expect(tester.getSize(grabber), const Size(36, 4));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.text('Coller BOLT11'), findsNothing);
+      await tap('Payé par toi · Pour tous ›');
+      expect(find.text('Options & Répartition'), findsOneWidget);
+      expect(find.text('‹'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsOneWidget);
       await tap('Coller BOLT11');
       expect(pasted, 1);
       await tap('1×');
@@ -90,7 +106,10 @@ void main() {
       expect(find.text('Personne ne partage'), findsOneWidget);
       await tap('Tous');
       expect(weight, 1);
-      await tap('Dépense ▾');
+      await tap('‹');
+      expect(find.text('×'), findsOneWidget);
+      expect(find.text('4').hitTestable(), findsOneWidget);
+      await tap('Nouvelle dépense ▾');
       await tap('Avance à un ami');
       expect(kind, ExpenseKind.advance);
       expect(find.text('Camille'), findsNothing);

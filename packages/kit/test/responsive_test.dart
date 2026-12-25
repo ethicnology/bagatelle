@@ -5,15 +5,29 @@ import 'package:kit/kit.dart';
 import 'fixtures.dart';
 
 void main() {
-  for (final size in [const Size(360, 780), const Size(390, 844)]) {
-    testWidgets('All three entry chunks fit at $size', (tester) async {
+  for (final (size, detent) in [
+    (const Size(360, 780), 1.0),
+    (const Size(360, 780), .92),
+    (const Size(390, 844), 1.0),
+    (const Size(390, 844), .92),
+  ]) {
+    testWidgets('All three entry chunks fit at $size ($detent)', (
+      tester,
+    ) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
+      final height = (size.height * detent).roundToDouble();
       await pumpKit(
         tester,
-        sampleEntry(
-          controller,
-          amount: const KitAmount.draft('123456789012,90', KitPocket.eur),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            height: height,
+            child: sampleEntry(
+              controller,
+              amount: const KitAmount.draft('123456789012,90', KitPocket.eur),
+            ),
+          ),
         ),
         size: size,
       );
@@ -28,18 +42,68 @@ void main() {
       );
       for (final chunk in ['navigation', 'amount', 'keypad']) {
         final rect = tester.getRect(find.byKey(ValueKey('kit-entry-$chunk')));
-        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.top, greaterThanOrEqualTo(size.height - height));
         expect(rect.bottom, lessThanOrEqualTo(size.height));
       }
-      expect(find.text('Enregistrer').hitTestable(), findsOneWidget);
+      expect(find.text('Ajouter').hitTestable(), findsOneWidget);
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('kit-entry-shortcuts')))
+            .height,
+        48,
+      );
+      final keypad = find.byKey(const ValueKey('kit-entry-keypad'));
+      expect(
+        find.descendant(
+          of: keypad,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).border != null,
+          ),
+        ),
+        findsNothing,
+      );
     });
   }
 
+  for (final (height, scale, keyboard) in [
+    (639.0, 1.0, 0.0),
+    (780.0, 1.3, 0.0),
+    (780.0, 1.0, 330.0),
+  ]) {
+    testWidgets(
+      'Entry allows scrolling at height $height, scale $scale, inset $keyboard',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        await pumpKit(
+          tester,
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                viewInsets: EdgeInsets.only(bottom: keyboard),
+              ),
+              child: sampleEntry(controller),
+            ),
+          ),
+          size: Size(360, height),
+        );
+        expect(find.byType(SingleChildScrollView), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final (count, expectedWidth) in [
+    (1, 68.0),
     (2, 68.0),
-    (3, 56.0),
-    (4, 44.0),
-    (5, 36.0),
+    (3, 68.0),
+    (4, 56.0),
+    (5, 44.0),
+    (6, 36.0),
   ]) {
     testWidgets('$count totems at 320dp use $expectedWidth dp bars', (
       tester,
@@ -52,12 +116,21 @@ void main() {
         ),
         size: const Size(320, 640),
       );
+      final horizon = tester.getRect(
+        find.byKey(const ValueKey('kit-zero-horizon')),
+      );
+      expect(horizon.height, 2);
       var paintedBarArea = 0.0;
       for (final item in items) {
-        final bar = tester.getSize(
+        final bar = tester.getRect(
           find.byKey(ValueKey('kit-totem-bar-${item.id}')),
         );
         expect(bar.width, expectedWidth);
+        if (item.extent > 0) {
+          expect(bar.bottom, horizon.top);
+        } else {
+          expect(bar.top, horizon.bottom);
+        }
         paintedBarArea += bar.width * bar.height;
         final hit = tester.getSize(
           find
@@ -77,7 +150,9 @@ void main() {
     });
   }
 
-  testWidgets('Long sculpture scrolls to every individual', (tester) async {
+  testWidgets('Long sculpture discloses remaining balances without new bars', (
+    tester,
+  ) async {
     final items = sampleBalances(9);
     await pumpKit(
       tester,
@@ -87,13 +162,35 @@ void main() {
       size: const Size(320, 640),
     );
     final last = find.byKey(const ValueKey('kit-totem-bar-m8'));
-    expect(last.hitTestable(), findsNothing);
-    await tester.drag(
-      find.byType(SingleChildScrollView),
-      const Offset(-260, 0),
+    final bars = find.byWidgetPredicate(
+      (widget) => '${widget.key}'.contains('kit-totem-bar-'),
     );
+    expect(bars, findsNWidgets(6));
+    expect(last, findsNothing);
+    await tester.tap(find.text('+ 3 autres ▾'));
     await tester.pumpAndSettle();
-    expect(last.hitTestable(), findsOneWidget);
+    expect(find.text('Sacha'), findsOneWidget);
+    expect(bars, findsNWidgets(6));
+  });
+
+  testWidgets('A nonzero viewer stays visible ahead of larger balances', (
+    tester,
+  ) async {
+    final items = sampleBalances(9);
+    await pumpKit(
+      tester,
+      Center(
+        child: KitTotemSculpture(
+          balances: items,
+          viewerId: items.last.id,
+          onExplain: (_) {},
+        ),
+      ),
+      size: const Size(320, 640),
+    );
+    expect(find.byKey(const ValueKey('kit-totem-bar-m8')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kit-totem-bar-m5')), findsNothing);
+    expect(find.text('+ 3 autres ▾'), findsOneWidget);
   });
 
   testWidgets('Empty, settled and unresolved horizons stay distinct', (
@@ -171,8 +268,12 @@ void main() {
       );
       if (wide) {
         expect(
-          tester.getCenter(find.byKey(expensesKey)).dx,
-          lessThan(tester.getCenter(find.byKey(balancesKey)).dx),
+          tester.getCenter(find.byKey(balancesKey)).dx,
+          lessThan(tester.getCenter(find.byKey(expensesKey)).dx),
+        );
+        expect(
+          tester.getCenter(find.text('+ Nouvelle dépense')).dx,
+          greaterThan(tester.getCenter(find.byKey(balancesKey)).dx),
         );
       } else {
         expect(tester.getSize(find.byKey(expensesKey)).width, contentWidth);
