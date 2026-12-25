@@ -113,7 +113,10 @@ final class GroupSyncEngine {
       return Future.value(PublishResult.deferred);
     }
     return _poll = _serial(() async {
-      if (_relays.isEmpty) return PublishResult.noRelayAccepted;
+      if (_relays.isEmpty) {
+        await _pull();
+        return PublishResult.noRelayAccepted;
+      }
       _polling = true;
       try {
         if (_pollRelays.isEmpty) return PublishResult.deferred;
@@ -267,9 +270,10 @@ final class GroupSyncEngine {
 
   Future<void> _pull() async {
     final cursor = await _readCursor();
-    final tag = await _discoveryTag;
     final writer = _Writer.fromJson(await store.readWriter(groupId));
     final ownKey = await _keys.getOrCreateOuterNostrKeypair(groupId);
+    if (_relays.isEmpty) return;
+    final tag = await _discoveryTag;
     final own = {...writer.previousKeys, encodeLowerHex(ownKey.xOnlyPubkey32)};
     final matches = await Future.wait(
       _pollRelays.map(
