@@ -9,9 +9,7 @@ const _banned = {
   'cryptography_flutter',
   'sodium_libs',
   'freezed',
-  'freezed_annotation',
   'json_serializable',
-  'json_annotation',
   'get_it',
   'injectable',
   'dio',
@@ -21,6 +19,9 @@ const _banned = {
   'dart_nostr',
   'ndk',
 };
+
+// Build tools may resolve these transitively; workspace code cannot use them.
+const _bannedAnnotations = {'json_annotation', 'freezed_annotation'};
 
 const _members = {
   'packages/primitives': <String>{},
@@ -214,9 +215,24 @@ void _sources() {
       if (!isMember && path != 'pubspec.yaml') {
         _fail('Unexpected manifest: $path');
       }
+      for (final section in ['dependencies', 'dev_dependencies']) {
+        final banned = _bannedAnnotations.intersection(
+          _dependencies(manifest, section).keys.toSet(),
+        );
+        if (banned.isNotEmpty) {
+          _fail(
+            'Forbidden annotation dependencies in $path ($section): $banned',
+          );
+        }
+      }
     }
     if (!path.endsWith('.dart')) continue;
     final contents = File(path).readAsStringSync();
+    for (final annotation in _bannedAnnotations) {
+      if (contents.contains('package:$annotation/')) {
+        _fail('Forbidden annotation package URI in $path: $annotation');
+      }
+    }
     if (contents.contains(_material)) {
       _fail('Forbidden Material import in $path');
     }
