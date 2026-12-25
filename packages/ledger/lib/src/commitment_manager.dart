@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:primitives/primitives.dart';
 import 'package:webcrypto/webcrypto.dart';
 
+import 'commitment_platform_stub.dart'
+    if (dart.library.js_interop) 'commitment_platform_web.dart';
 import 'ledger_op.dart';
 
 const maxFieldOpeningUtf8Bytes = 256;
@@ -56,6 +59,9 @@ final class FieldOpening {
 
 abstract final class CommitmentManager {
   static Future<String> computeCommitmentHex(FieldOpening opening) async {
+    if (needsLocalCommitmentHmac) {
+      return encodeLowerHex(Uint8List.fromList(_localSign(opening)));
+    }
     final key = await HmacSecretKey.importRawKey(opening.salt32, Hash.sha256);
     return encodeLowerHex(await key.signBytes(_payload(opening)));
   }
@@ -66,6 +72,14 @@ abstract final class CommitmentManager {
       expected = decodeLowerHex(commitmentHex, length: 32);
     } on FormatException {
       return false;
+    }
+    if (needsLocalCommitmentHmac) {
+      final actual = _localSign(opening);
+      var difference = 0;
+      for (var i = 0; i < 32; i++) {
+        difference |= actual[i] ^ expected[i];
+      }
+      return difference == 0;
     }
     final key = await HmacSecretKey.importRawKey(opening.salt32, Hash.sha256);
     return key.verifyBytes(expected, _payload(opening));
@@ -98,4 +112,11 @@ abstract final class CommitmentManager {
 
   static Uint8List _payload(FieldOpening opening) =>
       commitmentPayload(opening.fieldId, utf8.encode(opening.value));
+
+  // Same protocol bytes and per-opening salt. This does not provide
+  // any fallback for group-secret cryptography.
+  static List<int> _localSign(FieldOpening opening) => crypto.Hmac(
+    crypto.sha256,
+    opening.salt32,
+  ).convert(_payload(opening)).bytes;
 }
