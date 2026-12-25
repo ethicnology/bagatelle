@@ -70,6 +70,8 @@ final class TimeTravelLine {
 final class GroupProjection {
   GroupProjection._({
     required this.genesis,
+    required Set<OpId> appliedTips,
+    required this.maxAppliedClock,
     required List<SignedLedgerOp> orderedOps,
     required Set<OpId> pending,
     required Map<MemberId, LedgerMemberSpec> members,
@@ -82,7 +84,8 @@ final class GroupProjection {
     required Map<OpId, Set<CommitmentFieldId>> redactions,
     required Set<OpId> voided,
     required List<(SignedLedgerOp, ExpenseAdded, RateSnapshot?)> spending,
-  }) : orderedOps = List.unmodifiable(orderedOps),
+  }) : appliedTips = Set.unmodifiable(appliedTips),
+       orderedOps = List.unmodifiable(orderedOps),
        pendingMissingParentOpIds = Set.unmodifiable(pending),
        members = Map.unmodifiable(members),
        _lines = Map.unmodifiable(
@@ -130,6 +133,10 @@ final class GroupProjection {
        _spending = List.unmodifiable(spending);
 
   final SignedLedgerOp? genesis;
+
+  /// Maximal admitted operations, following ancestry through rejected cores.
+  final Set<OpId> appliedTips;
+  final CoarseHlc? maxAppliedClock;
   final List<SignedLedgerOp> orderedOps;
   final Set<OpId> pendingMissingParentOpIds;
   final Map<MemberId, LedgerMemberSpec> members;
@@ -178,6 +185,11 @@ abstract final class GroupProjector {
     final genesis = dag.genesis;
     final created = genesis?.payload as GroupCreated?;
     final membership = _resolveMembership(dag, created);
+    final applied = <OpId>{
+      if (genesis != null) genesis.opId,
+      for (final records in membership.history.values)
+        for (final (op, _) in records) op.opId,
+    };
     final validExpenses = <OpId, SignedLedgerOp>{};
     final expenseAuthors = <OpId, MemberId>{};
     final requests = <String, SignedLedgerOp>{};
@@ -196,6 +208,7 @@ abstract final class GroupProjector {
               )) {
             validExpenses[op.opId] = op;
             expenseAuthors[op.opId] = author;
+            applied.add(op.opId);
           }
         case ExpenseRateFinalized(:final expenseOpId, :final rateSnapshot):
           final target = validExpenses[expenseOpId]?.payload as ExpenseAdded?;
@@ -235,12 +248,14 @@ abstract final class GroupProjector {
             );
             entry.declarations.add(op);
             declarations[op.opId] = (settlement: entry, declarer: author);
+            applied.add(op.opId);
           }
         default:
           break;
       }
     }
 
+    applied.addAll(requests.values.map((op) => op.opId));
     final winningRates = finalizations.map((expenseId, candidates) {
       final concurrent =
           candidates
@@ -250,6 +265,7 @@ abstract final class GroupProjector {
               )
               .toList()
             ..sort((a, b) => a.opId.compareTo(b.opId));
+      applied.add(concurrent.first.opId);
       return MapEntry(
         expenseId,
         (concurrent.first.payload as ExpenseRateFinalized).rateSnapshot,
@@ -311,12 +327,14 @@ abstract final class GroupProjector {
               acceptsEvidence: acceptsEvidence,
             ),
           );
+          applied.add(op.opId);
         case SettlementContested(:final settlementOpId):
           final binding = declarations[settlementOpId];
           if (binding != null &&
               dag.precedes(settlementOpId, op) &&
               isCounterparty(op, settlementOpId, binding.declarer)) {
             binding.settlement.events.add(_SettlementEvent(op, settlementOpId));
+            applied.add(op.opId);
           }
         case SettlementWithdrawn(:final settlementOpId):
           final binding = declarations[settlementOpId];
@@ -324,10 +342,12 @@ abstract final class GroupProjector {
               dag.precedes(settlementOpId, op) &&
               membership.signedBy(op, binding.declarer)) {
             binding.settlement.remove(settlementOpId, op);
+            applied.add(op.opId);
           }
         case OpVoided(:final targetOpId):
           final target = dag.byId[targetOpId];
           if (target == null || !canRemove(op, target)) continue;
+          applied.add(op.opId);
           if (declarations[targetOpId] case final binding?) {
             binding.settlement.remove(targetOpId, op);
             binding.settlement.voided.add(targetOpId);
@@ -343,6 +363,7 @@ abstract final class GroupProjector {
               canRemove(op, target) &&
               target.commitments.containsKey(fieldId)) {
             redacted.putIfAbsent(targetOpId, () => {}).add(fieldId);
+            applied.add(op.opId);
           }
         default:
           break;
@@ -477,8 +498,25 @@ abstract final class GroupProjector {
         entries.sort((a, b) => order[a.opId]!.compareTo(order[b.opId]!));
       }
     }
+    final tips = <OpId>{};
+    final covered = <OpId>{};
+    CoarseHlc? maxClock;
+    for (final op in dag.ordered.reversed) {
+      final admitted = applied.contains(op.opId);
+      if (admitted) {
+        if (!covered.contains(op.opId)) tips.add(op.opId);
+        if (maxClock == null || op.hlc.compareTo(maxClock) > 0) {
+          maxClock = op.hlc;
+        }
+      }
+      if (admitted || covered.contains(op.opId)) {
+        covered.addAll(op.causalParents);
+      }
+    }
     return GroupProjection._(
       genesis: genesis,
+      appliedTips: tips,
+      maxAppliedClock: maxClock,
       orderedOps: dag.ordered,
       pending: dag.pending,
       members: membership.current,
@@ -615,24 +653,41 @@ _Membership _resolveMembership(_Dag dag, GroupCreated? created) {
   // A witness is a connected, signed core carrying the creator's live key
   // at its causal cut. The signature attests to its ancestors independently
   // of whether the core has an effect on balances.
-  final witnessed = <OpId>{};
-  for (final op in dag.ordered.reversed) {
-    if (witnessed.contains(op.opId) ||
-        (baseline.owners[op.authorXOnlyPubkeyHex] == creator &&
-            baseline.signedBy(op, creator))) {
-      witnessed.addAll(op.causalParents);
-    }
-  }
+  final witnesses = {
+    for (final op in dag.ordered)
+      if (baseline.owners[op.authorXOnlyPubkeyHex] == creator &&
+          baseline.signedBy(op, creator))
+        op.opId,
+  };
+  if (witnesses.isEmpty) return baseline;
   final preferred = <OpId>{};
   for (final siblings in claims.values) {
-    if (siblings.length > 1 &&
-        siblings.any((op) => !witnessed.contains(op.opId))) {
-      preferred.addAll(
-        siblings
-            .where((op) => witnessed.contains(op.opId))
-            .map((op) => op.opId),
-      );
+    if (siblings.length < 2) continue;
+    final candidates = {for (final claim in siblings) claim.opId};
+    final seenClaims = <OpId, Set<OpId>>{};
+    SignedLedgerOp? earliest;
+    OpId? endorsed;
+    for (final op in dag.ordered) {
+      // An ambiguous ancestry stays ambiguous downstream. Two claims suffice
+      // to represent it, even when arbitrarily many rival cores are present.
+      final seen = <OpId>{};
+      for (final parent in op.causalParents) {
+        seen.addAll(seenClaims[parent] ?? const {});
+        if (seen.length > 1) break;
+      }
+      if (seen.length == 1 &&
+          witnesses.contains(op.opId) &&
+          (earliest == null ||
+              op.hlc.compareOp(op.opId, earliest.hlc, earliest.opId) < 0)) {
+        earliest = op;
+        endorsed = seen.single;
+      }
+      // A descendant of a rotation is not an initial sibling claim, and
+      // a core does not witness itself.
+      if (seen.isEmpty && candidates.contains(op.opId)) seen.add(op.opId);
+      if (seen.isNotEmpty) seenClaims[op.opId] = seen;
     }
+    if (endorsed != null) preferred.add(endorsed);
   }
   if (preferred.isEmpty) return baseline;
   // Walk the traversal backwards so causal prerequisites of a preferred

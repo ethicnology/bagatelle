@@ -354,12 +354,13 @@ final class GroupWorkspace {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
     Uint8List? signingKey,
   }) async {
-    final parents = {for (final op in projection.orderedOps) op.opId};
-    var maxClock = CoarseHlc(nowMinute, 0);
-    for (final op in projection.orderedOps) {
-      parents.removeAll(op.causalParents);
-      if (op.hlc.compareTo(maxClock) > 0) maxClock = op.hlc;
-    }
+    final parents = projection.appliedTips;
+    final localClock = CoarseHlc(nowMinute, 0);
+    final projectedClock = projection.maxAppliedClock;
+    final maxClock =
+        projectedClock != null && projectedClock.compareTo(localClock) > 0
+        ? projectedClock
+        : localClock;
     final key = signingKey ?? await _author(group, member);
     try {
       final op = LedgerOpCodec.sign(
