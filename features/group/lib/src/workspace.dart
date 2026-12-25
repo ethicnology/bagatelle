@@ -34,6 +34,7 @@ final class GroupWorkspace {
   final DateTime Function() clock;
   final bool temporary;
   final _channels = <GroupId, (GroupSyncEngine, List<RelayConnection>)>{};
+  final _syncing = <GroupId, Future<PublishResult>>{};
   final _changes = StreamController<GroupId>.broadcast();
   Stream<GroupId> get changes => _changes.stream;
   Future<void> _tail = Future.value();
@@ -85,46 +86,62 @@ final class GroupWorkspace {
         if (index == 0 || bindAllMembers)
           member.id: await keys.getOrCreateMemberAuthorKeypair(seed, member.id),
     };
-    final author = authors[charter.first.id]!;
-    final hlc = CoarseHlc(nowMinute, 0);
-    final genesis = LedgerOpCodec.sign(
-      hlc: hlc,
-      secretKey32: author.secretKey32,
-      payload: GroupCreated(
-        genesisNonce16: encodeLowerHex(randomBytes(16)),
-        accountingPolicy: policy,
-        defaultFiatCurrency: currency,
-        members: [
-          for (final member in charter)
-            LedgerMemberSpec(
-              id: member.id,
-              defaultWeight: member.defaultWeight,
-              authorXOnlyPubkeyHex: switch (authors[member.id]) {
-                final pair? => encodeLowerHex(pair.xOnlyPubkey32),
-                null => null,
-              },
-            ),
-        ],
+    final claims = <MemberId, ({Uint8List secret, String publicKey})>{};
+    try {
+      for (final member in charter.skip(1)) {
+        if (!bindAllMembers) claims[member.id] = _newSlotClaim();
+      }
+      final author = authors[charter.first.id]!;
+      final hlc = CoarseHlc(nowMinute, 0);
+      final genesis = LedgerOpCodec.sign(
         hlc: hlc,
-      ),
-    );
-    final invite = GroupInvite(
-      groupSecret32: randomBytes(32),
-      groupTitle: title.trim(),
-      members: charter,
-      genesis: genesis,
-      relays: const [],
-    );
-    for (final item in authors.entries) {
-      await secrets.write(
-        _entry(invite.groupId, 'author/${item.key.value}'),
-        item.value.secretKey32,
+        secretKey32: author.secretKey32,
+        payload: GroupCreated(
+          genesisNonce16: encodeLowerHex(randomBytes(16)),
+          accountingPolicy: policy,
+          defaultFiatCurrency: currency,
+          members: [
+            for (final member in charter)
+              LedgerMemberSpec(
+                id: member.id,
+                defaultWeight: member.defaultWeight,
+                authorXOnlyPubkeyHex: switch (authors[member.id]) {
+                  final pair? => encodeLowerHex(pair.xOnlyPubkey32),
+                  null => claims[member.id]!.publicKey,
+                },
+              ),
+          ],
+          hlc: hlc,
+        ),
       );
+      final invite = GroupInvite(
+        groupSecret32: randomBytes(32),
+        groupTitle: title.trim(),
+        members: charter,
+        genesis: genesis,
+        relays: const [],
+      );
+      for (final item in authors.entries) {
+        await secrets.write(
+          _entry(invite.groupId, 'author/${item.key.value}'),
+          item.value.secretKey32,
+        );
+      }
+      for (final item in claims.entries) {
+        await secrets.write(
+          _entry(invite.groupId, 'slotClaim/${item.key.value}'),
+          item.value.secret,
+        );
+      }
+      await _write(invite.groupId, 'me', charter.first.id.value);
+      await invite.join(ledger, keys);
+      _changes.add(invite.groupId);
+      return invite.groupId;
+    } finally {
+      for (final claim in claims.values) {
+        claim.secret.fillRange(0, claim.secret.length, 0);
+      }
     }
-    await _write(invite.groupId, 'me', charter.first.id.value);
-    await invite.join(ledger, keys);
-    _changes.add(invite.groupId);
-    return invite.groupId;
   });
 
   Future<GroupId> join(String fragment) {
@@ -135,25 +152,59 @@ final class GroupWorkspace {
     }
   }
 
-  Future<GroupId> _join(GroupInvite invite) => _serial(() async {
-    await invite.join(ledger, keys);
-    if (await _read(invite.groupId, 'relays') == null) {
-      await _write(
-        invite.groupId,
-        'relays',
-        invite.relays.map((r) => r.toString()).toList(),
-      );
+  Future<GroupId> _join(GroupInvite invite) async {
+    final group = invite.groupId;
+    final target = invite.targetMemberId;
+    final claimSecret = invite.takeSlotClaimSecret32();
+    try {
+      await _serial(() async {
+        await invite.join(ledger, keys);
+        if (await _read(group, 'relays') == null) {
+          await _write(
+            group,
+            'relays',
+            invite.relays.map((r) => r.toString()).toList(),
+          );
+        }
+        _changes.add(group);
+      });
+      await synchronizeForClaim(group);
+      if (target != null && claimSecret != null) {
+        await _serial(() => _claim(group, target, claimSecret: claimSecret));
+      }
+      return group;
+    } finally {
+      claimSecret?.fillRange(0, claimSecret.length, 0);
     }
-    _changes.add(invite.groupId);
-    return invite.groupId;
-  });
+  }
 
-  Future<void> claim(GroupId group, MemberId member) => _serial(() async {
+  Future<void> claim(GroupId group, MemberId member) =>
+      _serial(() => _claim(group, member));
+
+  Future<void> _claim(
+    GroupId group,
+    MemberId member, {
+    Uint8List? claimSecret,
+  }) async {
     final projection = await ledger.project(group);
     final spec = projection.members[member];
     if (spec == null) throw const FormatException('Unknown member');
     final publicKey = await memberPublicKey(group, member);
-    if (spec.authorXOnlyPubkeyHex == null) {
+    // A targeted invitation must not replace this device's existing identity
+    // in the group, or reclaim a place already rotated on another device.
+    var rotate = false;
+    if (claimSecret != null) {
+      final current = await boundMember(group, projection);
+      if (current != null) return;
+      if (spec.authorXOnlyPubkeyHex != publicKey) {
+        final claimKey = encodeLowerHex(
+          const Secp256k1Adapter().deriveXOnlyPubkey(claimSecret),
+        );
+        if (spec.authorXOnlyPubkeyHex != claimKey) return;
+        rotate = true;
+      }
+    }
+    if (spec.authorXOnlyPubkeyHex == null || rotate) {
       await _append(
         group,
         MemberUpserted(
@@ -165,6 +216,7 @@ final class GroupWorkspace {
         ),
         member: member,
         projection: projection,
+        signingKey: claimSecret,
       );
     } else if (spec.authorXOnlyPubkeyHex != publicKey) {
       throw const FormatException('This slot already has a signing key');
@@ -174,13 +226,23 @@ final class GroupWorkspace {
       await secrets.delete(_entry(group, 'pendingMember'));
     }
     _changes.add(group);
-  });
+  }
 
   Future<MemberId?> currentMember(GroupId group) async =>
       switch (await _read(group, 'me')) {
         final String id => MemberId(id),
         _ => null,
       };
+
+  Future<MemberId?> boundMember(
+    GroupId group,
+    GroupProjection projection,
+  ) async {
+    final member = await currentMember(group);
+    final binding = projection.members[member]?.authorXOnlyPubkeyHex;
+    if (member == null || binding == null) return null;
+    return await memberPublicKey(group, member) == binding ? member : null;
+  }
 
   Future<MemberId?> pendingMember(GroupId group) async =>
       switch (await _read(group, 'pendingMember')) {
@@ -282,6 +344,7 @@ final class GroupWorkspace {
     required MemberId member,
     required GroupProjection projection,
     Map<CommitmentFieldId, FieldOpening> openings = const {},
+    Uint8List? signingKey,
   }) async {
     final parents = {for (final op in projection.orderedOps) op.opId};
     var maxClock = CoarseHlc(nowMinute, 0);
@@ -289,7 +352,7 @@ final class GroupWorkspace {
       parents.removeAll(op.causalParents);
       if (op.hlc.compareTo(maxClock) > 0) maxClock = op.hlc;
     }
-    final key = await _author(group, member);
+    final key = signingKey ?? await _author(group, member);
     try {
       final op = LedgerOpCodec.sign(
         groupId: group,
@@ -385,26 +448,80 @@ final class GroupWorkspace {
     }
   }
 
-  Future<PublishResult> synchronize(GroupId group) => _serial(() async {
-    final result = await (await _engine(group)).syncOnce();
-    _changes.add(group);
-    return result;
-  });
+  Future<PublishResult> synchronize(GroupId group) {
+    if (_closing) return Future.error(StateError('Closed group workspace'));
+    return _syncing.putIfAbsent(group, () async {
+      var started = false;
+      try {
+        // Serialize engine setup, not the relay I/O. An offline sync must not
+        // keep local projection and claim writes behind it.
+        final engine = await _serial(() => _engine(group));
+        started = true;
+        return await engine.syncOnce();
+      } finally {
+        _syncing.remove(group);
+        // The pull may have merged a claim even if the publish failed.
+        if (started && !_closing) _changes.add(group);
+      }
+    });
+  }
 
-  Future<DurabilityState> durability(GroupId group) => _serial(
-    () async => temporary
-        ? DurabilityState.temporaryBrowserSession
-        : await (await _engine(group)).durability(),
-  );
+  Future<void> synchronizeForClaim(GroupId group) async {
+    try {
+      await synchronize(group).timeout(const Duration(seconds: 3));
+    } on Object {
+      // Claiming remains possible offline; refresh will reconcile after sync.
+    }
+  }
 
-  Future<Uri> inviteLink(GroupId group) async {
+  Future<DurabilityState> durability(GroupId group) async {
+    if (temporary) return DurabilityState.temporaryBrowserSession;
+    if (_closing || _syncing.containsKey(group)) return secrets.durability;
+    return _serial(() async {
+      if (_syncing.containsKey(group)) return secrets.durability;
+      return (await _engine(group)).durability();
+    });
+  }
+
+  Future<List<MemberId>> inviteTargets(GroupId group) async {
+    final projection = await ledger.project(group);
+    final created = projection.genesis?.payload as GroupCreated?;
+    return [
+      for (final member in created?.members ?? const <LedgerMemberSpec>[])
+        if (member.authorXOnlyPubkeyHex ==
+            projection.members[member.id]?.authorXOnlyPubkeyHex)
+          if (await _hasSlotClaim(group, member.id)) member.id,
+    ];
+  }
+
+  Future<bool> _hasSlotClaim(GroupId group, MemberId member) async {
+    final key = await secrets.read(_entry(group, 'slotClaim/${member.value}'));
+    if (key == null) return false;
+    key.fillRange(0, key.length, 0);
+    return true;
+  }
+
+  Future<Uri> inviteLink(GroupId group, {MemberId? targetMemberId}) async {
     final projection = await ledger.project(group);
     final genesis = projection.genesis!;
     final local = await ledger.readLocalGroup(group);
     final display = await names(group);
     final secret = await keys.loadGroupSecret(group);
     if (secret == null) throw StateError('Missing group capability');
+    Uint8List? slotClaim;
     try {
+      if (targetMemberId != null) {
+        slotClaim = await secrets.read(
+          _entry(group, 'slotClaim/${targetMemberId.value}'),
+        );
+        if (slotClaim == null ||
+            projection.members[targetMemberId]?.authorXOnlyPubkeyHex !=
+                encodeLowerHex(
+                  const Secp256k1Adapter().deriveXOnlyPubkey(slotClaim),
+                )) {
+          throw StateError('No unclaimed reservation for this member');
+        }
+      }
       final invite = GroupInvite(
         groupSecret32: secret,
         groupTitle: local!.localTitle,
@@ -418,12 +535,20 @@ final class GroupWorkspace {
         ],
         genesis: genesis,
         relays: await relays(group),
+        targetMemberId: targetMemberId,
+        slotClaimSecret32: slotClaim,
       );
-      return inviteBase.replace(
-        fragment: InviteFragmentCodec.encode(invite).substring(1),
-      );
+      try {
+        return inviteBase.replace(
+          fragment: InviteFragmentCodec.encode(invite).substring(1),
+        );
+      } finally {
+        final copy = invite.takeSlotClaimSecret32();
+        copy?.fillRange(0, copy.length, 0);
+      }
     } finally {
       secret.fillRange(0, secret.length, 0);
+      slotClaim?.fillRange(0, slotClaim.length, 0);
     }
   }
 
@@ -475,6 +600,19 @@ final class GroupWorkspace {
     }
     await _changes.close();
   }
+}
+
+({Uint8List secret, String publicKey}) _newSlotClaim() {
+  for (var attempt = 0; attempt < 16; attempt++) {
+    final secret = randomBytes(32);
+    try {
+      final key = const Secp256k1Adapter().deriveXOnlyPubkey(secret);
+      return (secret: secret, publicKey: encodeLowerHex(key));
+    } on ArgumentError {
+      secret.fillRange(0, secret.length, 0);
+    }
+  }
+  throw StateError('Could not generate a slot claim key');
 }
 
 String _fragment(String value) {

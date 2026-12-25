@@ -118,6 +118,7 @@ typedef _GroupData = ({
   Map<MemberId, String> names,
   Map<OpId, StoredLedgerOp> ops,
   MemberId? me,
+  bool lostClaim,
   GroupCreated created,
   DurabilityState durability,
 });
@@ -206,8 +207,10 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _refresh() async {
+    if (!mounted) return;
     final serial = ++_refreshSerial;
     final groups = await workspace.ledger.listGroups();
+    if (!mounted || serial != _refreshSerial) return;
     final id = _group;
     _GroupData? data;
     if (id != null) {
@@ -218,12 +221,20 @@ class _GroupScreenState extends State<GroupScreen> {
         final LocalLedgerGroup local,
         final GroupCreated created,
       )) {
+        final storedMe = await workspace.currentMember(id);
+        final boundKey = projection.members[storedMe]?.authorXOnlyPubkeyHex;
+        final matches =
+            storedMe != null &&
+            boundKey != null &&
+            boundKey == await workspace.memberPublicKey(id, storedMe);
+        if (!mounted || serial != _refreshSerial) return;
         data = (
           local: local,
           projection: projection,
           names: await workspace.names(id),
           ops: {for (final row in rows) row.op.opId: row},
-          me: await workspace.currentMember(id),
+          me: matches ? storedMe : null,
+          lostClaim: storedMe != null && !matches,
           created: created,
           durability: await workspace.durability(id),
         );
@@ -355,11 +366,7 @@ class _GroupScreenState extends State<GroupScreen> {
         height: MediaQuery.sizeOf(sheet).height * 0.72,
         child: Column(
           children: [
-            KitSheetHeader(
-              title: name,
-              onDismiss: () => Navigator.pop(sheet),
-              onBack: () => Navigator.pop(sheet),
-            ),
+            KitSheetHeader(title: name, onDismiss: () => Navigator.pop(sheet)),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
@@ -388,47 +395,53 @@ class _GroupScreenState extends State<GroupScreen> {
   );
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<GroupSettingsCubit, KitBrightness>(
-        bloc: _settings,
-        builder: (context, brightness) => KitTheme(
-          brightness: brightness,
-          child: Builder(
-            builder: (context) {
-              final type = KitTheme.typeOf(context);
-              final data = _data;
-              return ColoredBox(
-                color: type.colors.field,
-                child: SafeArea(
-                  child: DefaultTextStyle(
-                    style: type.body,
-                    child: Column(
-                      children: [
-                        if (widget.readOnly)
-                          _note(
-                            'Bagatelle est déjà ouvert dans un autre onglet. Fermez-le puis rechargez pour reprendre.',
-                          )
-                        else if (workspace.temporary)
-                          _note(
-                            'Temporary browser session · Session temporaire : exportez vos données avant de fermer cet onglet.',
-                          ),
-                        if (_message case final text?) _note(text),
-                        Expanded(
-                          child: _loading
-                              ? const Center(child: Text('Chargement…'))
-                              : data == null
-                              ? _welcome(context)
-                              : _active(context, data),
-                        ),
-                      ],
+  Widget build(
+    BuildContext context,
+  ) => BlocBuilder<GroupSettingsCubit, KitBrightness>(
+    bloc: _settings,
+    builder: (context, brightness) => KitTheme(
+      brightness: brightness,
+      child: Builder(
+        builder: (context) {
+          final type = KitTheme.typeOf(context);
+          final data = _data;
+          return ColoredBox(
+            color: type.colors.field,
+            child: SafeArea(
+              child: DefaultTextStyle(
+                style: type.body,
+                child: Column(
+                  children: [
+                    if (widget.readOnly)
+                      _note(
+                        'Bagatelle est déjà ouvert dans un autre onglet. Fermez-le puis rechargez pour reprendre.',
+                      )
+                    else if (workspace.temporary)
+                      _note(
+                        'Temporary browser session · Session temporaire : exportez vos données avant de fermer cet onglet.',
+                      ),
+                    if (_message case final text?) _note(text),
+                    if (!widget.readOnly && data != null && data.lostClaim)
+                      KitTextControl(
+                        'Place déjà réclamée — choisir ou demander une place',
+                        onTap: () => unawaited(_claimSheet(context, data)),
+                      ),
+                    Expanded(
+                      child: _loading
+                          ? const Center(child: Text('Chargement…'))
+                          : data == null
+                          ? _welcome(context)
+                          : _active(context, data),
                     ),
-                  ),
+                  ],
                 ),
-              );
-            },
-          ),
-        ),
-      );
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
 
   Widget _active(BuildContext context, _GroupData data) =>
       BlocBuilder<BalancesCubit, Pocket>(

@@ -97,7 +97,7 @@ extension _Onboarding on _GroupScreenState {
   }
 
   Future<void> _joinGroup(BuildContext context) async {
-    final fragment = await _textSheet(
+    var fragment = await _textSheet(
       context,
       'Rejoindre sans compte',
       'Lien ou fragment d’invitation',
@@ -105,35 +105,57 @@ extension _Onboarding on _GroupScreenState {
     );
     if (fragment == null || !mounted) return;
     try {
-      final id = await workspace.join(fragment);
+      final joining = workspace.join(fragment);
+      fragment = null;
+      final id = await joining;
       await _select(id);
       _startSync(id);
       if (!context.mounted) return;
-      if (_data case final data?) await _claimSheet(context, data);
+      if (_data case final data? when data.me == null) {
+        await _claimSheet(context, data, alreadySynchronized: true);
+      }
     } on Object {
       _feedback('Invitation invalide ou incompatible avec cet espace.');
     }
   }
 
-  Future<void> _claimSheet(BuildContext context, _GroupData data) async {
+  Future<void> _claimSheet(
+    BuildContext context,
+    _GroupData data, {
+    bool alreadySynchronized = false,
+  }) async {
     final group = data.local.groupId;
+    if (!alreadySynchronized) await workspace.synchronizeForClaim(group);
+    if (!context.mounted || _group != group) return;
+    final projection = await workspace.ledger.project(group);
+    final bound = await workspace.boundMember(group, projection);
+    if (bound != null) {
+      if (mounted) await _refresh();
+      return;
+    }
     final pending = await workspace.pendingMember(group);
-    if (!context.mounted) return;
+    final pendingKey = pending == null
+        ? null
+        : await workspace.memberPublicKey(group, pending);
+    if (!context.mounted || _group != group) return;
     final selected = await _listSheet<Object>(
       context,
       'Qui es-tu ?',
       (sheet) => [
         const Text('Choisis ta place dans le groupe. Aucun compte nécessaire.'),
-        for (final member in data.projection.members.entries)
+        for (final member in projection.members.entries)
           if (member.value.authorXOnlyPubkeyHex == null ||
-              member.key == data.me ||
-              member.key == pending)
+              (member.key == pending &&
+                  member.value.authorXOnlyPubkeyHex == pendingKey))
             KitTextControl(
               _name(member.key),
               onTap: () => Navigator.pop(sheet, member.key),
             ),
-        if (!data.projection.members.values.any(
-          (member) => member.authorXOnlyPubkeyHex == null,
+        if (!projection.members.values.any(
+          (member) =>
+              member.authorXOnlyPubkeyHex == null ||
+              (member.id == pending &&
+                  member.authorXOnlyPubkeyHex == pendingKey),
         ))
           const Text('Aucune place libre. Demande au créateur du groupe.'),
         KitTextControl(
@@ -147,7 +169,8 @@ extension _Onboarding on _GroupScreenState {
     } else if (selected == 'new') {
       await _act(
         () async {
-          final highest = data.projection.members.keys.fold(
+          final latest = await workspace.ledger.project(group);
+          final highest = latest.members.keys.fold(
             BigInt.zero,
             (max, member) => member.index > max ? member.index : max,
           );
@@ -212,7 +235,6 @@ class _TextFormState extends State<_TextForm> {
         KitSheetHeader(
           title: widget.heading,
           onDismiss: () => Navigator.pop(context),
-          onBack: () => Navigator.pop(context),
         ),
         Padding(
           padding: const EdgeInsets.all(16),
@@ -326,7 +348,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
             title: 'Nouveau groupe · ${_step + 1}/3',
             onDismiss: widget.dismiss,
             onBack: _step == 0
-                ? widget.dismiss
+                ? null
                 : () => setState(() {
                     _step--;
                     _error = null;

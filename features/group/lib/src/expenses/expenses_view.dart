@@ -43,7 +43,7 @@ extension _ExpensesView on _GroupScreenState {
           ),
           durability: data.durability,
         ),
-        if (data.me == null)
+        if (!widget.readOnly && data.me == null && !data.lostClaim)
           KitTextControl(
             'Choisir ma place',
             onTap: () => unawaited(_claimSheet(context, data)),

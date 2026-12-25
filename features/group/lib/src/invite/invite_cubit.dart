@@ -5,20 +5,32 @@ import 'package:primitives/primitives.dart';
 import '../amounts.dart';
 import '../workspace.dart';
 
-typedef InvitePresentation = ({Uri link, String summary});
+typedef InvitePresentation = ({
+  Uri link,
+  String summary,
+  MemberId? targetMemberId,
+});
 
 final class InviteCubit extends Cubit<InvitePresentation?> {
   InviteCubit(this.workspace, this.group) : super(null);
   final GroupWorkspace workspace;
   final GroupId group;
+  int _selection = 0;
 
-  Future<void> load(Pocket pocket) async {
-    final link = await workspace.inviteLink(group);
+  Future<void> load(Pocket pocket, {MemberId? targetMemberId}) async {
+    final selection = ++_selection;
+    if (!isClosed) emit(null);
+    final link = await workspace.inviteLink(
+      group,
+      targetMemberId: targetMemberId,
+    );
     final projection = await workspace.ledger.project(group);
     final names = await workspace.names(group);
     final title = (await workspace.ledger.readLocalGroup(group))!.localTitle;
     final summary = formatGroupSummary(title, pocket, projection, names);
-    if (!isClosed) emit((link: link, summary: summary));
+    if (!isClosed && selection == _selection) {
+      emit((link: link, summary: summary, targetMemberId: targetMemberId));
+    }
   }
 }
 

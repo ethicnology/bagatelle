@@ -8,30 +8,68 @@ extension _InviteView on _GroupScreenState {
   ) async {
     final cubit = InviteCubit(workspace, data.local.groupId);
     try {
-      await cubit.load(pocket);
+      final targets = await workspace.inviteTargets(data.local.groupId);
+      await cubit.load(pocket, targetMemberId: targets.firstOrNull);
       if (!context.mounted) return;
-      final invite = cubit.state!;
       await _listSheet<void>(
         context,
         'Inviter des amis',
         (sheet) => [
-          KitInvitePass(
-            group: data.local.localTitle,
-            invite: KitGroupInvite(invite.link),
-            onCopyLink: (uri) => unawaited(
-              _act(
-                () => io.copy(uri.toString()),
-                done: 'Lien d’invitation copié.',
-              ),
-            ),
-            summary: invite.summary,
-            onShareSummary: (summary) =>
-                unawaited(_act(() => io.share(summary, _shareOrigin(sheet)))),
-          ),
-          KitTextControl(
-            'Partager le lien d’invitation',
-            onTap: () => unawaited(
-              _act(() => io.share(invite.link.toString(), _shareOrigin(sheet))),
+          BlocBuilder<InviteCubit, InvitePresentation?>(
+            bloc: cubit,
+            builder: (_, invite) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final member in [...targets, null])
+                      KitTextControl(
+                        member == null ? 'Nouveau membre' : _name(member),
+                        selected:
+                            invite != null && invite.targetMemberId == member,
+                        onTap: () => unawaited(
+                          _act(
+                            () => cubit.load(pocket, targetMemberId: member),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (invite != null) ...[
+                  KitInvitePass(
+                    group: data.local.localTitle,
+                    invite: KitGroupInvite(invite.link),
+                    onCopyLink: (uri) {
+                      if (cubit.state != invite) return;
+                      unawaited(
+                        _act(
+                          () => io.copy(uri.toString()),
+                          done: 'Lien d’invitation copié.',
+                        ),
+                      );
+                    },
+                    summary: invite.summary,
+                    onShareSummary: (summary) => unawaited(
+                      _act(() => io.share(summary, _shareOrigin(sheet))),
+                    ),
+                  ),
+                  KitTextControl(
+                    'Partager le lien d’invitation',
+                    onTap: () {
+                      if (cubit.state != invite) return;
+                      unawaited(
+                        _act(
+                          () => io.share(
+                            invite.link.toString(),
+                            _shareOrigin(sheet),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
             ),
           ),
         ],

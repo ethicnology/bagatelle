@@ -193,7 +193,6 @@ class _SettlementFormState extends State<_SettlementForm> {
               viewerIsPayer: widget.viewerIsPayer,
               expectedPaymentHashHex: state.expectedPaymentHashHex,
               onDismiss: () => Navigator.pop(context),
-              onBack: () => Navigator.pop(context),
               onRecord: (evidence) async {
                 if (amount == null) return;
                 final ok = await widget.cubit.record(
