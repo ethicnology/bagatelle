@@ -335,6 +335,39 @@ void main() {
     );
 
     test(
+      'an older T0 outside the Bull window uses a provisional spot quote',
+      () async {
+        final client = MockClient((request) async {
+          return _rpc(
+            request,
+            request.body.contains('getIndexRateHistory')
+                ? _history
+                : _bullPayload,
+          );
+        });
+        addTearDown(client.close);
+        final cache = InMemoryPriceCache();
+        final repo = PricerRepository(
+          bull: BullBitcoinPriceClient(client, now: _now),
+          forex: ForexCascadeClient(client, now: _now),
+          cache: cache,
+          now: _now,
+        );
+        final minute = _minute(_sunday.subtract(const Duration(days: 1)));
+        final quote = await repo.resolveHistoricalAtT0(
+          Currency.usd,
+          utcMinute: minute,
+        );
+        expect(quote?.finality, RateFinality.provisional);
+        expect(
+          quote?.btcUsdLeg.rate,
+          (await repo.resolveSpot(Currency.usd))?.btcUsdLeg.rate,
+        );
+        expect(cache.readHistorical(Currency.usd, minute), isNull);
+      },
+    );
+
+    test(
       'offline estimates are provisional, then backfilled and locked online',
       () async {
         var offline = false;
