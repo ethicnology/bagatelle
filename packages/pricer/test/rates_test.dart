@@ -1,0 +1,425 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:pricer/pricer.dart';
+import 'package:primitives/primitives.dart';
+import 'package:test/test.dart';
+
+final _sunday = DateTime.utc(2026, 12, 20, 12, 15);
+int _minute(DateTime date) => date.millisecondsSinceEpoch ~/ 60000;
+DateTime _now() => _sunday;
+
+http.Response _rpc(http.Request request, String result) {
+  final body = jsonDecode(request.body) as Map<String, Object?>;
+  return http.Response(
+    '{"jsonrpc":"2.0","id":${jsonEncode(body['id'])},"result":$result}',
+    200,
+  );
+}
+
+const _bullPayload =
+    '{"element":{"price":90071992547409931234567,"precision":18}}';
+const _history = '''
+  {"element":{"precision":2,"rates":[
+    {"periodStart":"2026-12-20T12:15:00Z","createdAt":"2026-12-20T12:15:02Z","indexPrice":99999},
+    {"periodStart":"2026-12-20T12:00:00Z","createdAt":"2026-12-20T12:00:03Z","indexPrice":900719925474099323},
+    {"periodStart":"2026-12-20T11:45:00Z","indexPrice":10000},
+    {"periodStart":"2026-12-20T12:30:00Z","indexPrice":10000},
+    {"periodStart":"yesterday","indexPrice":20000}
+  ]}}
+''';
+
+final _btc = RateLeg(
+  pair: 'BTC/USD',
+  rate: Decimal.fromInt(50000),
+  source: 'fixture',
+  observedAtUtc: _sunday,
+);
+
+void main() {
+  group('Bull Bitcoin', () {
+    test(
+      'spot sends JSON-RPC and preserves a wire integer past 2^53',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.method, 'POST');
+          expect(
+            request.url,
+            Uri.parse('https://api.bullbitcoin.com/public/price'),
+          );
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          expect(body['jsonrpc'], '2.0');
+          expect(body['method'], 'getRate');
+          expect(body['params'], {
+            'element': {'fromCurrency': 'BTC', 'toCurrency': 'USD'},
+          });
+          return _rpc(request, _bullPayload);
+        });
+        final rate = await BullBitcoinPriceClient(client, now: _now).getRate();
+        expect(rate.rate.toString(), '90071.992547409931234567');
+        expect(rate.observedAtUtc, _sunday);
+      },
+    );
+
+    test('flat params and flat result also work; use the index over a retail quote', () async {
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        expect(body['params'], {'fromCurrency': 'BTC', 'toCurrency': 'USD'});
+        return _rpc(
+          request,
+          '{"price":"4900000","indexPrice":5000000,"precision":"2"}',
+        );
+      });
+      final rate = await BullBitcoinPriceClient(
+        client,
+        wrapParameters: false,
+      ).getRate();
+      expect(rate.rate.toString(), '50000');
+    });
+
+    test('history selects the latest already-published canonical UTC bucket', () async {
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        expect(body['method'], 'getIndexRateHistory');
+        expect(body['params'], {
+          'element': {
+            'fromCurrency': 'BTC',
+            'toCurrency': 'USD',
+            'fromDate':
+                '${_sunday.subtract(const Duration(hours: 1)).millisecondsSinceEpoch}',
+            'toDate':
+                '${_sunday.add(const Duration(minutes: 1)).millisecondsSinceEpoch}',
+            'interval': 'fifteen',
+          },
+        });
+        return _rpc(request, _history);
+      });
+      final rate = await BullBitcoinPriceClient(client)
+          .getIndexRateHistory(utcMinute: _minute(_sunday));
+      expect(rate?.rate.toString(), '9007199254740993.23');
+      expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 20, 12));
+    });
+
+    test('rejects a JSON-RPC error or a noninteger scaled price', () async {
+      final client = MockClient(
+        (request) async => _rpc(request, '{"price":900.001,"precision":2}'),
+      );
+      await expectLater(
+        BullBitcoinPriceClient(client).getRate(),
+        throwsFormatException,
+      );
+      final bad = MockClient(
+        (_) async => http.Response(
+          '{"jsonrpc":"2.0","id":"getRate","error":{"code":-32602}}',
+          200,
+        ),
+      );
+      await expectLater(BullBitcoinPriceClient(bad).getRate(), throwsException);
+    });
+  });
+
+  group('Forex cascade', () {
+    test('USD is a synthetic identity without a network request', () async {
+      final client = MockClient((_) async => fail('Unexpected HTTP call'));
+      final cascade = ForexCascadeClient(client);
+      final quote = (await cascade.getSpot(Currency.usd, btcLeg: _btc))!;
+      expect(quote.finality, RateFinality.finalized);
+      expect(quote.leg.pair, 'USD/USD');
+      expect(quote.leg.rate, Decimal.one);
+      expect(quote.leg.observedAtUtc, _btc.observedAtUtc);
+      expect(quote.leg.source, 'identity');
+    });
+
+    test(
+      'preserves pathological FX decimals, exponent tokens and escaped strings',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.url.host, 'api.frankfurter.dev');
+          expect(request.url.path, '/v1/latest');
+          expect(request.url.queryParameters, {
+            'base': 'USD',
+            'symbols': 'EUR',
+          });
+          return http.Response(
+            r'{"ignore":"\\\"EUR\":0.01","base":"USD","date":"2026-12-18",'
+            r'"rates":{"EUR":9.2345678901234567890123456789E-1}}',
+            200,
+          );
+        });
+        final quote = await ForexCascadeClient(
+          client,
+          now: _now,
+        ).getSpot(Currency.eur, btcLeg: _btc);
+        expect(quote?.leg.rate.toString(), '0.92345678901234567890123456789');
+        expect(quote?.finality, RateFinality.finalized);
+      },
+    );
+
+    test(
+      'canonicalizes a Sunday historical lookup to the returned Friday',
+      () async {
+        final client = MockClient((request) async {
+          expect(request.url.path, '/v1/2026-12-20');
+          return http.Response(
+            '{"base":"USD","date":"2026-12-18","rates":{"CHF":0.799}}',
+            200,
+          );
+        });
+        final quote = await ForexCascadeClient(client, now: _now).getHistorical(
+          Currency.chf,
+          utcMinute: _minute(_sunday),
+          btcLeg: _btc,
+        );
+        expect(quote?.leg.observedAtUtc, DateTime.utc(2026, 12, 18));
+        expect(quote?.finality, RateFinality.finalized);
+      },
+    );
+
+    test('does not use a same-day ECB close for historical T0', () async {
+      final paths = <String>[];
+      final monday = DateTime.utc(2026, 12, 21, 9);
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        final returned = paths.length == 1 ? '2026-12-21' : '2026-12-18';
+        return http.Response(
+          '{"base":"USD","date":"$returned","rates":{"EUR":1}}',
+          200,
+        );
+      });
+      final quote = await ForexCascadeClient(
+        client,
+        now: () => monday,
+      ).getHistorical(Currency.eur, utcMinute: _minute(monday), btcLeg: _btc);
+      expect(paths, ['/v1/2026-12-21', '/v1/2026-12-20']);
+      expect(quote?.leg.observedAtUtc, DateTime.utc(2026, 12, 18));
+    });
+
+    test('falls from Frankfurter and jsDelivr to Cloudflare Pages', () async {
+      final hosts = <String>[];
+      final client = MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host == 'latest.currency-api.pages.dev') {
+          return http.Response(
+            '{"date":"2026-12-20","usd":{"crc":493.000000000000021}}',
+            200,
+          );
+        }
+        return http.Response('unavailable', 503);
+      });
+      final result = await ForexCascadeClient(
+        client,
+        now: _now,
+      ).getSpot(Currency.crc, btcLeg: _btc);
+      expect(hosts, [
+        'api.frankfurter.dev',
+        'cdn.jsdelivr.net',
+        'latest.currency-api.pages.dev',
+      ]);
+      expect(result?.leg.rate.toString(), '493.000000000000021');
+    });
+
+    test('Open ER is used only on spot; dated fallback stays provisional', () async {
+      final uris = <Uri>[];
+      final client = MockClient((request) async {
+        uris.add(request.url);
+        if (request.url.host == 'open.er-api.com') {
+          final seconds = _sunday.millisecondsSinceEpoch ~/ 1000;
+          return http.Response(
+            '{"result":"success","base_code":"USD","time_last_update_unix":$seconds,"rates":{"CAD":1.34}}',
+            200,
+          );
+        }
+        if (request.url.path == 'rates-history.json') {
+          return http.Response('''
+            {"hourly":[
+              {"observedAtUtc":"2026-12-20T12:00:00Z","rates":{"CAD":1.35}},
+              {"observedAtUtc":"2026-12-20T13:00:00Z","rates":{"CAD":2.0}}
+            ]}
+          ''', 200);
+        }
+        return http.Response('unavailable', 503);
+      });
+      final cascade = ForexCascadeClient(
+        client,
+        now: _now,
+        staticFallback: StaticRatesFallbackClient(client),
+      );
+      final spot = await cascade.getSpot(Currency.cad, btcLeg: _btc);
+      expect(spot?.leg.source, 'open.er-api.com');
+      expect(spot?.finality, RateFinality.finalized);
+      uris.clear();
+      final history = await cascade.getHistorical(
+        Currency.cad,
+        utcMinute: _minute(_sunday),
+        btcLeg: _btc,
+      );
+      expect(uris.map((uri) => uri.host), [
+        'api.frankfurter.dev',
+        'cdn.jsdelivr.net',
+        '2026-12-19.currency-api.pages.dev',
+        '',
+      ]);
+      expect(uris[1].path, contains('@2026-12-19/'));
+      expect(history?.leg.rate.toString(), '1.35');
+      expect(history?.finality, RateFinality.provisional);
+    });
+
+    test(
+      'static max age bounds fallbacks, even when they would be provisional',
+      () async {
+        final client = MockClient(
+          (request) async => request.url.path == 'rates.json'
+              ? http.Response(
+                  '{"observedAtUtc":"2026-12-20T12:00:00Z","rates":{"JPY":151.123456789}}',
+                  200,
+                )
+              : http.Response('', 500),
+        );
+        final fallback = StaticRatesFallbackClient(
+          client,
+          maxAge: const Duration(minutes: 15),
+        );
+        final fresh = ForexCascadeClient(
+          client,
+          now: _now,
+          staticFallback: fallback,
+        );
+        final old = ForexCascadeClient(
+          client,
+          now: () => _sunday.add(const Duration(seconds: 1)),
+          staticFallback: fallback,
+        );
+        expect(
+          (await fresh.getSpot(Currency.jpy, btcLeg: _btc))?.finality,
+          RateFinality.provisional,
+        );
+        expect(await old.getSpot(Currency.jpy, btcLeg: _btc), isNull);
+      },
+    );
+  });
+
+  group('Pricer repository', () {
+    test(
+      'coalesces ten simultaneous identical requests into one HTTP trip',
+      () async {
+        final gate = Completer<void>();
+        var requests = 0;
+        final client = MockClient((request) async {
+          requests++;
+          await gate.future;
+          return _rpc(request, _bullPayload);
+        });
+        final repo = PricerRepository(
+          bull: BullBitcoinPriceClient(client, now: _now),
+          forex: ForexCascadeClient(client, now: _now),
+          now: _now,
+        );
+        final futures = List.generate(
+          10,
+          (_) => repo.resolveSpot(Currency.usd),
+        );
+        expect(
+          futures.every((future) => identical(futures.first, future)),
+          isTrue,
+        );
+        gate.complete();
+        final quotes = await Future.wait(futures);
+        expect(requests, 1);
+        expect(quotes.every((quote) => identical(quote, quotes.first)), isTrue);
+        expect(await repo.resolveSpot(Currency.usd), same(quotes.first));
+        expect(requests, 1);
+      },
+    );
+
+    test(
+      'offline estimates are provisional, then backfilled and locked online',
+      () async {
+        var offline = false;
+        var now = _sunday;
+        final client = MockClient((request) async {
+          if (offline) throw http.ClientException('offline');
+          return _rpc(
+            request,
+            request.body.contains('getIndexRateHistory')
+                ? _history
+                : _bullPayload,
+          );
+        });
+        final repo = PricerRepository(
+          bull: BullBitcoinPriceClient(client, now: () => now),
+          forex: ForexCascadeClient(client, now: () => now),
+          now: () => now,
+          spotTtl: const Duration(minutes: 1),
+        );
+        final spot = await repo.resolveSpot(Currency.usd);
+        expect(spot?.finality, RateFinality.finalized);
+        now = now.add(const Duration(minutes: 1));
+        offline = true;
+        expect(
+          (await repo.resolveSpot(Currency.usd))?.finality,
+          RateFinality.provisional,
+        );
+        final provisional = await repo.resolveHistoricalAtT0(
+          Currency.usd,
+          utcMinute: _minute(_sunday),
+        );
+        expect(provisional?.finality, RateFinality.provisional);
+        expect(provisional?.btcUsdLeg.rate, spot?.btcUsdLeg.rate);
+        expect(
+          await repo.resolveHistoricalAtT0(
+            Currency.eur,
+            utcMinute: _minute(_sunday),
+          ),
+          isNull,
+        );
+        offline = false;
+        final finalRate = await repo.resolveHistoricalAtT0(
+          Currency.usd,
+          utcMinute: _minute(_sunday),
+        );
+        expect(finalRate?.finality, RateFinality.finalized);
+        expect(finalRate?.btcUsdLeg.rate.toString(), '9007199254740993.23');
+        offline = true;
+        expect(
+          await repo.resolveHistoricalAtT0(
+            Currency.usd,
+            utcMinute: _minute(_sunday),
+          ),
+          same(finalRate),
+        );
+      },
+    );
+
+    test(
+      'can use a complete static cross when Bull is blocked by CORS',
+      () async {
+        final client = MockClient((request) async {
+          if (request.method == 'POST') throw http.ClientException('CORS');
+          expect(request.url.path, 'rates.json');
+          return http.Response(
+            '{"observedAtUtc":"2026-12-20T12:00:00Z","btcUsd":50000.1,"rates":{"EUR":0.875}}',
+            200,
+          );
+        });
+        final cache = InMemoryPriceCache();
+        final repo = PricerRepository(
+          bull: BullBitcoinPriceClient(client, now: _now),
+          forex: ForexCascadeClient(
+            client,
+            now: _now,
+            staticFallback: StaticRatesFallbackClient(client),
+          ),
+          cache: cache,
+          now: _now,
+        );
+        final quote = await repo.resolveSpot(Currency.eur);
+        expect(quote?.btcToFiat.toDecimal().toString(), '43750.0875');
+        expect(quote?.finality, RateFinality.provisional);
+        expect(cache.readSpot(Currency.eur), isNull);
+      },
+    );
+  });
+}
