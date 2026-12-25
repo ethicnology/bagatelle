@@ -11,7 +11,7 @@ final class PricerRepository {
     required this._bull,
     required this._forex,
     PriceCache? cache,
-    this.spotTtl = const Duration(minutes: 5),
+    this.spotTtl = const Duration(minutes: 10),
     DateTime Function()? now,
   }) : _cache = cache ?? InMemoryPriceCache(),
        _now = now ?? DateTime.now {
@@ -26,19 +26,20 @@ final class PricerRepository {
   final DateTime Function() _now;
   final Duration spotTtl;
   final _inFlight = <String, Future<RateSnapshot?>>{};
+  final _provisional = <String, RateSnapshot>{};
 
   Future<RateSnapshot?> resolveSpot(Currency fiat) {
     requireFiat(fiat);
-    return _coalesce('spot:${fiat.code}', () async {
+    final scope = 'spot:${fiat.code}';
+    return _coalesce(scope, () async {
       final cached = _cache.readSpot(fiat);
       if (cached != null && cached.expiresAtUtc.isAfter(_now().toUtc())) {
         return cached.snapshot;
       }
-      final rate = await _lookup(fiat);
-      if (rate == null) return _asProvisional(cached?.snapshot);
-      if (rate.finality == RateFinality.finalized) {
+      final rate = await _resolve(scope, fiat, stale: cached?.snapshot);
+      if (rate?.finality == RateFinality.finalized) {
         _cache.writeSpot(fiat, (
-          snapshot: rate,
+          snapshot: rate!,
           expiresAtUtc: _now().toUtc().add(spotTtl),
         ));
       }
@@ -56,27 +57,88 @@ final class PricerRepository {
     if (utcAtMinute(utcMinute).isAfter(_now().toUtc())) {
       throw ArgumentError('T0 cannot be in the future');
     }
-    return _coalesce('history:${fiat.code}:$utcMinute', () async {
+    final scope = 'history:${fiat.code}:$utcMinute';
+    return _coalesce(scope, () async {
       final cached = _cache.readHistorical(fiat, utcMinute);
       if (cached != null) return cached;
-      final rate = await _lookup(fiat, utcMinute: utcMinute);
-      if (rate == null) return _asProvisional(_cache.readSpot(fiat)?.snapshot);
-      return rate.finality == RateFinality.finalized
-          ? _cache.writeHistorical(fiat, utcMinute, rate)
+      final rate = await _resolve(
+        scope,
+        fiat,
+        utcMinute: utcMinute,
+        stale: _cache.readSpot(fiat)?.snapshot,
+      );
+      return rate?.finality == RateFinality.finalized
+          ? _cache.writeHistorical(fiat, utcMinute, rate!)
           : rate;
     });
   }
 
-  Future<RateSnapshot?> _lookup(Currency fiat, {int? utcMinute}) async {
+  Future<RateSnapshot?> _resolve(
+    String scope,
+    Currency fiat, {
+    int? utcMinute,
+    RateSnapshot? stale,
+  }) async {
+    final cooldown = _cache.readCooldown(scope);
+    if (cooldown != null && _now().toUtc().isBefore(cooldown.retryAtUtc)) {
+      return _provisional[scope] ??
+          _asProvisional(stale) ??
+          (throw RateSourceException(
+            'Rate sources cooling down',
+            retryAfter: cooldown.retryAtUtc.difference(_now().toUtc()),
+          ));
+    }
+
+    var retryAfter = Duration.zero;
+    final rate = await _lookup(
+      fiat,
+      utcMinute: utcMinute,
+      onRetryAfter: (delay) {
+        if (delay > retryAfter) retryAfter = delay;
+      },
+    );
+    _provisional.remove(scope);
+    if (rate?.finality == RateFinality.finalized) {
+      if (cooldown != null) _cache.clearCooldown(scope);
+      return rate;
+    }
+
+    final failures = ((cooldown?.failureCount ?? 0) + 1).clamp(1, 6);
+    final exponential = Duration(seconds: 30 << (failures - 1));
+    const ceiling = Duration(minutes: 15);
+    final delay = retryAfter > exponential ? retryAfter : exponential;
+    _cache.writeCooldown(scope, (
+      failureCount: failures,
+      retryAtUtc: _now().toUtc().add(delay > ceiling ? ceiling : delay),
+    ));
+    if (rate != null) {
+      if (_provisional.length == 128)
+        _provisional.remove(_provisional.keys.first);
+      _provisional[scope] = rate;
+    }
+    return rate ?? _asProvisional(stale);
+  }
+
+  Future<RateSnapshot?> _lookup(
+    Currency fiat, {
+    int? utcMinute,
+    required void Function(Duration) onRetryAfter,
+  }) async {
     final btc = await trySource(
       utcMinute == null
           ? _bull.getRate
           : () => _bull.getIndexRateHistory(utcMinute: utcMinute),
+      onRetryAfter: onRetryAfter,
     );
     if (btc != null) {
       final quote = await (utcMinute == null
-          ? _forex.getSpot(fiat, btcLeg: btc)
-          : _forex.getHistorical(fiat, utcMinute: utcMinute, btcLeg: btc));
+          ? _forex.getSpot(fiat, btcLeg: btc, onRetryAfter: onRetryAfter)
+          : _forex.getHistorical(
+              fiat,
+              utcMinute: utcMinute,
+              btcLeg: btc,
+              onRetryAfter: onRetryAfter,
+            ));
       if (quote == null) return null;
       return _snapshot(btc, quote.leg, quote.finality);
     }

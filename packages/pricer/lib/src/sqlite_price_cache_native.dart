@@ -65,10 +65,13 @@ final class _SqlitePriceCache implements NativePriceCache {
           id INTEGER PRIMARY KEY CHECK (id = 1),
           schema_version INTEGER NOT NULL
         );
-        INSERT INTO pricer_meta VALUES (1, 1) ON CONFLICT(id) DO NOTHING;
+        INSERT INTO pricer_meta VALUES (1, 2) ON CONFLICT(id) DO NOTHING;
       ''');
-      if (_scalar(db, 'SELECT schema_version FROM pricer_meta WHERE id = 1;') !=
-          1) {
+      final version = _scalar(
+        db,
+        'SELECT schema_version FROM pricer_meta WHERE id = 1;',
+      );
+      if (version != 1 && version != 2) {
         throw StateError('Unsupported pricer cache schema');
       }
       db.execute('''
@@ -84,6 +87,13 @@ final class _SqlitePriceCache implements NativePriceCache {
           snapshot TEXT NOT NULL,
           PRIMARY KEY (fiat_code, canonical_utc_bucket_min)
         );
+        CREATE TABLE IF NOT EXISTS source_cooldowns (
+          scope_key TEXT PRIMARY KEY NOT NULL,
+          failure_count INTEGER NOT NULL,
+          retry_after_ms INTEGER NOT NULL
+        );
+        UPDATE pricer_meta SET schema_version = 2
+          WHERE id = 1 AND schema_version = 1;
       ''');
       db.execute('COMMIT;');
     } on Object {
@@ -91,6 +101,39 @@ final class _SqlitePriceCache implements NativePriceCache {
       rethrow;
     }
   }
+
+  @override
+  SourceCooldown? readCooldown(String scope) {
+    final rows = _db.select(
+      'SELECT failure_count, retry_after_ms FROM source_cooldowns WHERE scope_key = ?;',
+      [scope],
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return (
+      failureCount: row['failure_count'] as int,
+      retryAtUtc: DateTime.fromMillisecondsSinceEpoch(
+        row['retry_after_ms'] as int,
+        isUtc: true,
+      ),
+    );
+  }
+
+  @override
+  void writeCooldown(String scope, SourceCooldown cooldown) => _db.execute(
+    '''
+    INSERT INTO source_cooldowns (scope_key, failure_count, retry_after_ms)
+    VALUES (?, ?, ?)
+    ON CONFLICT(scope_key) DO UPDATE SET
+      failure_count = excluded.failure_count,
+      retry_after_ms = excluded.retry_after_ms;
+    ''',
+    [scope, cooldown.failureCount, cooldown.retryAtUtc.millisecondsSinceEpoch],
+  );
+
+  @override
+  void clearCooldown(String scope) =>
+      _db.execute('DELETE FROM source_cooldowns WHERE scope_key = ?;', [scope]);
 
   @override
   CachedSpotQuote? readSpot(Currency fiat) {

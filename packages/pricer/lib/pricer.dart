@@ -1,7 +1,12 @@
 export 'src/bull_bitcoin_price_client.dart';
 export 'src/forex_cascade_client.dart';
 export 'src/price_cache.dart'
-    show CachedSpotQuote, InMemoryPriceCache, NativePriceCache, PriceCache;
+    show
+        CachedSpotQuote,
+        InMemoryPriceCache,
+        NativePriceCache,
+        PriceCache,
+        SourceCooldown;
 export 'src/pricer_repository.dart';
 export 'src/snapshot_price_cache.dart';
 export 'src/rate_payload.dart' show RateSourceException;

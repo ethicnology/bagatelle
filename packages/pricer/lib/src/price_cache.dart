@@ -1,6 +1,7 @@
 import 'package:primitives/primitives.dart';
 
 typedef CachedSpotQuote = ({RateSnapshot snapshot, DateTime expiresAtUtc});
+typedef SourceCooldown = ({int failureCount, DateTime retryAtUtc});
 
 /// Storage boundary. Only finalized snapshots belong in either cache table.
 abstract interface class PriceCache {
@@ -11,6 +12,10 @@ abstract interface class PriceCache {
 
   /// Inserts once and returns the persisted winner, including on a replay.
   RateSnapshot writeHistorical(Currency fiat, int utcMinute, RateSnapshot rate);
+
+  SourceCooldown? readCooldown(String scope);
+  void writeCooldown(String scope, SourceCooldown cooldown);
+  void clearCooldown(String scope);
 }
 
 abstract interface class NativePriceCache implements PriceCache {
@@ -21,6 +26,18 @@ abstract interface class NativePriceCache implements PriceCache {
 final class InMemoryPriceCache implements PriceCache {
   final _spot = <Currency, CachedSpotQuote>{};
   final _history = <(Currency, int), RateSnapshot>{};
+  final _cooldowns = <String, SourceCooldown>{};
+
+  @override
+  SourceCooldown? readCooldown(String scope) => _cooldowns[scope];
+
+  @override
+  void writeCooldown(String scope, SourceCooldown cooldown) {
+    _cooldowns[scope] = cooldown;
+  }
+
+  @override
+  void clearCooldown(String scope) => _cooldowns.remove(scope);
 
   @override
   CachedSpotQuote? readSpot(Currency fiat) => _spot[fiat];

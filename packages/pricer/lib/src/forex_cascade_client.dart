@@ -20,19 +20,24 @@ final class ForexCascadeClient {
   final Duration timeout;
   final DateTime Function() _now;
 
-  Future<ForexQuote?> getSpot(Currency fiat, {required RateLeg btcLeg}) =>
-      _lookup(fiat, btcLeg);
+  Future<ForexQuote?> getSpot(
+    Currency fiat, {
+    required RateLeg btcLeg,
+    void Function(Duration)? onRetryAfter,
+  }) => _lookup(fiat, btcLeg, onRetryAfter: onRetryAfter);
 
   Future<ForexQuote?> getHistorical(
     Currency fiat, {
     required int utcMinute,
     required RateLeg btcLeg,
-  }) => _lookup(fiat, btcLeg, utcMinute: utcMinute);
+    void Function(Duration)? onRetryAfter,
+  }) => _lookup(fiat, btcLeg, utcMinute: utcMinute, onRetryAfter: onRetryAfter);
 
   Future<ForexQuote?> _lookup(
     Currency fiat,
     RateLeg btcLeg, {
     int? utcMinute,
+    void Function(Duration)? onRetryAfter,
   }) async {
     requireFiat(fiat);
     if (fiat == Currency.usd) {
@@ -45,9 +50,11 @@ final class ForexCascadeClient {
     final target = utcMinute == null ? null : utcAtMinute(utcMinute);
     final today = wireDate(dayLabel(target ?? now));
     final priorDay = today.subtract(const Duration(days: 1));
+    Future<RateLeg?> attempt(Future<RateLeg?> Function() request) =>
+        trySource(request, onRetryAfter: onRetryAfter);
     final leg =
-        await trySource(() => _frankfurter(fiat, today, target != null)) ??
-        await trySource(
+        await attempt(() => _frankfurter(fiat, today, target != null)) ??
+        await attempt(
           () => _fawaz(
             fiat,
             today,
@@ -55,7 +62,7 @@ final class ForexCascadeClient {
             pages: false,
           ),
         ) ??
-        await trySource(
+        await attempt(
           () => _fawaz(
             fiat,
             today,
@@ -63,7 +70,7 @@ final class ForexCascadeClient {
             pages: true,
           ),
         ) ??
-        (target == null ? await trySource(() => _open(fiat, now)) : null);
+        (target == null ? await attempt(() => _open(fiat, now)) : null);
     if (leg != null) return (leg: leg, finality: RateFinality.finalized);
     final file = await staticFallback?.fetch(nowUtc: now, utcMinute: utcMinute);
     if (file == null) return null;

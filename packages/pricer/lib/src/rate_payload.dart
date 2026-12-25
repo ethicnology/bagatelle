@@ -23,7 +23,19 @@ final _instant = RegExp(
 /// The JSON decoder still validates object, array, string and literal syntax.
 Object? decodeRates(http.Response response) {
   if (response.statusCode < 200 || response.statusCode >= 300) {
-    throw RateSourceException('HTTP ${response.statusCode}');
+    final retryHeader = response.headers['retry-after']?.trim();
+    final seconds =
+        (response.statusCode == 429 || response.statusCode == 503) &&
+            retryHeader != null &&
+            RegExp(r'^[0-9]+$').hasMatch(retryHeader)
+        ? int.tryParse(retryHeader) ?? 900
+        : null;
+    throw RateSourceException(
+      'HTTP ${response.statusCode}',
+      retryAfter: seconds == null
+          ? null
+          : Duration(seconds: seconds.clamp(0, 900)),
+    );
   }
   if (response.bodyBytes.length > 1024 * 1024) {
     throw const FormatException('Rate payload exceeds size limit');
@@ -47,17 +59,22 @@ Object? decodeRates(http.Response response) {
 
 /// A remote provider was unavailable or rejected the rate request.
 final class RateSourceException implements Exception {
-  const RateSourceException(this.message);
+  const RateSourceException(this.message, {this.retryAfter});
   final String message;
+  final Duration? retryAfter;
 
   @override
   String toString() => 'RateSourceException: $message';
 }
 
-Future<T?> trySource<T>(Future<T?> Function() request) async {
+Future<T?> trySource<T>(
+  Future<T?> Function() request, {
+  void Function(Duration)? onRetryAfter,
+}) async {
   try {
     return await request();
-  } on RateSourceException {
+  } on RateSourceException catch (error) {
+    if (error.retryAfter case final Duration delay) onRetryAfter?.call(delay);
     return null;
   } on FormatException {
     return null;

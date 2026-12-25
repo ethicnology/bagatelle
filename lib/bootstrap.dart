@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:group/group.dart';
 import 'package:http/http.dart' as http;
 import 'package:ledger/ledger.dart';
@@ -63,7 +64,17 @@ final class AppDependencies {
     final keys = BagatelleKeyManager(secrets);
     final pricer = PricerRepository(
       bull: BullBitcoinPriceClient(client, now: clock),
-      forex: ForexCascadeClient(client, now: clock),
+      forex: ForexCascadeClient(
+        client,
+        now: clock,
+        staticFallback: kIsWeb
+            ? StaticRatesFallbackClient(
+                client,
+                spotUri: Uri.base.resolve('rates.json'),
+                historyUri: Uri.base.resolve('rates-history.json'),
+              )
+            : null,
+      ),
       cache: storage.prices,
       now: clock,
     );
