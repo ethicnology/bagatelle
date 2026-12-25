@@ -1,0 +1,216 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:qr/qr.dart';
+
+import 'controls.dart';
+import 'theme.dart';
+
+/// The feature supplies the actual capability; the kit never generates one.
+final class KitGroupInvite {
+  KitGroupInvite(this.link) {
+    if ((link.scheme != 'https' && link.scheme != 'http') ||
+        link.host.isEmpty ||
+        link.fragment.isEmpty) {
+      throw const FormatException(
+        'Expected a group invitation URL with a fragment',
+      );
+    }
+  }
+
+  final Uri link;
+}
+
+class KitInvitePass extends StatelessWidget {
+  const KitInvitePass({
+    super.key,
+    required this.group,
+    required this.invite,
+    required this.onCopyLink,
+    required this.summary,
+    this.onShareSummary,
+  });
+
+  final String group;
+  final KitGroupInvite invite;
+  final ValueChanged<Uri> onCopyLink;
+
+  /// Plain-text, capability-free message prepared by the feature.
+  final String summary;
+  final ValueChanged<String>? onShareSummary;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final ticket = KitTypography(const KitColors(KitBrightness.paper));
+    final containsInvite =
+        summary.contains(invite.link.fragment) ||
+        summary.contains(invite.link.toString());
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFECE4),
+                border: Border.all(color: ticket.colors.ink, width: 1.5),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(
+                      group,
+                      style: ticket.style(19, weight: 700),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    KitQrCode._(invite: invite, group: group),
+                    const SizedBox(height: 8),
+                    Text('Invitation au groupe', style: ticket.caption),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        KitTextControl(
+          'Copier le lien',
+          onTap: () => onCopyLink(invite.link),
+          primary: true,
+        ),
+        if (!containsInvite) ...[
+          const SizedBox(height: 16),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: type.colors.hairline),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Résumé texte (WhatsApp / Signal)',
+                    style: type.style(15, weight: 700),
+                  ),
+                  Text(summary, style: type.body),
+                  if (onShareSummary case final share?)
+                    KitTextControl(
+                      'Partager le résumé',
+                      onTap: () => share(summary),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A QR code only constructible from inside [KitInvitePass].
+class KitQrCode extends StatefulWidget {
+  const KitQrCode._({required this.invite, required this.group});
+  final KitGroupInvite invite;
+  final String group;
+
+  @override
+  State<KitQrCode> createState() => _KitQrCodeState();
+}
+
+class _KitQrCodeState extends State<KitQrCode> {
+  QrImage? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    _encode();
+  }
+
+  @override
+  void didUpdateWidget(KitQrCode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.invite.link != widget.invite.link) _encode();
+  }
+
+  void _encode() {
+    try {
+      _image = QrImage(
+        QrCode(payload: QrPayload.fromString(widget.invite.link.toString())),
+      );
+    } on InputTooLongException {
+      _image = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _image;
+    if (image == null) {
+      return Text(
+        'QR indisponible · copie le lien',
+        style: const KitTypography(KitColors(KitBrightness.paper)).caption,
+      );
+    }
+    final scale = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
+    return Semantics(
+      image: true,
+      label: 'Code QR d’invitation au groupe ${widget.group}',
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 248),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: CustomPaint(painter: _InviteQrPainter(image, scale)),
+        ),
+      ),
+    );
+  }
+}
+
+class _InviteQrPainter extends CustomPainter {
+  const _InviteQrPainter(this.image, this.scale);
+  final QrImage image;
+  final double scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final countWithQuietZone = image.moduleCount + 8;
+    final available = math.min(size.width, size.height);
+    final integerPixels = (available * scale / countWithQuietZone).floor();
+    final pitch = integerPixels > 0
+        ? integerPixels / scale
+        : available / countWithQuietZone;
+    final side = pitch * countWithQuietZone;
+    final origin = ((available - side) * scale / 2).floor() / scale + 4 * pitch;
+    final paint = Paint()
+      ..isAntiAlias = false
+      ..color = const Color(0xFFEFECE4);
+    canvas.drawRect(Offset.zero & size, paint);
+    paint.color = const Color(0xFF000000);
+    for (var row = 0; row < image.moduleCount; row++) {
+      for (var col = 0; col < image.moduleCount; col++) {
+        if (image.isDark(row, col)) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              origin + col * pitch,
+              origin + row * pitch,
+              pitch,
+              pitch,
+            ),
+            paint,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_InviteQrPainter oldDelegate) =>
+      oldDelegate.image != image || oldDelegate.scale != scale;
+}
