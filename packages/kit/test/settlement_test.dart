@@ -67,7 +67,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await tap('Joindre une preuve ▾');
+    await tap('Joindre une preuve');
     expect(find.bySemanticsLabel('Preuve (optionnelle)'), findsOneWidget);
     final ambiguous = 'a' * 64;
     await enter(ambiguous);
@@ -76,14 +76,14 @@ void main() {
     expect(records, isEmpty);
     await tap('Préimage');
     expect(changes.last, isNull);
-    expect(find.text('Préimage vérifiée ✓'), findsNothing);
+    expect(find.text('Préimage vérifiée'), findsNothing);
     await tap('Hash de paiement');
     expect(changes.last?.kind, KitEvidenceKind.lightning);
     expect(changes.last?.text, ambiguous);
     await tap('Txid');
     expect(changes.last?.kind, KitEvidenceKind.onChainReference);
     expect(changes.last?.shareTxid, isFalse);
-    await tap('□ Partager txid avec le groupe');
+    await tap('Partager txid avec le groupe');
     expect(changes.last?.shareTxid, isTrue);
     await enter('$ambiguous:1');
     expect(changes.last?.kind, KitEvidenceKind.onChainReference);
@@ -95,7 +95,7 @@ void main() {
     expect(changes.last?.kind, KitEvidenceKind.externalReference);
     final preimage = '0' * 64;
     await enter(preimage);
-    expect(find.text('Préimage vérifiée ✓'), findsOneWidget);
+    expect(find.text('Préimage vérifiée'), findsOneWidget);
     await tap("J'ai réglé");
     expect(records.single?.kind, KitEvidenceKind.lightning);
     expect(records.single?.text, '$matchingHash $preimage');

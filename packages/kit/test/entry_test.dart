@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart';
@@ -6,6 +7,60 @@ import 'package:primitives/primitives.dart';
 import 'fixtures.dart';
 
 void main() {
+  testWidgets('physical entry keys leave a focused description alone', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    var raw = '';
+    var dismissed = 0;
+    var submitted = 0;
+    await pumpKit(
+      tester,
+      StatefulBuilder(
+        builder: (_, setState) => KitKineticKeypadSheet(
+          amount: KitAmount.draft(raw, KitPocket.eur),
+          titleController: controller,
+          kind: ExpenseKind.expense,
+          onKindChanged: (_) {},
+          onDigitsChanged: (digits) => setState(() => raw = digits),
+          onDismiss: () => dismissed++,
+          onSubmit: () => submitted++,
+        ),
+      ),
+    );
+    Future<void> key(LogicalKeyboardKey key, [String? char]) async {
+      await tester.sendKeyDownEvent(key, character: char);
+      await tester.sendKeyUpEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await key(LogicalKeyboardKey.digit4, '4');
+    await key(LogicalKeyboardKey.period, '.');
+    await key(LogicalKeyboardKey.digit2, '2');
+    expect(raw, '4,2');
+    await tester.tap(find.byType(KitTextInput));
+    await tester.pumpAndSettle();
+    expect(find.text('C’était quoi ?'), findsOneWidget);
+    await key(LogicalKeyboardKey.digit8, '8');
+    expect(raw, '4,2');
+    await tester.tap(find.text('0'));
+    await tester.pumpAndSettle();
+    expect(raw, '4,20');
+    await key(LogicalKeyboardKey.backspace);
+    expect(raw, '4,2');
+    await key(LogicalKeyboardKey.enter);
+    expect(submitted, 1);
+    await tester.tap(find.text('Nouvelle dépense'));
+    await tester.pumpAndSettle();
+    expect(find.text('Type de dépense'), findsOneWidget);
+    await key(LogicalKeyboardKey.escape);
+    expect(find.text('Type de dépense'), findsNothing);
+    expect(dismissed, 0);
+    await key(LogicalKeyboardKey.escape);
+    expect(dismissed, 1);
+  });
+
   test(
     'Weighted geometry caps without redistribution and handles empty splits',
     () {
@@ -79,7 +134,8 @@ void main() {
         await tap(label);
       }
       expect(raw, '4,50');
-      await tap('⌫');
+      await tester.tap(find.byType(KitBackspaceIcon));
+      await tester.pumpAndSettle();
       expect(raw, '4,5');
       expect(find.text('×'), findsOneWidget);
       final grabber = find.descendant(
@@ -109,7 +165,7 @@ void main() {
       await tap('‹');
       expect(find.text('×'), findsOneWidget);
       expect(find.text('4').hitTestable(), findsOneWidget);
-      await tap('Nouvelle dépense ▾');
+      await tap('Nouvelle dépense');
       await tap('Avance à un ami');
       expect(kind, ExpenseKind.advance);
       expect(find.text('Camille'), findsNothing);

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:bagatelle/bootstrap.dart';
 import 'package:bagatelle/navigation.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
@@ -19,10 +20,15 @@ const _invoice =
 
 class _Io extends GroupIo {
   String? clipboard = _invoice;
+  bool clipboardDenied = false;
   Uint8List? backup;
   String? shared;
   @override
-  Future<String?> readClipboard() async => clipboard;
+  Future<String?> readClipboard() async {
+    if (clipboardDenied) throw StateError('Clipboard unavailable');
+    return clipboard;
+  }
+
   @override
   Future<void> copy(String text) async => clipboard = text;
   @override
@@ -87,6 +93,124 @@ Future<void> _close(WidgetTester tester, AppDependencies dependencies) async {
 }
 
 void main() {
+  testWidgets('demo exits through its action, Escape, and system back', (
+    tester,
+  ) async {
+    final deps = (await tester.runAsync(
+      () => AppDependencies.open(inMemory: true),
+    ))!;
+    final home = find.text('Découvrir le séjour Lisbonne');
+    final exit = find.text('← Quitter la démo');
+    try {
+      await tester.pumpWidget(
+        BagatelleApp(initialRoute: '/prototype', dependencies: deps),
+      );
+      await _tap(tester, exit);
+      await _tap(tester, home);
+      await _awaitWidget(tester, exit);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _tap(tester, home);
+      await _awaitWidget(tester, exit);
+      await tester.binding.handlePopRoute();
+      await _awaitWidget(tester, home);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
+    }
+  });
+
+  testWidgets('denied clipboard offers a manual invitation field', (
+    tester,
+  ) async {
+    final deps = (await tester.runAsync(
+      () => AppDependencies.open(inMemory: true),
+    ))!;
+    final io = _Io()..clipboardDenied = true;
+    try {
+      await tester.pumpWidget(BagatelleApp(dependencies: deps, io: io));
+      await _tap(tester, find.text('Rejoindre avec une invitation'));
+      await _tap(tester, find.text('Coller'));
+      await _awaitWidget(tester, find.text('Coller manuellement'));
+      await tester.enterText(
+        find.byType(EditableText).last,
+        '#bagatelle=v1.invalid',
+      );
+      await _tap(tester, find.text('Utiliser'));
+      await _tap(tester, find.text('Rejoindre'));
+      await _awaitWidget(
+        tester,
+        find.text('Invitation invalide ou incompatible avec cet espace.'),
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
+    }
+  });
+
+  testWidgets('a partial settlement still leaves €3 owed after voiding', (
+    tester,
+  ) async {
+    final deps = (await tester.runAsync(
+      () => AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
+    ))!;
+    try {
+      await tester.runAsync(() async {
+        final workspace = deps.workspace;
+        final group = await workspace.create(
+          title: 'Soldes après annulation',
+          members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        final alice = MemberId('m0');
+        final bob = MemberId('m1');
+        final pocket = Pocket.fiat(Currency.eur);
+        final expense = await workspace.append(
+          group,
+          ExpenseAdded(
+            kind: ExpenseKind.expense,
+            pocket: pocket,
+            amount: BigInt.from(1200),
+            payerId: alice,
+            participants: [
+              ExpenseShareSpec(memberId: alice, weight: 1),
+              ExpenseShareSpec(memberId: bob, weight: 1),
+            ],
+            occurredAtUtcMinute: workspace.nowMinute,
+          ),
+        );
+        await workspace.append(
+          group,
+          SettlementRecorded(
+            settlementId: '0123456789abcdef0123456789abcdef',
+            payerId: bob,
+            payeeId: alice,
+            pocket: pocket,
+            amountDischarged: BigInt.from(300),
+          ),
+        );
+        await workspace.append(group, OpVoided(targetOpId: expense.opId));
+      });
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await _tap(tester, find.text('Soldes après annulation'));
+      await _tap(tester, find.text('Soldes'));
+      expect(find.text('Rien à régler'), findsNothing);
+      final transfer = tester.widget<KitSettlementActionCard>(
+        find.byType(KitSettlementActionCard),
+      );
+      expect(
+        (transfer.from, transfer.to, transfer.amount.raw),
+        ('Alice', 'Bob', '3,00'),
+      );
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
+    }
+  });
+
   testWidgets(
     'prototype uses the real two-pocket screens at mobile and desktop sizes',
     (tester) async {
@@ -353,7 +477,7 @@ void main() {
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.text('×'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsNothing);
-      expect(find.text('Nouvelle dépense ▾'), findsOneWidget);
+      expect(find.text('Nouvelle dépense'), findsOneWidget);
       expect(find.byType(KitKineticAmount), findsOneWidget);
       expect(find.text('Coller BOLT11'), findsNothing);
       await tester.enterText(find.byType(EditableText).first, 'Train');
@@ -438,25 +562,22 @@ void main() {
       await _tap(tester, fiatAction("J'ai payé"));
       expect(recordAction("J'ai payé"), findsNWidgets(2));
       expect(recordAction("J'ai reçu"), findsNothing);
-      await _tap(tester, find.text('Joindre une preuve ▾'));
+      await _tap(tester, find.text('Joindre une preuve'));
       final preimage = Uint8List.fromList(List.filled(32, 23));
       final proof = find.byType(EditableText).last;
       await tester.enterText(proof, encodeLowerHex(preimage));
       await _awaitWidget(tester, find.text('Préimage'));
-      expect(find.text('Préimage vérifiée ✓'), findsNothing);
+      expect(find.text('Préimage vérifiée'), findsNothing);
       await tester.enterText(proof, Bytes32.sha256(preimage).toHex());
       await _tap(tester, find.text('Hash de paiement'));
       await tester.enterText(proof, encodeLowerHex(preimage));
-      await _awaitWidget(tester, find.text('Préimage vérifiée ✓'));
-      await _awaitWidget(
-        tester,
-        find.text('Preimage correspond à la facture ✓'),
-      );
+      await _awaitWidget(tester, find.text('Préimage vérifiée'));
+      await _awaitWidget(tester, find.text('Préimage conforme à la facture'));
       await _tap(tester, recordAction("J'ai payé").last);
       await _awaitDismissal(tester, recordSheet);
       await _awaitWidget(
         tester,
-        find.textContaining('Preimage correspond à la facture ✓'),
+        find.textContaining('Préimage conforme à la facture'),
       );
       final after = await counterparty.ledger.project(group);
       expect(

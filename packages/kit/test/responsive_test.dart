@@ -167,7 +167,7 @@ void main() {
     );
     expect(bars, findsNWidgets(6));
     expect(last, findsNothing);
-    await tester.tap(find.text('+ 3 autres ▾'));
+    await tester.tap(find.text('+ 3 autres'));
     await tester.pumpAndSettle();
     expect(find.text('Sacha'), findsOneWidget);
     expect(bars, findsNWidgets(6));
@@ -190,7 +190,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('kit-totem-bar-m8')), findsOneWidget);
     expect(find.byKey(const ValueKey('kit-totem-bar-m5')), findsNothing);
-    expect(find.text('+ 3 autres ▾'), findsOneWidget);
+    expect(find.text('+ 3 autres'), findsOneWidget);
   });
 
   testWidgets('Empty, settled and unresolved horizons stay distinct', (
@@ -251,7 +251,7 @@ void main() {
         ),
         size: Size(width, height),
       );
-      expect(find.text('Lisbonne ▾'), findsOneWidget);
+      expect(find.text('Lisbonne'), findsOneWidget);
       expect(find.text('···'), findsOneWidget);
       expect(find.byKey(expensesKey).hitTestable(), findsOneWidget);
       expect(

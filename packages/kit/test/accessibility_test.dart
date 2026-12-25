@@ -172,7 +172,7 @@ void main() {
       expect(find.byType(KitFormattedAmount), findsOneWidget);
       expect(find.text('Train'), findsOneWidget);
       expect(find.text('Payé par Nadia'), findsOneWidget);
-      expect(find.text('✓ Confirmé'), findsNothing);
+      expect(find.text('Confirmé'), findsNothing);
       expect(
         find.bySemanticsLabel(RegExp(r'20,00 euros.*7 000 satoshis.*Confirmé')),
         findsOneWidget,
@@ -222,8 +222,18 @@ void main() {
     },
   );
 
-  test('Only HTTPS and loopback HTTP invitations are accepted', () {
-    for (final authority in ['localhost:8080', '127.0.0.1', '[::1]:3000']) {
+  test('Only HTTPS and private HTTP invitations are accepted', () {
+    for (final authority in [
+      'localhost:8080',
+      '127.0.0.1',
+      '[::1]:3000',
+      '100.64.0.1',
+      '100.127.255.254',
+      '192.168.0.1',
+      '10.20.30.40',
+      '172.16.0.1',
+      '172.31.255.254',
+    ]) {
       final link = Uri.parse('http://$authority/#invite');
       expect(KitGroupInvite(link).link, link);
     }
@@ -234,8 +244,13 @@ void main() {
     for (final authority in [
       'example.test',
       'localhost.example.test',
-      '192.168.0.1',
+      '192.168.0.1.example.test',
       '127.0.0.2',
+      '172.15.0.1',
+      '172.32.0.1',
+      '100.63.255.254',
+      '100.128.0.1',
+      'user@10.0.0.1',
     ]) {
       expect(
         () => KitGroupInvite(Uri.parse('http://$authority/#invite')),
@@ -302,14 +317,14 @@ void main() {
         ),
       );
       expect(find.byType(KitQrCode), findsNothing);
-      await tester.tap(find.text('Joindre une preuve ▾'));
+      await tester.tap(find.text('Joindre une preuve'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '${'a' * 64}:0');
       await tester.pumpAndSettle();
       await tester.tap(find.text("J'ai réglé").last);
       expect(records.single?.kind, KitEvidenceKind.onChainReference);
       expect(records.single?.shareTxid, isFalse);
-      await tester.tap(find.text('□ Partager txid avec le groupe'));
+      await tester.tap(find.text('Partager txid avec le groupe'));
       await tester.pumpAndSettle();
       await tester.tap(find.text("J'ai réglé").last);
       expect(records.last?.shareTxid, isTrue);
