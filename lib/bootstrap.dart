@@ -1,0 +1,127 @@
+import 'package:group/group.dart';
+import 'package:http/http.dart' as http;
+import 'package:ledger/ledger.dart';
+import 'package:pricer/pricer.dart';
+import 'package:secrets/secrets.dart';
+import 'package:sync/sync.dart';
+
+import 'src/storage.dart';
+import 'src/storage_stub.dart'
+    if (dart.library.io) 'src/storage_native.dart'
+    if (dart.library.js_interop) 'src/storage_web.dart'
+    as platform;
+
+export 'src/storage.dart' show BrowserCapabilities, WriterLockStatus;
+
+final class AppDependencies {
+  AppDependencies._(
+    this._storage,
+    this.secretsStore,
+    this.keyManager,
+    this.pricer,
+    this.workspace,
+    this._http,
+    this.initialFragment,
+  );
+
+  final AppStorage _storage;
+  final SecretsStore secretsStore;
+  final BagatelleKeyManager keyManager;
+  final PricerRepository pricer;
+  final GroupWorkspace workspace;
+  final http.Client _http;
+  final String? initialFragment;
+  final _disposal = <Future<void>>[];
+
+  GroupLedgerStore get ledger => _storage.ledger;
+  SyncStore get syncStore => _storage.sync;
+  BrowserCapabilities? get webCapabilities => _storage.capabilities;
+  WriterLockStatus get writerLock => _storage.lock;
+  bool get isTemporarySession => workspace.temporary;
+  bool get readOnly => writerLock == WriterLockStatus.busy;
+
+  static Future<AppDependencies> open({
+    bool inMemory = false,
+    bool demo = false,
+    String? directory,
+    String? initialFragment,
+    http.Client? httpClient,
+    HistoricalQuote? historicalQuote,
+    SpotQuote? spotQuote,
+    DateTime Function()? clock,
+  }) async {
+    final storage = inMemory || demo
+        ? AppStorage.memory()
+        : await platform.openStorage(directory);
+    final client = httpClient ?? http.Client();
+    final secrets = storage.secrets;
+    final keys = BagatelleKeyManager(secrets);
+    final pricer = PricerRepository(
+      bull: BullBitcoinPriceClient(client, now: clock),
+      forex: ForexCascadeClient(client, now: clock),
+      cache: storage.prices,
+      now: clock,
+    );
+    final origin = Uri.base;
+    final inviteBase = origin.scheme == 'http' || origin.scheme == 'https'
+        ? Uri.parse('${origin.origin}/')
+        : Uri.https('bagatelle.app', '/');
+    final workspace = GroupWorkspace(
+      ledger: storage.ledger,
+      secrets: secrets,
+      keys: keys,
+      syncStore: storage.sync,
+      historicalQuote:
+          historicalQuote ??
+          (demo
+              ? (currency, minute) async => demoRate(
+                  currency,
+                  DateTime.fromMillisecondsSinceEpoch(
+                    minute * 60000,
+                    isUtc: true,
+                  ),
+                  spot: false,
+                )
+              : (currency, minute) =>
+                    pricer.resolveHistoricalAtT0(currency, utcMinute: minute)),
+      spotQuote:
+          spotQuote ??
+          (demo
+              ? (currency) async => demoRate(
+                  currency,
+                  (clock ?? DateTime.now)().toUtc(),
+                  spot: true,
+                )
+              : pricer.resolveSpot),
+      inviteBase: inviteBase,
+      clock: clock,
+      temporary: !secrets.isPersistent && storage.capabilities != null,
+    );
+    return AppDependencies._(
+      storage,
+      secrets,
+      keys,
+      pricer,
+      workspace,
+      client,
+      initialFragment ?? storage.fragment,
+    );
+  }
+
+  Future<void> dispose() {
+    if (_disposal.isEmpty) _disposal.add(_close());
+    return _disposal.single;
+  }
+
+  Future<void> _close() async {
+    try {
+      await workspace.dispose();
+    } finally {
+      try {
+        await _storage.close();
+      } finally {
+        _http.close();
+      }
+    }
+  }
+}

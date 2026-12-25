@@ -60,7 +60,7 @@ final class GroupInvite {
 
   /// Initializes local metadata and genesis without any relay connection.
   /// Reopening an invite never overwrites an existing charter or group key.
-  Future<void> join(LedgerRepository ledger, BagatelleKeyManager keys) async {
+  Future<void> join(GroupLedgerStore ledger, BagatelleKeyManager keys) async {
     final existing = await keys.loadGroupSecret(groupId);
     if (existing != null && !_sameSecret(existing, _secret)) {
       throw const FormatException('Invite conflicts with the saved group key');

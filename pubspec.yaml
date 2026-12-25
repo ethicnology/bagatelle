@@ -19,14 +19,21 @@ workspace:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_web_plugins:
+    sdk: flutter
   group: any
   kit: any
   ledger: any
+  http: ^1.7.0
+  material_ui: ^1.14.0
+  path_provider: ^2.1.7
   pay: any
   pricer: any
   primitives: any
   secrets: any
   sync: any
+  web: ^1.1.2
+  webcrypto: ^0.6.4
 
 dev_dependencies:
   flutter_lints: ^6.0.0
@@ -41,6 +48,9 @@ hooks:
   user_defines:
     sqlite3:
       source: sqlite3mc
+
+flutter:
+  uses-material-design: true
 
 melos:
   useRootAsPackage: true

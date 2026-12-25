@@ -30,10 +30,10 @@ abstract interface class SyncLedger {
 
 final class RepositorySyncLedger implements SyncLedger {
   const RepositorySyncLedger(this.repository);
-  final LedgerRepository repository;
+  final GroupLedgerStore repository;
 
   @override
-  String get instanceUuid => repository.database.ledgerInstanceUuid;
+  String get instanceUuid => repository.instanceUuid;
 
   @override
   Future<List<LedgerOpEntry>> readEntries(GroupId group) async =>

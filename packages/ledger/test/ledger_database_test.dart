@@ -12,6 +12,30 @@ import 'package:test/test.dart';
 import 'fixtures.dart';
 
 void main() {
+  test(
+    'local groups are listed in creation order with charter metadata',
+    () async {
+      final database = await LedgerDatabase.open(NativeDatabase.memory());
+      addTearDown(database.close);
+      final repo = LedgerRepository(database);
+      expect(await repo.listGroups(), isEmpty);
+      for (final minute in [5, 2]) {
+        await repo.saveLocalGroup(
+          LocalLedgerGroup(
+            groupId: GroupId.hash(fixtureScalar(minute)),
+            localTitle: 'Group $minute',
+            charterJson: '{"members":[]}',
+            localPrivateRefsJson: '{}',
+            createdAtUtcMinute: minute,
+          ),
+        );
+      }
+      final groups = await repo.listGroups();
+      expect(groups.map((group) => group.localTitle), ['Group 2', 'Group 5']);
+      expect(groups.first.charterJson, '{"members":[]}');
+    },
+  );
+
   test('HMAC framing agrees with an independent vector and rejects invalid openings', () async {
     final opening = FieldOpening(
       fieldId: CommitmentFieldId.label,

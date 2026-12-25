@@ -1,0 +1,220 @@
+part of '../group_screen.dart';
+
+extension _SettlementView on _GroupScreenState {
+  Widget _transferCard(
+    BuildContext context,
+    _GroupData data,
+    SuggestedTransfer transfer,
+  ) {
+    final request = SettlementCubit.openRequest(data.projection, transfer);
+    final party =
+        data.me == transfer.creditorId || data.me == transfer.debtorId;
+    return KitSettlementActionCard(
+      from: _name(transfer.debtorId),
+      to: _name(transfer.creditorId),
+      amount: kitAmount(transfer.amount, transfer.pocket),
+      requestStatus: request == null
+          ? null
+          : 'Demande ouverte · ${kitAmount(request.remainingAmount, transfer.pocket).plainText}',
+      onRequest: _canWrite && data.me == transfer.creditorId && request == null
+          ? () => unawaited(
+              _act(() async {
+                final cubit = SettlementCubit(workspace, data.local.groupId);
+                try {
+                  await cubit.request(transfer);
+                } finally {
+                  await cubit.close();
+                }
+              }, done: 'Demande enregistrée · les soldes n’ont pas changé.'),
+            )
+          : null,
+      onRecord: _canWrite && party
+          ? () => unawaited(_recordSheet(context, data, transfer))
+          : null,
+      onReminder: request != null && party
+          ? () => unawaited(
+              _act(
+                () => io.copy(
+                  '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)} : '
+                  '${kitAmount(request.remainingAmount, transfer.pocket).plainText} à régler hors Bagatelle.',
+                ),
+                done: 'Rappel copié.',
+              ),
+            )
+          : null,
+    );
+  }
+
+  Future<void> _recordSheet(
+    BuildContext context,
+    _GroupData data,
+    SuggestedTransfer transfer,
+  ) async {
+    final cubit = SettlementCubit(workspace, data.local.groupId);
+    try {
+      await _sheet<void>(
+        context,
+        (sheet) => _SettlementForm(
+          cubit: cubit,
+          transfer: transfer,
+          title: '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)}',
+          canConvert:
+              transfer.pocket != Pocket.sats &&
+              data.created.accountingPolicy ==
+                  AccountingPolicy.twoPocketFiatPreserved,
+        ),
+      );
+    } finally {
+      await cubit.close();
+    }
+  }
+
+  Widget _settlementTile(
+    BuildContext context,
+    _GroupData data,
+    ProjectedSettlement item,
+  ) => KitTextControl(
+    '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · '
+    '${kitAmount(item.record.amountDischarged, item.record.pocket).plainText} · '
+    '${verificationLabel(item.verificationStatus)}',
+    onTap: () => unawaited(_settlementDetails(context, data, item)),
+  );
+
+  Future<void> _settlementDetails(
+    BuildContext context,
+    _GroupData data,
+    ProjectedSettlement item,
+  ) async {
+    final me = await workspace.authorPublicKey(data.local.groupId);
+    final mine = me == item.op.authorXOnlyPubkeyHex;
+    // The projector requires an authorized counterparty binding. A locally
+    // selected but unbound slot cannot claim to confirm another author's op.
+    final meBound =
+        me != null &&
+        data.me != null &&
+        data.projection.members[data.me]?.authorXOnlyPubkeyHex == me;
+    final counterparty =
+        !mine &&
+        meBound &&
+        (data.me == item.record.payerId || data.me == item.record.payeeId);
+    final ref =
+        await workspace.privateReference(data.local.groupId, item.op.opId) ??
+        data.ops[item.op.opId]?.openings[CommitmentFieldId.onChainRef]?.value ??
+        data.ops[item.op.opId]?.openings[CommitmentFieldId.externalRef]?.value;
+    if (!context.mounted) return;
+    final action = await _listSheet<String>(
+      context,
+      'Règlement',
+      (sheet) => [
+        Text(verificationLabel(item.verificationStatus)),
+        if (ref != null) SelectableText(ref),
+        if (_canWrite && counterparty)
+          KitTextControl(
+            'Confirmer réception',
+            onTap: () => Navigator.pop(sheet, 'confirm'),
+          ),
+        if (_canWrite && counterparty)
+          KitTextControl(
+            'Contester',
+            onTap: () => Navigator.pop(sheet, 'contest'),
+          ),
+        if (_canWrite && mine)
+          KitTextControl(
+            'Retirer',
+            onTap: () => Navigator.pop(sheet, 'withdraw'),
+          ),
+      ],
+    );
+    if (action == null) return;
+    final cubit = SettlementCubit(workspace, data.local.groupId);
+    try {
+      await _act(
+        () => switch (action) {
+          'confirm' => cubit.confirm(item),
+          'contest' => cubit.contest(item),
+          _ => cubit.withdraw(item),
+        },
+      );
+    } finally {
+      await cubit.close();
+    }
+  }
+}
+
+class _SettlementForm extends StatefulWidget {
+  const _SettlementForm({
+    required this.cubit,
+    required this.transfer,
+    required this.title,
+    required this.canConvert,
+  });
+  final SettlementCubit cubit;
+  final SuggestedTransfer transfer;
+  final String title;
+  final bool canConvert;
+
+  @override
+  State<_SettlementForm> createState() => _SettlementFormState();
+}
+
+class _SettlementFormState extends State<_SettlementForm> {
+  late final _amount = TextEditingController(
+    text: kitAmount(widget.transfer.amount, widget.transfer.pocket).raw,
+  );
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocBuilder<SettlementCubit, SettlementDraft>(
+        bloc: widget.cubit,
+        builder: (context, state) {
+          final pocket = widget.transfer.pocket;
+          final amount = parseAmount(_amount.text, pocket);
+          final sats = amount == null
+              ? null
+              : state.rate?.fiatMinorToSatsExact(
+                  amount,
+                  fiatDecimals: pocket.decimals,
+                );
+          return SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.86,
+            child: KitSettlementRecordSheet(
+              transfer: widget.title,
+              amount: kitAmount(amount ?? BigInt.zero, pocket),
+              onDismiss: () => Navigator.pop(context),
+              onBack: () => Navigator.pop(context),
+              onRecord: (evidence) async {
+                if (amount == null) return;
+                final ok = await widget.cubit.record(
+                  widget.transfer,
+                  amount,
+                  evidence,
+                );
+                if (context.mounted && ok) Navigator.pop(context);
+              },
+              amountController: _amount,
+              onAmountChanged: (_) => setState(() {}),
+              onUseBitcoin: widget.canConvert
+                  ? (enabled) =>
+                        unawaited(widget.cubit.convert(enabled, pocket))
+                  : null,
+              useBitcoin: state.bitcoin,
+              nowQuote: sats == null
+                  ? 'Recherche du taux actuel…'
+                  : '${kitAmount(sats, Pocket.sats).plainText} · T_now',
+              recordStatus: state.status,
+              onEvidenceChanged: widget.cubit.inspectEvidence,
+              canRecord:
+                  amount != null &&
+                  !state.busy &&
+                  (!state.bitcoin || (sats != null && sats > BigInt.zero)),
+            ),
+          );
+        },
+      );
+}

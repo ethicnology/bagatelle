@@ -195,6 +195,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.amountController,
     this.onAmountChanged,
     this.recordStatus,
+    this.onEvidenceChanged,
     this.canRecord = true,
     this.recordLabel = 'Marquer réglé',
   });
@@ -210,6 +211,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final TextEditingController? amountController;
   final ValueChanged<String>? onAmountChanged;
   final String? recordStatus;
+  final ValueChanged<KitEvidenceInput?>? onEvidenceChanged;
   final bool canRecord;
   final String recordLabel;
 
@@ -230,19 +232,21 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     super.dispose();
   }
 
-  void _record() {
+  KitEvidenceInput? _input() {
     final text = _evidence.text.trim();
     final kind = _kind;
-    widget.onRecord(
-      text.isEmpty || kind == null
-          ? null
-          : KitEvidenceInput(
-              kind: kind,
-              text: text,
-              shareTxid: kind == KitEvidenceKind.onChainReference && _shareTxid,
-            ),
-    );
+    return text.isEmpty || kind == null
+        ? null
+        : KitEvidenceInput(
+            kind: kind,
+            text: text,
+            shareTxid: kind == KitEvidenceKind.onChainReference && _shareTxid,
+          );
   }
+
+  void _record() => widget.onRecord(_input());
+
+  void _changed() => widget.onEvidenceChanged?.call(_input());
 
   @override
   Widget build(BuildContext context) {
@@ -344,13 +348,17 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         KitTextInput(
                           controller: _evidence,
                           label: 'Preuve ou référence (facultative)',
+                          onChanged: (_) => _changed(),
                         ),
                       if (_kind == KitEvidenceKind.onChainReference)
                         KitControl(
                           label: 'Partager txid avec le groupe',
                           role: SemanticsRole.none,
                           toggled: _shareTxid,
-                          onTap: () => setState(() => _shareTxid = !_shareTxid),
+                          onTap: () {
+                            setState(() => _shareTxid = !_shareTxid);
+                            _changed();
+                          },
                           child: Text(
                             '${_shareTxid ? '☑' : '□'} Partager txid avec le groupe',
                             style: type.body,
@@ -385,6 +393,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
           _shareTxid = false;
           _evidence.clear();
         });
+        _changed();
       }
     },
   );

@@ -12,10 +12,13 @@ import 'payloads.dart';
 /// Sync metadata is not a source of truth for ledger operations. For a
 /// persistent Web executor the caller must hold the origin's writer lock.
 final class SyncStore {
-  SyncStore._(this._sql);
+  SyncStore._(this._sql, this._memory, this._persist);
 
   /// Volatile in-memory progress, including on Web without WASM SQLite.
-  SyncStore.memory() : this._(null);
+  SyncStore.memory({
+    Map<String, String> initial = const {},
+    Future<void> Function(Map<String, String>)? persist,
+  }) : this._(null, Map.of(initial), persist);
 
   /// A true SQLite memory database on VM, or [open] with a Web executor.
   static Future<SyncStore> openNativeMemory() =>
@@ -54,7 +57,7 @@ final class SyncStore {
     );
     try {
       await sql.customSelect('SELECT count(*) FROM sync_meta').getSingle();
-      return SyncStore._(sql);
+      return SyncStore._(sql, {}, null);
     } on Object {
       await sql.close();
       rethrow;
@@ -62,7 +65,8 @@ final class SyncStore {
   }
 
   final _SyncSql? _sql;
-  final _memory = <String, String>{};
+  Map<String, String> _memory;
+  final Future<void> Function(Map<String, String>)? _persist;
   final _claimed = <String>{};
   Future<void> _tail = Future.value();
 
@@ -80,8 +84,10 @@ final class SyncStore {
     final sql = _sql;
     if (sql == null) {
       if (_memory['uuid'] == uuid) return false;
-      _memory.removeWhere((key, _) => key.startsWith('cursor/'));
-      _memory['uuid'] = uuid;
+      final next = Map.of(_memory)
+        ..removeWhere((key, _) => key.startsWith('cursor/'))
+        ..['uuid'] = uuid;
+      await _saveMemory(next);
       return true;
     }
     return sql.transaction(() async {
@@ -165,8 +171,13 @@ final class SyncStore {
         [key, value],
       );
     } else {
-      _memory[key] = value;
+      await _saveMemory({..._memory, key: value});
     }
+  }
+
+  Future<void> _saveMemory(Map<String, String> next) async {
+    if (_persist case final persist?) await persist(Map.unmodifiable(next));
+    _memory = next;
   }
 
   Future<T> _run<T>(Future<T> Function() action) {
