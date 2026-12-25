@@ -101,6 +101,38 @@ void main() {
     workspace.secrets.close();
   });
 
+  test('local entries do not parent or tick from rejected DAG tips', () async {
+    final root = (await workspace.ledger.project(group)).genesis!;
+    final bill = ExpenseAdded(
+      kind: ExpenseKind.expense,
+      pocket: Pocket.sats,
+      amount: BigInt.one,
+      payerId: MemberId('m0'),
+      participants: [ExpenseShareSpec(memberId: MemberId('m1'))],
+      occurredAtUtcMinute: workspace.nowMinute,
+    );
+    final outsider = Uint8List(32)..[31] = 29;
+    final rejected = LedgerOpCodec.sign(
+      groupId: group,
+      causalParents: [root.opId],
+      hlc: CoarseHlc(workspace.nowMinute + 100, 0),
+      secretKey32: outsider,
+      payload: bill,
+    );
+    outsider.fillRange(0, outsider.length, 0);
+    await workspace.ledger.append(rejected);
+    final saved = await workspace.append(group, bill);
+    expect(saved.causalParents, [root.opId]);
+    expect(
+      saved.hlc.physicalUtcMinute,
+      lessThan(rejected.hlc.physicalUtcMinute),
+    );
+    expect(
+      (await workspace.ledger.readOps(group)).map((row) => row.op.opId),
+      contains(rejected.opId),
+    );
+  });
+
   test(
     'reserved claim signer cannot record a transfer before rotation',
     () async {

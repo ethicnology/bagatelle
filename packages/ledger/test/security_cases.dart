@@ -97,7 +97,11 @@ void securityCases(void Function(String, void Function()) check) {
     ].firstWhere((op) => op.opId.compareTo(joined.opId) < 0);
     final bridge = sign(
       root,
-      expense(payer: bob, amount: BigInt.two),
+      expense(
+        payer: bob,
+        amount: BigInt.two,
+        participants: [ExpenseShareSpec(memberId: alice)],
+      ),
       author: 5,
       parents: [joined],
     );
@@ -112,9 +116,33 @@ void securityCases(void Function(String, void Function()) check) {
       root,
     ]);
     same(view.members[bob]?.authorXOnlyPubkeyHex, pubkey(5));
+    same(view.appliedTips.single, witness.opId);
+    final mergedWitness = sign(
+      root,
+      expense(amount: BigInt.from(4)),
+      minute: 150,
+      parents: [witness, sibling],
+    );
+    final merged = GroupProjector.project([
+      mergedWitness,
+      sibling,
+      bridge,
+      witness,
+      joined,
+      root,
+    ]);
+    same(merged.members[bob]?.authorXOnlyPubkeyHex, pubkey(5));
+    same(
+      merged
+          .explainMemberBalance(bob, Pocket.sats)
+          .any((line) => line.opId == bridge.opId),
+      true,
+    );
+    same(balance(merged, bob, Pocket.sats), BigInt.from(-3));
     final secondWitness = sign(
       root,
       expense(amount: BigInt.one),
+      minute: 102,
       parents: [sibling],
     );
     same(
@@ -125,6 +153,23 @@ void securityCases(void Function(String, void Function()) check) {
         bridge,
         witness,
         secondWitness,
+      ]).members[bob]?.authorXOnlyPubkeyHex,
+      pubkey(5),
+    );
+    final earlierWitness = sign(
+      root,
+      expense(amount: BigInt.one),
+      minute: 100,
+      parents: [sibling],
+    );
+    same(
+      GroupProjector.project([
+        root,
+        joined,
+        sibling,
+        bridge,
+        witness,
+        earlierWitness,
       ]).members[bob]?.authorXOnlyPubkeyHex,
       pubkey(6),
     );
