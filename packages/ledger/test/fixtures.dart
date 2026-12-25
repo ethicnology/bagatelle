@@ -22,6 +22,7 @@ String pubkey(int value) => encodeLowerHex(
 SignedLedgerOp genesis({
   AccountingPolicy policy = AccountingPolicy.twoPocketFiatPreserved,
   bool bound = true,
+  bool? inviteeBound,
 }) {
   final hlc = CoarseHlc(100, 0);
   return LedgerOpCodec.sign(
@@ -34,7 +35,7 @@ SignedLedgerOp genesis({
         LedgerMemberSpec(
           id: bob,
           defaultWeight: 2,
-          authorXOnlyPubkeyHex: bound ? pubkey(4) : null,
+          authorXOnlyPubkeyHex: (inviteeBound ?? bound) ? pubkey(4) : null,
         ),
         LedgerMemberSpec(
           id: alice,
@@ -72,13 +73,14 @@ ExpenseAdded expense({
   WirePaymentEvidence? evidence,
   MemberId? payer,
   List<ExpenseShareSpec>? participants,
+  int occurredAtUtcMinute = 99,
 }) => ExpenseAdded(
   kind: kind,
   pocket: pocket,
   amount: amount,
   payerId: payer ?? alice,
   participants: participants ?? [ExpenseShareSpec(memberId: bob)],
-  occurredAtUtcMinute: 99,
+  occurredAtUtcMinute: occurredAtUtcMinute,
   t0Rate: t0,
   labelCommitmentHex: labelCommitmentHex,
   evidence: evidence,
@@ -88,8 +90,9 @@ RateSnapshot rate({
   String price = '10000',
   String code = 'EUR',
   RateFinality finality = RateFinality.finalized,
+  DateTime? observedAt,
 }) {
-  final now = DateTime.utc(2026, 1, 2, 3, 4, 59);
+  final now = observedAt ?? DateTime.utc(2026, 1, 2, 3, 4, 59);
   return RateSnapshot(
     btcUsdLeg: RateLeg(
       pair: 'BTC/USD',
@@ -126,3 +129,19 @@ SettlementRecorded settlement(
 );
 
 String opaqueId(int id) => id.toRadixString(16).padLeft(32, '0');
+
+void same(Object? actual, Object? expected) {
+  if (actual != expected) throw StateError('Expected $expected, got $actual');
+}
+
+void invalid(void Function() run) {
+  try {
+    run();
+  } on FormatException {
+    return;
+  }
+  throw StateError('Expected FormatException');
+}
+
+BigInt balance(GroupProjection projection, MemberId member, Pocket pocket) =>
+    projection.netBalancesByPocket[pocket]?[member] ?? BigInt.zero;

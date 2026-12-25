@@ -7,24 +7,9 @@ import 'package:pay/pay.dart';
 import 'package:primitives/primitives.dart';
 
 import 'fixtures.dart';
-
-void same(Object? actual, Object? expected) {
-  if (actual != expected) throw StateError('Expected $expected, got $actual');
-}
-
-void invalid(void Function() run) {
-  try {
-    run();
-  } on FormatException {
-    return;
-  }
-  throw StateError('Expected FormatException');
-}
+import 'security_cases.dart';
 
 String hexId(SignedLedgerOp op) => op.opId.toHex();
-
-BigInt balance(GroupProjection projection, MemberId member, Pocket pocket) =>
-    projection.netBalancesByPocket[pocket]?[member] ?? BigInt.zero;
 
 void _checkZeroSum(GroupProjection projection) {
   for (final entry in projection.netBalancesByPocket.entries) {
@@ -66,6 +51,7 @@ void _rejectEvenWhenSigned(String text) {
 }
 
 void ledgerCases(void Function(String, void Function()) check) {
+  securityCases(check);
   check('canonical genesis byte vector and derived group ID', () {
     final root = genesis(bound: false);
     final core = utf8.decode(LedgerOpCodec.encode(root));
@@ -291,6 +277,7 @@ void ledgerCases(void Function(String, void Function()) check) {
         amount: BigInt.from(100),
         pocket: eur,
         t0: rate(finality: RateFinality.provisional),
+        occurredAtUtcMinute: CoarseHlc.utcMinute(rate().observedAtUtc),
       ),
     );
     final noRate = sign(root, expense(amount: BigInt.from(90), pocket: eur));

@@ -21,6 +21,19 @@ final List<Case> syncCases = [
   ),
   ('writer clock coalesces bursts and rotates on severe rollback', _clock),
   (
+    'offline writer restart defers without changing its reservation',
+    _offlineWriter,
+  ),
+  (
+    'completed EOSE without a manifest retires the old writer and deletes its events',
+    _lostWriter,
+  ),
+  ('detachable wire values are filtered without losing cores', _openingWire),
+  (
+    'relay-supplied discovery tags are independently validated',
+    _wrongDiscoveryTag,
+  ),
+  (
     'readers ignore timestamp ordering, sequence regressions and conflicts',
     _sequence,
   ),
@@ -338,6 +351,194 @@ Future<void> _clock() async {
     check(
       (await peer.store.readWriter(root.groupId))['seq'] == 1,
       'Rotation did not reset sequence',
+    );
+    final oldEvents = relay.accepted.where(
+      (e) => e.pubkey == oldPub && e.kind == historyKind,
+    );
+    final targets = relay.accepted
+        .where((e) => e.pubkey == oldPub && e.kind == 5)
+        .expand((e) => e.tags)
+        .where((tag) => tag.first == 'e')
+        .map((tag) => tag[1])
+        .toSet();
+    check(
+      targets.contains(sent.last.id) &&
+          oldEvents
+              .where((event) => targets.contains(event.id))
+              .any((event) => event.tag('d')?.startsWith('chunk:') ?? false),
+      'Clock rollback did not delete old manifest and chunk with the old signer',
+    );
+  } finally {
+    await peer.close();
+  }
+}
+
+Future<void> _offlineWriter() async {
+  final root = genesis();
+  final relay = TestRelay('offline-writer');
+  final peer = await _Peer.open(root, [relay]);
+  try {
+    await peer.repo.append(root);
+    await peer.engine.publish();
+    final writer = await peer.store.readWriter(root.groupId);
+    final keys = BagatelleKeyManager(peer.secrets);
+    final old = await keys.getOrCreateOuterNostrKeypair(root.groupId);
+    await peer.restart(root);
+    relay.disconnectBeforeEose = true;
+    final outcome = await peer.engine.publish();
+    final kept = await keys.getOrCreateOuterNostrKeypair(root.groupId);
+    check(
+      encodeLowerHex(kept.xOnlyPubkey32) == encodeLowerHex(old.xOnlyPubkey32),
+      'Transport failure rotated the writer',
+    );
+    check(
+      jsonEncode(await peer.store.readWriter(root.groupId)) ==
+          jsonEncode(writer),
+      'Transport failure replaced the writer reservation',
+    );
+    check(
+      outcome == PublishResult.deferred,
+      'Offline reconciliation was not deferred',
+    );
+    relay.disconnectBeforeEose = false;
+    check(
+      await peer.engine.publish() == PublishResult.unchanged,
+      'Writer did not reconcile when the relay recovered',
+    );
+  } finally {
+    await peer.close();
+  }
+}
+
+Future<void> _lostWriter() async {
+  final root = genesis();
+  final relay = TestRelay('lost-writer');
+  final peer = await _Peer.open(root, [relay]);
+  try {
+    await peer.repo.append(root);
+    await peer.engine.publish();
+    final oldEvents = relay.accepted.toList();
+    final oldPubkey = oldEvents.first.pubkey;
+    relay
+      ..events.clear()
+      ..accepted.clear();
+    await peer.restart(root);
+    check(
+      await peer.engine.publish() == PublishResult.advertised,
+      'Replacement writer not advertised',
+    );
+    final deletion = relay.accepted
+        .where((event) => event.kind == 5)
+        .singleOrNull;
+    check(
+      deletion != null && deletion.pubkey == oldPubkey,
+      'Missing deletion signed by outgoing key',
+    );
+    final ids = deletion!.tags
+        .where((tag) => tag.first == 'e')
+        .map((tag) => tag[1])
+        .toSet();
+    check(
+      ids.containsAll(oldEvents.map((event) => event.id)),
+      'Deletion omitted old manifest or chunks',
+    );
+    check(
+      relay.accepted.indexOf(deletion) <
+          relay.accepted.indexWhere((event) => event.kind == historyKind),
+      'Old events were not retired before publishing under the new key',
+    );
+    check(
+      relay.accepted.last.pubkey != oldPubkey,
+      'Completed empty EOSE did not retire the old key',
+    );
+  } finally {
+    await peer.close();
+  }
+}
+
+Future<void> _openingWire() async {
+  final root = genesis();
+  const label = CommitmentFieldId.label;
+  const external = CommitmentFieldId.externalRef;
+  final valid = FieldOpening(
+    fieldId: external,
+    salt32: Uint8List(32),
+    value: 'é' * 128,
+  );
+  final salt = '00' * 32;
+  for (final value in [
+    '${'é' * 128}!',
+    'x' * 26000,
+    'private: LIGHTNING:LNTB25U1QQQQQQQQQ',
+  ]) {
+    final entry = LedgerOpEntry(root, openings: {external: valid});
+    final raw = LedgerWireCodec.encodeEntry(entry);
+    (raw.last as Map<String, Object>)[label.wireId.toString()] = [salt, value];
+    final decoded = LedgerWireCodec.decodeChunk(
+      utf8.encode(jsonEncode([raw])),
+      groupId: root.groupId,
+      opIdsCount: 1,
+    ).single;
+    check(decoded.op.opId == root.opId, 'Invalid opening discarded the core');
+    check(
+      !decoded.openings.containsKey(label) &&
+          decoded.openings[external]?.value == valid.value,
+      'Unsafe opening was not individually removed',
+    );
+    final republished = LedgerWireCodec.splitChunks([decoded]).single;
+    check(
+      !utf8.decode(republished.bytes).contains(value),
+      'Unsafe opening entered an outgoing chunk',
+    );
+  }
+}
+
+Future<void> _wrongDiscoveryTag() async {
+  final root = genesis();
+  final relay = TestRelay('wrong-tag')..ignoreTagFilter = true;
+  final peer = await _Peer.open(root, [relay]);
+  final pair = await BagatelleKeyManager(InMemorySecretsStore())
+      .getOrCreateOuterNostrKeypair(root.groupId);
+  final tab = sign(root, expense());
+  try {
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(root), LedgerOpEntry(tab)],
+      seq: 1,
+      time: peer.time,
+      manifestTag: 'ff' * 32,
+    );
+    await peer.engine.pull();
+    check(
+      (await peer.repo.readOps(root.groupId)).isEmpty,
+      'Manifest with wrong discovery tag was accepted',
+    );
+    relay.events.clear();
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(root), LedgerOpEntry(tab)],
+      seq: 2,
+      time: peer.time,
+      chunkTag: 'f',
+    );
+    await peer.engine.pull();
+    check(
+      (await peer.repo.readOps(root.groupId)).isEmpty,
+      'Chunk with malformed discovery tag was accepted',
+    );
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(root), LedgerOpEntry(tab)],
+      seq: 3,
+      time: peer.time,
+    );
+    await peer.engine.pull();
+    check(
+      (await peer.repo.readOps(root.groupId)).length == 2,
+      'Valid discovery tags were rejected',
     );
   } finally {
     await peer.close();
@@ -854,6 +1055,8 @@ Future<NostrNip01Event> _injectHistory(
   required int seq,
   required int time,
   bool wrongHash = false,
+  String? manifestTag,
+  String? chunkTag,
 }) async {
   final pub = encodeLowerHex(key.xOnlyPubkey32);
   final codec = EnvelopeCodec(seed);
@@ -861,20 +1064,20 @@ Future<NostrNip01Event> _injectHistory(
     await BagatelleKeyManager(InMemorySecretsStore())
         .computeDiscoveryTag(seed, utf8.encode(discoveryTagMessage)),
   );
-  NostrNip01Event signHistory(String d, Uint8List bytes) =>
+  NostrNip01Event signHistory(String d, Uint8List bytes, String? overrideTag) =>
       NostrNip01Event.sign(
         keypair: key,
         createdAt: time,
         kind: historyKind,
         tags: [
           ['d', d],
-          ['t', tag],
+          ['t', overrideTag ?? tag],
         ],
         content: base64Encode(bytes),
       );
   final body = LedgerWireCodec.splitChunks(entries).single;
   final sealed = await codec.sealChunk(body.bytes, outerPubkeyHex: pub);
-  final chunk = signHistory(sealed.dTag, sealed.envelope);
+  final chunk = signHistory(sealed.dTag, sealed.envelope, chunkTag);
   relay.events[chunk.id] = chunk;
   final manifest = SyncManifest(
     groupId: entries.first.op.groupId,
@@ -893,6 +1096,7 @@ Future<NostrNip01Event> _injectHistory(
       outerPubkeyHex: pub,
       manifestSeq: seq,
     ),
+    manifestTag,
   );
   relay.events[event.id] = event;
   return event;
