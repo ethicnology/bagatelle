@@ -20,8 +20,9 @@ void main() {
     final sample = Uint8List.fromList([0, 128, 255]);
     expect(await store.writeIfAbsent('fake', sample), isTrue);
     expect(await store.writeIfAbsent('fake', Uint8List(1)), isFalse);
+    // Backend roundtrips must not depend on the host's real Linux keyring.
     expect(
-      await (await openSecretsStore()).read('fake'),
+      await const NativeSecretsStore().read('fake'),
       orderedEquals(sample),
     );
     await store.write('fake', Uint8List(2));
