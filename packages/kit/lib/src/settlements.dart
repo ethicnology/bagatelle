@@ -204,6 +204,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.recordStatus,
     this.onEvidenceChanged,
     this.canRecord = true,
+    this.busy = false,
     this.viewerIsPayer,
     this.expectedPaymentHashHex,
     String? recordLabel,
@@ -222,6 +223,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final String? recordStatus;
   final ValueChanged<KitEvidenceInput?>? onEvidenceChanged;
   final bool canRecord;
+  final bool busy;
   final bool? viewerIsPayer;
 
   /// Payment hash already associated with this transfer by the feature.
@@ -364,12 +366,12 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         children: [
                           KitTextControl(
                             'En ${widget.amount.pocket.code}',
-                            onTap: () => choose(false),
+                            onTap: widget.busy ? null : () => choose(false),
                             selected: !widget.useBitcoin,
                           ),
                           KitTextControl(
                             'En sats · T_now',
-                            onTap: () => choose(true),
+                            onTap: widget.busy ? null : () => choose(true),
                             selected: widget.useBitcoin,
                           ),
                         ],

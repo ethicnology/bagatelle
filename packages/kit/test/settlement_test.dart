@@ -5,6 +5,25 @@ import 'package:kit/kit.dart';
 import 'fixtures.dart';
 
 void main() {
+  testWidgets('Currency toggles ignore taps while busy', (tester) async {
+    final selections = <bool>[];
+    await pumpKit(
+      tester,
+      KitSettlementRecordSheet(
+        transfer: 'Sam → Alex',
+        amount: euro(100),
+        busy: true,
+        onUseBitcoin: selections.add,
+        onDismiss: () {},
+        onRecord: (_) {},
+      ),
+    );
+    await tester.tap(find.text('En EUR'));
+    await tester.tap(find.text('En sats · T_now'));
+    await tester.pumpAndSettle();
+    expect(selections, isEmpty);
+  });
+
   for (final (role, cta) in [
     (true, "J'ai payé"),
     (false, "J'ai reçu"),

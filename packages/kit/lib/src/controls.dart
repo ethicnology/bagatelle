@@ -1,6 +1,7 @@
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' as material;
 
 import 'theme.dart';
 
@@ -371,6 +372,14 @@ class _KitTextInputState extends State<KitTextInput> {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final materialDelegates =
+        Localizations.of<material.MaterialLocalizations>(
+              context,
+              material.MaterialLocalizations,
+            ) ==
+            null
+        ? const [material.DefaultMaterialLocalizations.delegate]
+        : const <LocalizationsDelegate<dynamic>>[];
     return Semantics(
       label: widget.label,
       child: GestureDetector(
@@ -386,29 +395,57 @@ class _KitTextInputState extends State<KitTextInput> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: ListenableBuilder(
-                  listenable: widget.controller,
-                  builder: (context, child) => Stack(
-                    children: [
-                      if (widget.controller.text.isEmpty)
-                        ExcludeSemantics(
-                          child: Text(
-                            widget.label,
-                            style: type.style(15, color: type.colors.secondary),
-                          ),
+                child: Localizations.override(
+                  context: context,
+                  delegates: materialDelegates,
+                  child: material.Material(
+                    type: material.MaterialType.transparency,
+                    child: ListenableBuilder(
+                      listenable: widget.controller,
+                      builder: (context, child) => Stack(
+                        children: [
+                          if (widget.controller.text.isEmpty)
+                            ExcludeSemantics(
+                              child: Text(
+                                widget.label,
+                                style: type.style(
+                                  15,
+                                  color: type.colors.secondary,
+                                ),
+                              ),
+                            ),
+                          child!,
+                        ],
+                      ),
+                      child: material.TextField(
+                        controller: widget.controller,
+                        focusNode: _focus,
+                        autofocus: widget.autofocus,
+                        style: type.style(15),
+                        cursorColor: type.colors.ink,
+                        keyboardType: widget.keyboardType,
+                        onChanged: widget.onChanged,
+                        contextMenuBuilder: (menuContext, editable) {
+                          if (SystemContextMenu.isSupportedByField(editable)) {
+                            return SystemContextMenu.editableText(
+                              editableTextState: editable,
+                            );
+                          }
+                          return Localizations.override(
+                            context: context,
+                            delegates: materialDelegates,
+                            child:
+                                material
+                                    .AdaptiveTextSelectionToolbar.editableText(
+                                  editableTextState: editable,
+                                ),
+                          );
+                        },
+                        decoration: const material.InputDecoration.collapsed(
+                          hintText: null,
                         ),
-                      child!,
-                    ],
-                  ),
-                  child: EditableText(
-                    controller: widget.controller,
-                    focusNode: _focus,
-                    autofocus: widget.autofocus,
-                    style: type.style(15),
-                    cursorColor: type.colors.ink,
-                    backgroundCursorColor: type.colors.hairline,
-                    keyboardType: widget.keyboardType,
-                    onChanged: widget.onChanged,
+                      ),
+                    ),
                   ),
                 ),
               ),
