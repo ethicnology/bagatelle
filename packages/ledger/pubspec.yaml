@@ -10,6 +10,8 @@ dependencies:
   pay: any
   primitives: any
   crypto: ^3.0.8
+  decimal: ^3.2.7
+  webcrypto: ^0.6.4
   drift: ^2.36.0
   sqlite3: ^3.9.4
   drift_flutter: ^0.3.1

@@ -1,0 +1,387 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+import 'package:primitives/primitives.dart';
+
+import 'commitment_manager.dart';
+import 'group_projector.dart';
+import 'ledger_op.dart';
+import 'native_ledger_stub.dart'
+    if (dart.library.io) 'native_ledger_io.dart'
+    as native;
+
+/// Caller owns the path and key on native, or acquires its persistent Web
+/// writer lock before handing off a Web executor. This owns the executor.
+final class LedgerDatabase {
+  LedgerDatabase._(this._sql, this.ledgerInstanceUuid);
+
+  final _LedgerSql _sql;
+  final String ledgerInstanceUuid;
+
+  static Future<LedgerDatabase> open(QueryExecutor executor) =>
+      _open(executor, canMigrate: true);
+
+  /// Key, verify and initialize in foreground, then use a dedicated SQLite
+  /// worker isolate. Neither open ever retries without encryption.
+  static Future<LedgerDatabase> openNative(String path, Uint8List key32) async {
+    final key = Uint8List.fromList(key32);
+    try {
+      final bootstrap = await open(
+        native.openNativeLedger(path, key, worker: false),
+      );
+      await bootstrap.close();
+      return await _open(
+        native.openNativeLedger(path, key, worker: true),
+        canMigrate: false,
+      );
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
+  }
+
+  static Future<LedgerDatabase> _open(
+    QueryExecutor executor, {
+    required bool canMigrate,
+  }) async {
+    final sql = _LedgerSql(executor, canMigrate: canMigrate);
+    try {
+      final version = await sql._meta('schema_version');
+      if (version != '1') throw StateError('Unsupported ledger schema version');
+      final uuid = await sql._meta('ledger_instance_uuid');
+      if (uuid == null || _uuidPattern.firstMatch(uuid)?.end != uuid.length) {
+        throw StateError('Invalid ledger instance UUID');
+      }
+      return LedgerDatabase._(sql, uuid);
+    } on Object {
+      await sql.close();
+      rethrow;
+    }
+  }
+
+  Future<void> close() => _sql.close();
+}
+
+final class LocalLedgerGroup {
+  LocalLedgerGroup({
+    required this.groupId,
+    required this.localTitle,
+    required this.charterJson,
+    required this.localPrivateRefsJson,
+    required this.createdAtUtcMinute,
+  }) {
+    CoarseHlc(createdAtUtcMinute, 0);
+    if (jsonDecode(charterJson) is! Map<String, Object?> ||
+        jsonDecode(localPrivateRefsJson) is! Map<String, Object?>) {
+      throw const FormatException('Expected local JSON objects');
+    }
+  }
+  final GroupId groupId;
+  final String localTitle;
+  final String charterJson;
+  final String localPrivateRefsJson;
+  final int createdAtUtcMinute;
+}
+
+/// Merge unit for live events, chunks and backups. Openings are untrusted any
+/// time they arrive. A signed operation remains valid without them.
+final class LedgerOpEntry {
+  LedgerOpEntry(
+    this.op, {
+    Map<CommitmentFieldId, FieldOpening> openings = const {},
+  }) : openings = Map.unmodifiable(openings);
+  final SignedLedgerOp op;
+  final Map<CommitmentFieldId, FieldOpening> openings;
+}
+
+final class StoredLedgerOp {
+  const StoredLedgerOp._(this.localSeq, this.entry, this.redactedMask);
+  final int localSeq;
+  final LedgerOpEntry entry;
+  final int redactedMask;
+  SignedLedgerOp get op => entry.op;
+  Map<CommitmentFieldId, FieldOpening> get openings => entry.openings;
+}
+
+final class LedgerRepository {
+  LedgerRepository(this.database);
+  final LedgerDatabase database;
+  _LedgerSql get _sql => database._sql;
+
+  Future<void> saveLocalGroup(LocalLedgerGroup group) => _sql.customStatement(
+    '''INSERT INTO groups
+        (group_id, local_title, charter_json, local_private_refs_json, created_at_utc_min)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(group_id) DO UPDATE SET local_title = excluded.local_title,
+          charter_json = excluded.charter_json,
+          local_private_refs_json = excluded.local_private_refs_json''',
+    [
+      group.groupId.toHex(),
+      group.localTitle,
+      group.charterJson,
+      group.localPrivateRefsJson,
+      group.createdAtUtcMinute,
+    ],
+  );
+
+  Future<LocalLedgerGroup?> readLocalGroup(GroupId id) async {
+    final row = await _sql
+        .customSelect(
+          'SELECT * FROM groups WHERE group_id = ?',
+          variables: [Variable(id.toHex())],
+        )
+        .getSingleOrNull();
+    if (row == null) return null;
+    return LocalLedgerGroup(
+      groupId: id,
+      localTitle: row.read<String>('local_title'),
+      charterJson: row.read<String>('charter_json'),
+      localPrivateRefsJson: row.read<String>('local_private_refs_json'),
+      createdAtUtcMinute: row.read<int>('created_at_utc_min'),
+    );
+  }
+
+  Future<void> append(
+    SignedLedgerOp op, {
+    Map<CommitmentFieldId, FieldOpening> openings = const {},
+  }) => merge([LedgerOpEntry(op, openings: openings)]);
+
+  Future<void> merge(Iterable<LedgerOpEntry> entries) async {
+    final byGroup = <GroupId, List<LedgerOpEntry>>{};
+    for (final entry in entries.toList()) {
+      final op = entry.op;
+      final verified = await CommitmentManager.verifyAndFilterOpenings(
+        op,
+        entry.openings,
+      );
+      byGroup
+          .putIfAbsent(op.groupId, () => [])
+          .add(LedgerOpEntry(op, openings: verified));
+    }
+    if (byGroup.isEmpty) return;
+    await _sql.transaction(() async {
+      for (final group in byGroup.entries) {
+        final existing = await readOps(group.key);
+        final known = {for (final stored in existing) stored.op.opId: stored};
+        final arriving = <OpId, SignedLedgerOp>{};
+        final newOpenings = <OpId, Map<CommitmentFieldId, FieldOpening>>{};
+        for (final entry in group.value) {
+          final op = entry.op;
+          if (!known.containsKey(op.opId) && !arriving.containsKey(op.opId)) {
+            arriving[op.opId] = op;
+            await _sql.customStatement(
+              'INSERT INTO ops (group_id, op_id, unsigned_core, signature) VALUES (?, ?, ?, ?)',
+              [
+                group.key.toHex(),
+                op.opId.toHex(),
+                op.unsignedCoreBytes,
+                decodeLowerHex(op.signatureHex, length: 64),
+              ],
+            );
+          }
+          if (entry.openings.isNotEmpty) {
+            newOpenings.putIfAbsent(op.opId, () => {}).addAll(entry.openings);
+          }
+        }
+        final projection = GroupProjector.project([
+          ...existing.map((stored) => stored.op),
+          ...arriving.values,
+        ]);
+        // Apply redactions across the complete group, not only new entries:
+        // an arriving parent can unblock an older, buffered redaction.
+        for (final id in {
+          ...projection.redactedFields.keys,
+          ...newOpenings.keys,
+        }) {
+          final previous = known[id];
+          final oldMask = previous?.redactedMask ?? 0;
+          var mask = oldMask;
+          for (final field
+              in projection.redactedFields[id] ?? const <CommitmentFieldId>{}) {
+            mask |= _bit(field);
+          }
+          final allowed = <CommitmentFieldId, FieldOpening>{
+            ...?previous?.openings,
+            ...?newOpenings[id],
+          }..removeWhere((field, _) => mask & _bit(field) != 0);
+          if (mask == oldMask &&
+              allowed.length == (previous?.openings.length ?? 0) &&
+              !allowed.keys.any(
+                (field) => newOpenings[id]?.containsKey(field) ?? false,
+              )) {
+            continue;
+          }
+          await _sql.customStatement(
+            'UPDATE ops SET openings_json = ?, redacted_mask = ? WHERE op_id = ?',
+            [_encodeOpenings(allowed), mask, id.toHex()],
+          );
+        }
+      }
+    });
+  }
+
+  /// Read/export in journal order. Storage masks are always enforced even if
+  /// a caller reads a page without the corresponding redaction core in it.
+  Future<List<StoredLedgerOp>> readOps(
+    GroupId groupId, {
+    int afterLocalSeq = 0,
+    int? limit,
+  }) async {
+    if (afterLocalSeq < 0 || (limit != null && limit < 1)) {
+      throw ArgumentError('Invalid ledger journal range');
+    }
+    final rows = await _sql
+        .customSelect(
+          'SELECT * FROM ops WHERE group_id = ? AND local_seq > ? '
+          'ORDER BY local_seq${limit == null ? '' : ' LIMIT ?'}',
+          variables: [
+            Variable(groupId.toHex()),
+            Variable(afterLocalSeq),
+            if (limit != null) Variable(limit),
+          ],
+        )
+        .get();
+    return List.unmodifiable(
+      rows.map((row) {
+        final op = LedgerOpCodec.decode(
+          row.read<Uint8List>('unsigned_core'),
+          declaredOpId: OpId.fromHex(row.read<String>('op_id')),
+          signatureHex: encodeLowerHex(row.read<Uint8List>('signature')),
+        );
+        if (op.groupId != groupId) {
+          throw const FormatException('Invalid stored ledger group');
+        }
+        final mask = row.read<int>('redacted_mask');
+        return StoredLedgerOp._(
+          row.read<int>('local_seq'),
+          LedgerOpEntry(
+            op,
+            openings: _decodeOpenings(
+              row.readNullable<String>('openings_json'),
+              mask,
+            ),
+          ),
+          mask,
+        );
+      }),
+    );
+  }
+
+  Future<GroupProjection> project(GroupId id) async =>
+      GroupProjector.project((await readOps(id)).map((stored) => stored.op));
+}
+
+const _schema = [
+  '''CREATE TABLE IF NOT EXISTS ledger_meta (
+       key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)''',
+  '''CREATE TABLE IF NOT EXISTS groups (
+       group_id TEXT PRIMARY KEY NOT NULL,
+       local_title TEXT NOT NULL,
+       charter_json TEXT NOT NULL,
+       local_private_refs_json TEXT NOT NULL,
+       created_at_utc_min INTEGER NOT NULL)''',
+  '''CREATE TABLE IF NOT EXISTS ops (
+       local_seq INTEGER PRIMARY KEY AUTOINCREMENT,
+       group_id TEXT NOT NULL,
+       op_id TEXT NOT NULL UNIQUE,
+       unsigned_core BLOB NOT NULL,
+       signature BLOB NOT NULL,
+       openings_json TEXT,
+       redacted_mask INTEGER NOT NULL DEFAULT 0)''',
+  'CREATE INDEX IF NOT EXISTS ops_group_seq ON ops(group_id, local_seq)',
+];
+
+final class _LedgerSql extends GeneratedDatabase {
+  _LedgerSql(super.executor, {required this.canMigrate});
+
+  final bool canMigrate;
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables => const [];
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (_) async {
+      if (!canMigrate) {
+        throw StateError('Ledger must be initialized in foreground');
+      }
+      for (final statement in _schema) {
+        await customStatement(statement);
+      }
+      await customStatement(
+        'INSERT OR IGNORE INTO ledger_meta (key, value) VALUES (?, ?), (?, ?)',
+        ['ledger_instance_uuid', _newUuid(), 'schema_version', '1'],
+      );
+    },
+    onUpgrade: (_, from, to) =>
+        throw StateError('Unsupported ledger migration'),
+  );
+
+  Future<String?> _meta(String key) async => (await customSelect(
+    'SELECT value FROM ledger_meta WHERE key = ?',
+    variables: [Variable(key)],
+  ).getSingleOrNull())?.read<String>('value');
+}
+
+final _uuidPattern = RegExp(
+  r'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$',
+);
+
+String _newUuid() {
+  final random = Random.secure();
+  final bytes = Uint8List.fromList(
+    List.generate(16, (_) => random.nextInt(256)),
+  );
+  bytes[6] = (bytes[6] & 15) | 0x40;
+  bytes[8] = (bytes[8] & 63) | 0x80;
+  final hex = encodeLowerHex(bytes);
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+}
+
+int _bit(CommitmentFieldId field) => 1 << (field.wireId - 1);
+
+String? _encodeOpenings(Map<CommitmentFieldId, FieldOpening> openings) =>
+    openings.isEmpty
+    ? null
+    : jsonEncode({
+        for (final field in CommitmentFieldId.values)
+          if (openings[field] case final opening?)
+            field.wireId.toString(): [
+              encodeLowerHex(opening.salt32),
+              opening.value,
+            ],
+      });
+
+Map<CommitmentFieldId, FieldOpening> _decodeOpenings(String? json, int mask) {
+  if (json == null) return const {};
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(json);
+  } on FormatException {
+    return const {};
+  }
+  if (decoded is! Map<String, Object?>) return const {};
+  final openings = <CommitmentFieldId, FieldOpening>{};
+  for (final field in CommitmentFieldId.values) {
+    if (mask & _bit(field) != 0) continue;
+    if (decoded[field.wireId.toString()] case [
+      final String salt,
+      final String value,
+    ]) {
+      try {
+        openings[field] = FieldOpening(
+          fieldId: field,
+          salt32: decodeLowerHex(salt, length: 32),
+          value: value,
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+  }
+  return openings;
+}

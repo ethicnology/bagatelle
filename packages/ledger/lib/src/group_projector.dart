@@ -1,0 +1,813 @@
+import 'dart:collection';
+
+import 'package:primitives/primitives.dart';
+
+import 'ledger_op.dart';
+
+typedef PocketBalances = Map<Pocket, Map<MemberId, BigInt>>;
+
+final class BalanceLine {
+  const BalanceLine(this.opId, this.amount);
+  final OpId opId;
+  final BigInt amount;
+}
+
+final class SuggestedTransfer {
+  const SuggestedTransfer({
+    required this.debtorId,
+    required this.creditorId,
+    required this.pocket,
+    required this.amount,
+  });
+  final MemberId debtorId;
+  final MemberId creditorId;
+  final Pocket pocket;
+  final BigInt amount;
+}
+
+final class ProjectedSettlement {
+  const ProjectedSettlement._({
+    required this.op,
+    required this.evidence,
+    required this.verificationStatus,
+    required this.isPosted,
+    required this.contestReasonCode,
+  });
+  final SignedLedgerOp op;
+  SettlementRecorded get record => op.payload as SettlementRecorded;
+  final WirePaymentEvidence? evidence;
+  final VerificationStatus verificationStatus;
+  final bool isPosted;
+  final String? contestReasonCode;
+}
+
+final class OpenSettlementRequest {
+  const OpenSettlementRequest._(this.op, this.remainingAmount);
+  final SignedLedgerOp op;
+  SettlementRequested get request => op.payload as SettlementRequested;
+  final BigInt remainingAmount;
+}
+
+final class TimeTravelLine {
+  const TimeTravelLine._(
+    this.opId,
+    this.pocket,
+    this.originalAmount,
+    this.t0Rate,
+    this.t0Sats,
+    this.currentSats,
+  );
+  final OpId opId;
+  final Pocket pocket;
+  final BigInt originalAmount;
+  final RateSnapshot? t0Rate;
+  final BigInt? t0Sats;
+  final BigInt? currentSats;
+  BigInt? get savingsSats =>
+      t0Sats == null || currentSats == null ? null : t0Sats! - currentSats!;
+}
+
+final class GroupProjection {
+  GroupProjection._({
+    required this.genesis,
+    required List<SignedLedgerOp> orderedOps,
+    required Set<OpId> pending,
+    required Map<MemberId, LedgerMemberSpec> members,
+    required Map<Pocket, Map<MemberId, List<BalanceLine>>> lines,
+    required PocketBalances stayShares,
+    required List<SignedLedgerOp> provisional,
+    required Map<OpId, RateSnapshot> winningRates,
+    required Map<String, OpenSettlementRequest> requests,
+    required Map<OpId, ProjectedSettlement> settlements,
+    required Map<OpId, Set<CommitmentFieldId>> redactions,
+    required Set<OpId> voided,
+    required List<(SignedLedgerOp, ExpenseAdded, RateSnapshot?)> spending,
+  }) : orderedOps = List.unmodifiable(orderedOps),
+       pendingMissingParentOpIds = Set.unmodifiable(pending),
+       members = Map.unmodifiable(members),
+       _lines = Map.unmodifiable(
+         lines.map(
+           (pocket, byMember) => MapEntry(
+             pocket,
+             Map<MemberId, List<BalanceLine>>.unmodifiable(
+               byMember.map(
+                 (member, entries) =>
+                     MapEntry(member, List<BalanceLine>.unmodifiable(entries)),
+               ),
+             ),
+           ),
+         ),
+       ),
+       netBalancesByPocket = _freezeBalances(
+         lines.map(
+           (pocket, byMember) => MapEntry(pocket, {
+             for (final member in members.keys)
+               member: (byMember[member] ?? const <BalanceLine>[]).fold(
+                 BigInt.zero,
+                 (total, line) => total + line.amount,
+               ),
+           }),
+         ),
+       ),
+       stayShareByPocket = _freezeBalances(stayShares),
+       provisionalExpenses = List.unmodifiable(provisional),
+       finalizedExpenseRates = Map.unmodifiable(winningRates),
+       openSettlementRequests = Map.unmodifiable(requests),
+       settlements = Map.unmodifiable(settlements),
+       contestedSettlements = Map.unmodifiable(
+         Map.of(settlements)..removeWhere(
+           (_, settlement) =>
+               settlement.verificationStatus != VerificationStatus.contested,
+         ),
+       ),
+       redactedFields = Map.unmodifiable(
+         redactions.map(
+           (id, fields) =>
+               MapEntry(id, Set<CommitmentFieldId>.unmodifiable(fields)),
+         ),
+       ),
+       voidedOpIds = Set.unmodifiable(voided),
+       _spending = List.unmodifiable(spending);
+
+  final SignedLedgerOp? genesis;
+  final List<SignedLedgerOp> orderedOps;
+  final Set<OpId> pendingMissingParentOpIds;
+  final Map<MemberId, LedgerMemberSpec> members;
+  final PocketBalances netBalancesByPocket;
+  final PocketBalances stayShareByPocket;
+  final List<SignedLedgerOp> provisionalExpenses;
+  final Map<OpId, RateSnapshot> finalizedExpenseRates;
+  final Map<String, OpenSettlementRequest> openSettlementRequests;
+  final Map<OpId, ProjectedSettlement> settlements;
+  final Map<OpId, ProjectedSettlement> contestedSettlements;
+  final Map<OpId, Set<CommitmentFieldId>> redactedFields;
+  final Set<OpId> voidedOpIds;
+  final Map<Pocket, Map<MemberId, List<BalanceLine>>> _lines;
+  final List<(SignedLedgerOp, ExpenseAdded, RateSnapshot?)> _spending;
+
+  List<BalanceLine> explainMemberBalance(MemberId member, Pocket pocket) =>
+      _lines[pocket]?[member] ?? const [];
+
+  List<SuggestedTransfer> simplifyPocketDebts(Pocket pocket) =>
+      _minimumTransfers(pocket, netBalancesByPocket[pocket] ?? const {});
+
+  /// Positive savings mean fewer sats would be needed now than at purchase.
+  /// Refund lines subtract from spend. The supplied quote must match a line's
+  /// fiat pocket; the method never substitutes a quote from another currency.
+  List<TimeTravelLine> timeTravelSummary(RateSnapshot? currentRate) =>
+      List.unmodifiable([
+        for (final (op, expense, rate) in _spending)
+          TimeTravelLine._(
+            op.opId,
+            expense.pocket,
+            expense.amount * _direction(expense.kind),
+            rate,
+            expense.pocket == Pocket.sats
+                ? expense.amount * _direction(expense.kind)
+                : _analyticsSats(expense, rate),
+            expense.pocket == Pocket.sats
+                ? expense.amount * _direction(expense.kind)
+                : _analyticsSats(expense, currentRate),
+          ),
+      ]);
+}
+
+abstract final class GroupProjector {
+  static GroupProjection project(Iterable<SignedLedgerOp> ops) {
+    final dag = _Dag(ops);
+    final genesis = dag.genesis;
+    final created = genesis?.payload as GroupCreated?;
+    final membership = _Membership(dag, created);
+    final validExpenses = <OpId, SignedLedgerOp>{};
+    final requests = <String, SignedLedgerOp>{};
+    final declarations = <OpId, _Settlement>{};
+    final settlementKeys = <Object, _Settlement>{};
+    final finalizations = <OpId, List<SignedLedgerOp>>{};
+    for (final op in dag.ordered) {
+      switch (op.payload) {
+        case MemberUpserted(:final member):
+          membership.upsert(op, member);
+        case ExpenseAdded(:final payerId, :final participants):
+          if (membership.at(op, payerId) != null &&
+              participants.every(
+                (share) => membership.at(op, share.memberId) != null,
+              )) {
+            validExpenses[op.opId] = op;
+          }
+        case ExpenseRateFinalized(:final expenseOpId, :final rateSnapshot):
+          final target = validExpenses[expenseOpId]?.payload as ExpenseAdded?;
+          if (target != null &&
+              target.pocket != Pocket.sats &&
+              target.t0Rate?.finality != RateFinality.finalized &&
+              _matchesRate(target.pocket, rateSnapshot) &&
+              dag.precedes(expenseOpId, op)) {
+            finalizations.putIfAbsent(expenseOpId, () => []).add(op);
+          }
+        case SettlementRequested(
+          :final requestId,
+          :final creditorId,
+          :final debtorId,
+          :final pocket,
+        ):
+          if (membership.at(op, creditorId) != null &&
+              membership.at(op, debtorId) != null &&
+              (created?.accountingPolicy != AccountingPolicy.satsStandardAtT0 ||
+                  pocket == Pocket.sats)) {
+            requests.putIfAbsent(requestId, () => op);
+          }
+        case final SettlementRecorded record:
+          if (membership.at(op, record.payerId) != null &&
+              membership.at(op, record.payeeId) != null &&
+              (created?.accountingPolicy != AccountingPolicy.satsStandardAtT0 ||
+                  record.pocket == Pocket.sats)) {
+            final entry = settlementKeys.putIfAbsent(
+              _settlementKey(op, record),
+              () => _Settlement(),
+            );
+            entry.declarations.add(op);
+            declarations[op.opId] = entry;
+          }
+        default:
+          break;
+      }
+    }
+
+    final winningRates = finalizations.map((expenseId, candidates) {
+      final concurrent =
+          candidates
+              .where(
+                (op) =>
+                    !candidates.any((other) => dag.precedes(other.opId, op)),
+              )
+              .toList()
+            ..sort((a, b) => a.opId.compareTo(b.opId));
+      return MapEntry(
+        expenseId,
+        (concurrent.first.payload as ExpenseRateFinalized).rateSnapshot,
+      );
+    });
+    final redacted = <OpId, Set<CommitmentFieldId>>{};
+    final voided = <OpId>{};
+    for (final op in dag.ordered) {
+      switch (op.payload) {
+        case SettlementConfirmed(
+          :final settlementOpId,
+          :final acceptedEvidenceOpId,
+        ):
+          final binding = declarations[settlementOpId];
+          if (binding == null || !dag.precedes(settlementOpId, op)) continue;
+          final declaration = dag.byId[settlementOpId]!;
+          if (!membership.isCounterparty(op, declaration)) continue;
+          final evidenceOp = dag.byId[acceptedEvidenceOpId];
+          final acceptsEvidence =
+              evidenceOp != null &&
+              declarations[acceptedEvidenceOpId] == binding &&
+              dag.precedes(acceptedEvidenceOpId!, op) &&
+              _record(evidenceOp).evidence != null;
+          binding.events.add(
+            _SettlementEvent(op, acceptsEvidence: acceptsEvidence),
+          );
+        case SettlementContested(:final settlementOpId):
+          final binding = declarations[settlementOpId];
+          if (binding != null &&
+              dag.precedes(settlementOpId, op) &&
+              membership.isCounterparty(op, dag.byId[settlementOpId]!)) {
+            binding.events.add(_SettlementEvent(op));
+          }
+        case SettlementWithdrawn(:final settlementOpId):
+          final binding = declarations[settlementOpId];
+          if (binding != null &&
+              dag.precedes(settlementOpId, op) &&
+              dag.byId[settlementOpId]!.authorXOnlyPubkeyHex ==
+                  op.authorXOnlyPubkeyHex) {
+            binding.events.add(_SettlementEvent(op));
+          }
+        case OpVoided(:final targetOpId):
+          final target = dag.byId[targetOpId];
+          if (!_canRemove(dag, op, target)) continue;
+          final binding = declarations[targetOpId];
+          if (binding != null &&
+              binding
+                  .lifecycle((event) => dag.precedes(event.op.opId, op))
+                  .confirmed) {
+            continue;
+          }
+          if (target!.payload is! ExpenseAdded &&
+              target.payload is! SettlementRecorded &&
+              target.payload is! SettlementRequested) {
+            continue;
+          }
+          voided.add(targetOpId);
+          redacted
+              .putIfAbsent(targetOpId, () => {})
+              .addAll(target.commitments.keys);
+          if (binding != null) binding.events.add(_SettlementEvent(op));
+        case EvidenceRedacted(:final targetOpId, :final fieldId):
+          final target = dag.byId[targetOpId];
+          if (_canRemove(dag, op, target) &&
+              target!.commitments.containsKey(fieldId)) {
+            redacted.putIfAbsent(targetOpId, () => {}).add(fieldId);
+          }
+        default:
+          break;
+      }
+    }
+
+    final lines = <Pocket, Map<MemberId, List<BalanceLine>>>{};
+    final stayShares = <Pocket, Map<MemberId, BigInt>>{};
+    final provisional = <SignedLedgerOp>[];
+    final spending = <(SignedLedgerOp, ExpenseAdded, RateSnapshot?)>[];
+    void post(
+      SignedLedgerOp op,
+      Pocket pocket,
+      MemberId member,
+      BigInt amount,
+    ) {
+      if (amount == BigInt.zero) return;
+      lines
+          .putIfAbsent(pocket, () => {})
+          .putIfAbsent(member, () => [])
+          .add(BalanceLine(op.opId, amount));
+    }
+
+    for (final op in validExpenses.values) {
+      if (voided.contains(op.opId)) continue;
+      final expense = op.payload as ExpenseAdded;
+      final rate = winningRates[op.opId] ?? expense.t0Rate;
+      if (expense.kind != ExpenseKind.advance) {
+        spending.add((op, expense, rate));
+      }
+      final convert =
+          created?.accountingPolicy == AccountingPolicy.satsStandardAtT0 &&
+          expense.pocket != Pocket.sats;
+      if (convert && rate?.finality != RateFinality.finalized) {
+        provisional.add(op);
+        continue;
+      }
+      final pocket = convert ? Pocket.sats : expense.pocket;
+      final convertAt = convert ? rate : null;
+      final total = _convertExpense(expense, convertAt, expense.amount);
+      if (total == null) {
+        provisional.add(
+          op,
+        ); // Cannot settle a conversion outside the wire range.
+        continue;
+      }
+      final direction = _direction(expense.kind);
+      final shares = _allocate(op.opId, expense, total, convertAt);
+      for (final entry in shares.entries) {
+        if (expense.kind != ExpenseKind.advance) {
+          final perMember = stayShares.putIfAbsent(pocket, () => {});
+          perMember.update(
+            entry.key,
+            (old) => old + entry.value * direction,
+            ifAbsent: () => entry.value * direction,
+          );
+        }
+        if (entry.key != expense.payerId) {
+          post(op, pocket, entry.key, -entry.value * direction);
+        }
+      }
+      post(
+        op,
+        pocket,
+        expense.payerId,
+        (total - (shares[expense.payerId] ?? BigInt.zero)) * direction,
+      );
+    }
+
+    final postedByRequest = <String, BigInt>{};
+    final settlements = <OpId, ProjectedSettlement>{};
+    for (final binding in settlementKeys.values) {
+      final settled = binding.result();
+      final declaration = settled.op;
+      final record = settled.record;
+      settlements[declaration.opId] = settled;
+      if (!settled.isPosted) continue;
+      post(declaration, record.pocket, record.payerId, record.amountDischarged);
+      post(
+        declaration,
+        record.pocket,
+        record.payeeId,
+        -record.amountDischarged,
+      );
+      final linkedRequests = <String>{};
+      for (final alias in binding.declarations) {
+        final requestId = _record(alias).requestId;
+        final requestOp = requests[requestId];
+        if (requestId == null ||
+            requestOp == null ||
+            !dag.precedes(requestOp.opId, alias)) {
+          continue;
+        }
+        final request = requestOp.payload as SettlementRequested;
+        if (request.creditorId == record.payeeId &&
+            request.debtorId == record.payerId &&
+            request.pocket == record.pocket) {
+          linkedRequests.add(requestId);
+        }
+      }
+      // One economic transfer fulfills at most one request, even if concurrent
+      // declarations attached different request IDs.
+      if (linkedRequests.isNotEmpty) {
+        final requestId = (linkedRequests.toList()..sort()).first;
+        postedByRequest.update(
+          requestId,
+          (paid) => paid + record.amountDischarged,
+          ifAbsent: () => record.amountDischarged,
+        );
+      }
+    }
+    final openRequests = <String, OpenSettlementRequest>{};
+    for (final entry in requests.entries) {
+      final op = entry.value;
+      if (voided.contains(op.opId)) continue;
+      final requested = (op.payload as SettlementRequested).amount;
+      final remaining = requested - (postedByRequest[entry.key] ?? BigInt.zero);
+      if (remaining > BigInt.zero) {
+        openRequests[entry.key] = OpenSettlementRequest._(op, remaining);
+      }
+    }
+    final order = <OpId, int>{
+      for (final (index, op) in dag.ordered.indexed) op.opId: index,
+    };
+    for (final byMember in lines.values) {
+      for (final entries in byMember.values) {
+        entries.sort((a, b) => order[a.opId]!.compareTo(order[b.opId]!));
+      }
+    }
+    return GroupProjection._(
+      genesis: genesis,
+      orderedOps: dag.ordered,
+      pending: dag.pending,
+      members: membership.current,
+      lines: lines,
+      stayShares: stayShares,
+      provisional: provisional,
+      winningRates: winningRates,
+      requests: openRequests,
+      settlements: settlements,
+      redactions: redacted,
+      voided: voided,
+      spending: spending,
+    );
+  }
+}
+
+final class _Dag {
+  _Dag(Iterable<SignedLedgerOp> ops) {
+    GroupId? groupId;
+    final children = <OpId, List<SignedLedgerOp>>{};
+    final indegree = <OpId, int>{};
+    final ready = SplayTreeSet<SignedLedgerOp>(
+      (a, b) => a.hlc.compareOp(a.opId, b.hlc, b.opId),
+    );
+    for (final op in ops) {
+      groupId ??= op.groupId;
+      if (op.groupId != groupId) {
+        throw ArgumentError('Expected one ledger group');
+      }
+      if (byId.containsKey(op.opId)) continue;
+      byId[op.opId] = op;
+      if (op.payload is GroupCreated) {
+        if (genesis != null ||
+            GroupId.hash(op.unsignedCoreBytes) != op.groupId) {
+          throw const FormatException('Invalid group genesis');
+        }
+        genesis = op;
+      }
+      indegree[op.opId] = op.causalParents.length;
+      if (op.causalParents.isEmpty) ready.add(op);
+      for (final parent in op.causalParents) {
+        children.putIfAbsent(parent, () => []).add(op);
+      }
+    }
+    while (ready.isNotEmpty) {
+      final op = ready.first;
+      ready.remove(op);
+      ordered.add(op);
+      indegree.remove(op.opId);
+      for (final child in children[op.opId] ?? const <SignedLedgerOp>[]) {
+        final remaining = indegree[child.opId]! - 1;
+        indegree[child.opId] = remaining;
+        if (remaining == 0) ready.add(child);
+      }
+    }
+    pending.addAll(indegree.keys);
+  }
+
+  SignedLedgerOp? genesis;
+  final byId = <OpId, SignedLedgerOp>{};
+  final ordered = <SignedLedgerOp>[];
+  final pending = <OpId>{};
+
+  bool precedes(OpId ancestor, SignedLedgerOp op) {
+    if (ancestor == op.opId) return false;
+    final seen = <OpId>{};
+    final stack = op.causalParents.toList();
+    while (stack.isNotEmpty) {
+      final id = stack.removeLast();
+      if (id == ancestor) return true;
+      if (seen.add(id)) stack.addAll(byId[id]?.causalParents ?? const []);
+    }
+    return false;
+  }
+}
+
+/// Binding changes must be seen causally before they can authorize an action.
+final class _Membership {
+  _Membership(this.dag, GroupCreated? created) {
+    for (final member in created?.members ?? const <LedgerMemberSpec>[]) {
+      current[member.id] = member;
+      history[member.id] = [(dag.genesis!, member)];
+    }
+  }
+  final _Dag dag;
+  final current = <MemberId, LedgerMemberSpec>{};
+  final history = <MemberId, List<(SignedLedgerOp, LedgerMemberSpec)>>{};
+
+  LedgerMemberSpec? at(SignedLedgerOp op, MemberId id) {
+    final records = history[id];
+    if (records == null) return null;
+    for (final (ancestor, member) in records.reversed) {
+      if (dag.precedes(ancestor.opId, op)) return member;
+    }
+    return null;
+  }
+
+  void upsert(SignedLedgerOp op, LedgerMemberSpec member) {
+    final prev = at(op, member.id);
+    if (op.authorXOnlyPubkeyHex != dag.genesis?.authorXOnlyPubkeyHex &&
+        op.authorXOnlyPubkeyHex != prev?.authorXOnlyPubkeyHex) {
+      return;
+    }
+    current[member.id] = member;
+    history.putIfAbsent(member.id, () => []).add((op, member));
+  }
+
+  bool isCounterparty(SignedLedgerOp op, SignedLedgerOp declaration) {
+    if (op.authorXOnlyPubkeyHex == declaration.authorXOnlyPubkeyHex) {
+      return false;
+    }
+    final record = _record(declaration);
+    final payerKey = at(declaration, record.payerId)?.authorXOnlyPubkeyHex;
+    final payeeKey = at(declaration, record.payeeId)?.authorXOnlyPubkeyHex;
+    if (payerKey == declaration.authorXOnlyPubkeyHex) {
+      return at(op, record.payeeId)?.authorXOnlyPubkeyHex ==
+          op.authorXOnlyPubkeyHex;
+    }
+    if (payeeKey == declaration.authorXOnlyPubkeyHex) {
+      return at(op, record.payerId)?.authorXOnlyPubkeyHex ==
+          op.authorXOnlyPubkeyHex;
+    }
+    return false;
+  }
+}
+
+bool _canRemove(_Dag dag, SignedLedgerOp op, SignedLedgerOp? target) =>
+    target != null &&
+    target.authorXOnlyPubkeyHex == op.authorXOnlyPubkeyHex &&
+    dag.precedes(target.opId, op);
+
+SettlementRecorded _record(SignedLedgerOp op) =>
+    op.payload as SettlementRecorded;
+
+Object _settlementKey(SignedLedgerOp op, SettlementRecorded record) {
+  final evidence = record.evidence;
+  return evidence is WireLightningEvidence
+      ? (
+          op.groupId,
+          record.pocket.currency,
+          record.pocket.decimals,
+          record.payerId,
+          record.payeeId,
+          record.amountDischarged,
+          evidence.paymentHash,
+        )
+      : (
+          record.settlementId,
+          record.pocket,
+          record.payerId,
+          record.payeeId,
+          record.amountDischarged,
+        );
+}
+
+final class _SettlementEvent {
+  const _SettlementEvent(this.op, {this.acceptsEvidence = false});
+  final SignedLedgerOp op;
+  final bool acceptsEvidence;
+}
+
+final class _Settlement {
+  final declarations = <SignedLedgerOp>[];
+  final events = <_SettlementEvent>[];
+
+  ({bool confirmed, bool closed, String? contest}) lifecycle(
+    bool Function(_SettlementEvent) include,
+  ) {
+    var confirmed = false;
+    var closed = false;
+    String? contest;
+    for (final event in events.where(include)) {
+      switch (event.op.payload) {
+        case OpVoided():
+          // An accepted void has no confirmation in its causal past. It wins
+          // against concurrent confirmation and cannot unredact an opening.
+          closed = true;
+          confirmed = false;
+        case SettlementWithdrawn() when !confirmed && !closed:
+          closed = true;
+        case SettlementContested(:final reasonCode) when !confirmed && !closed:
+          contest ??= reasonCode;
+        case SettlementConfirmed() when !closed:
+          if (contest == null || event.acceptsEvidence) {
+            confirmed = true;
+            contest = null;
+          }
+        default:
+          break;
+      }
+    }
+    return (
+      confirmed: confirmed,
+      closed: closed,
+      contest: closed ? null : contest,
+    );
+  }
+
+  ProjectedSettlement result() {
+    final ranked = declarations.toList()
+      ..sort((a, b) => a.opId.compareTo(b.opId));
+    final first = ranked.first;
+    final original = _record(first).evidence;
+    var evidence = original;
+    if (original is WireLightningEvidence && !original.hasMatchingPreimage) {
+      for (final alias in ranked.skip(1)) {
+        final supplied = _record(alias).evidence;
+        if (supplied is WireLightningEvidence && supplied.hasMatchingPreimage) {
+          evidence = WireLightningEvidence(
+            paymentHash: original.paymentHash,
+            preimage: supplied.preimage,
+            amountMsat: original.amountMsat,
+            payeePubkeyHex: original.payeePubkeyHex,
+          );
+          break;
+        }
+      }
+    }
+    final status = lifecycle((_) => true);
+    return ProjectedSettlement._(
+      op: first,
+      evidence: evidence,
+      verificationStatus: status.confirmed
+          ? VerificationStatus.payeeConfirmed
+          : status.contest != null
+          ? VerificationStatus.contested
+          : evidence?.verificationStatus ?? VerificationStatus.none,
+      isPosted: !status.closed && status.contest == null,
+      contestReasonCode: status.contest,
+    );
+  }
+}
+
+PocketBalances _freezeBalances(PocketBalances balances) => Map.unmodifiable(
+  balances.map(
+    (pocket, values) =>
+        MapEntry(pocket, Map<MemberId, BigInt>.unmodifiable(values)),
+  ),
+);
+
+BigInt _direction(ExpenseKind kind) =>
+    kind == ExpenseKind.refund ? -BigInt.one : BigInt.one;
+
+bool _matchesRate(Pocket pocket, RateSnapshot rate) =>
+    rate.forexLeg.pair == 'USD/${pocket.currency.code}';
+
+BigInt? _convertExpense(
+  ExpenseAdded expense,
+  RateSnapshot? rate,
+  BigInt amount,
+) {
+  try {
+    return rate?.fiatMinorToSatsExact(
+          amount,
+          fiatDecimals: expense.pocket.decimals,
+        ) ??
+        amount;
+  } on RangeError {
+    return null;
+  }
+}
+
+BigInt? _analyticsSats(ExpenseAdded expense, RateSnapshot? rate) {
+  if (rate == null ||
+      !_matchesRate(expense.pocket, rate) ||
+      rate.finality != RateFinality.finalized) {
+    return null;
+  }
+  final sats = _convertExpense(expense, rate, expense.amount);
+  return sats == null ? null : sats * _direction(expense.kind);
+}
+
+Map<MemberId, BigInt> _allocate(
+  OpId id,
+  ExpenseAdded expense,
+  BigInt total,
+  RateSnapshot? rate,
+) {
+  var exactSum = BigInt.zero;
+  var allocated = BigInt.zero;
+  final shares = <MemberId, BigInt>{};
+  final flexible = <(MemberId, int)>[];
+  for (final share in expense.participants) {
+    final fixed = share.exactShareOverride;
+    if (fixed == null) {
+      flexible.add((share.memberId, share.weight));
+    } else {
+      exactSum += fixed;
+      // Round cumulative fixed shares rather than independently rounding each
+      // share, which could exceed the converted total.
+      final converted = _convertExpense(expense, rate, exactSum)!;
+      shares[share.memberId] = converted - allocated;
+      allocated = converted;
+    }
+  }
+  if (flexible.isNotEmpty) {
+    shares.addAll(
+      HamiltonAllocator.allocateExact(
+        scopeId: id.toHex(),
+        total: total - allocated,
+        weights: flexible,
+      ),
+    );
+  }
+  return shares;
+}
+
+/// An optimum has a forest of transfers: flow around any cycle can be
+/// eliminated until one edge vanishes. In a forest some edge exhausts one of
+/// its endpoints. Try those leaf removals, pruning by a greedy upper bound.
+List<SuggestedTransfer> _minimumTransfers(
+  Pocket pocket,
+  Map<MemberId, BigInt> balances,
+) {
+  final ids = balances.keys.where((id) => balances[id] != BigInt.zero).toList()
+    ..sort();
+  final memo = <String, List<SuggestedTransfer>>{};
+  SuggestedTransfer transfer(int i, int j, List<BigInt> state) =>
+      SuggestedTransfer(
+        debtorId: ids[i],
+        creditorId: ids[j],
+        pocket: pocket,
+        amount: -state[i] < state[j] ? -state[i] : state[j],
+      );
+
+  List<SuggestedTransfer> solve(List<BigInt> state) {
+    final key = state.join(',');
+    if (memo[key] case final cached?) return cached;
+    final debtors = [
+      for (var i = 0; i < state.length; i++)
+        if (state[i].isNegative) i,
+    ];
+    final creditors = [
+      for (var i = 0; i < state.length; i++)
+        if (state[i] > BigInt.zero) i,
+    ];
+    if (debtors.isEmpty) return const [];
+    final lower = debtors.length > creditors.length
+        ? debtors.length
+        : creditors.length;
+    final greedy = state.toList();
+    var best = <SuggestedTransfer>[];
+    var i = 0;
+    var j = 0;
+    while (i < debtors.length && j < creditors.length) {
+      final d = debtors[i];
+      final c = creditors[j];
+      final next = transfer(d, c, greedy);
+      best.add(next);
+      greedy[d] += next.amount;
+      greedy[c] -= next.amount;
+      if (greedy[d] == BigInt.zero) i++;
+      if (greedy[c] == BigInt.zero) j++;
+    }
+    if (best.length > lower) {
+      search:
+      for (final debtor in debtors) {
+        for (final creditor in creditors) {
+          final first = transfer(debtor, creditor, state);
+          final next = state.toList();
+          next[debtor] += first.amount;
+          next[creditor] -= first.amount;
+          final rest = solve(next);
+          if (1 + rest.length < best.length) best = [first, ...rest];
+          if (best.length == lower) break search;
+        }
+      }
+    }
+    return memo[key] = best;
+  }
+
+  return List.unmodifiable(solve(ids.map((id) => balances[id]!).toList()));
+}
