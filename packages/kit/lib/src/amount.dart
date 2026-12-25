@@ -87,40 +87,91 @@ class KitFormattedAmount extends StatelessWidget {
     this.style,
     this.prefix,
     this.semanticPrefix,
+    this.nominalGlyphAt16 = false,
   });
 
   final KitAmount amount;
   final TextStyle? style;
   final String? prefix;
   final String? semanticPrefix;
+  final bool nominalGlyphAt16;
+
+  static const _textFloor = 11.5;
+  static const _markFloor = 16.0;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final textStyle = type.style(16, weight: 700).merge(style);
-    final size = textStyle.fontSize!;
-    final useVector = amount.pocket.isSats && size >= 16;
     return Semantics(
       label:
           '${semanticPrefix == null ? '' : '$semanticPrefix '}${amount.spoken}',
       excludeSemantics: true,
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(text: '${prefix ?? ''}${amount.sign}'),
-            if (useVector)
-              WidgetSpan(
-                alignment: PlaceholderAlignment.baseline,
-                baseline: TextBaseline.alphabetic,
-                child: KitBitcoinGlyph(fontSize: size, color: textStyle.color),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scaler = MediaQuery.textScalerOf(context);
+          final direction = Directionality.of(context);
+          final nominal = textStyle.fontSize!.clamp(
+            _textFloor,
+            double.infinity,
+          );
+          final leading = '${prefix ?? ''}${amount.sign}';
+          final digits = amount.digits();
+          final suffix = '\u00A0${amount.displayUnit}';
+          var size = nominal;
+          while (true) {
+            final markSize = size >= _markFloor
+                ? size
+                : nominalGlyphAt16 && size == nominal
+                ? _markFloor
+                : 0.0;
+            final useVector =
+                amount.pocket.isSats &&
+                markSize * scaler.scale(size) / size >= _markFloor;
+            final sized = textStyle.copyWith(fontSize: size);
+            final painter = TextPainter(
+              text: TextSpan(
+                text: '$leading$digits${useVector ? '' : suffix}',
+                style: sized,
               ),
-            TextSpan(text: amount.digits()),
-            if (!useVector) TextSpan(text: '\u00A0${amount.displayUnit}'),
-          ],
-        ),
-        style: textStyle,
-        maxLines: 1,
-        softWrap: false,
+              textDirection: direction,
+              textScaler: scaler,
+              maxLines: 1,
+            )..layout();
+            final width =
+                painter.width +
+                (useVector ? .46 * markSize * scaler.scale(size) / size : 0);
+            final height = painter.height;
+            painter.dispose();
+            if ((width <= constraints.maxWidth &&
+                    height <= constraints.maxHeight) ||
+                size == _textFloor) {
+              return Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: leading),
+                    if (useVector)
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: KitBitcoinGlyph(
+                          fontSize: markSize,
+                          color: sized.color,
+                        ),
+                      ),
+                    TextSpan(text: digits),
+                    if (!useVector) TextSpan(text: suffix),
+                  ],
+                ),
+                style: sized,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+              );
+            }
+            size = (size - 1).clamp(_textFloor, nominal);
+          }
+        },
       ),
     );
   }
