@@ -7,6 +7,28 @@ import 'package:primitives/primitives.dart';
 import 'fixtures.dart';
 
 void main() {
+  testWidgets('adding a zero amount explains what to enter', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    var submissions = 0;
+    await pumpKit(
+      tester,
+      KitKineticKeypadSheet(
+        amount: const KitAmount.draft('0,00', KitPocket.eur),
+        titleController: controller,
+        kind: ExpenseKind.expense,
+        onKindChanged: (_) {},
+        onDigitsChanged: (_) {},
+        onDismiss: () {},
+        onSubmit: () => submissions++,
+      ),
+    );
+    await tester.tap(find.text('Ajouter'));
+    await tester.pump();
+    expect(find.text('Saisis un montant supérieur à 0'), findsOneWidget);
+    expect(submissions, 0);
+  });
+
   testWidgets('physical entry keys leave a focused description alone', (
     tester,
   ) async {

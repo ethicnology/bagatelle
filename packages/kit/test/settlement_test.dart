@@ -17,11 +17,32 @@ void main() {
         onDismiss: () {},
         onRecord: (_) {},
       ),
+      settle: false,
     );
     await tester.tap(find.text('En EUR'));
     await tester.tap(find.text('En sats · T_now'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(selections, isEmpty);
+  });
+
+  testWidgets('recording zero shows a hint and does not submit', (
+    tester,
+  ) async {
+    final records = <KitEvidenceInput?>[];
+    await pumpKit(
+      tester,
+      KitSettlementRecordSheet(
+        transfer: 'Sam → Alex',
+        amount: euro(0),
+        canRecord: false,
+        onDismiss: () {},
+        onRecord: records.add,
+      ),
+    );
+    await tester.tap(find.text("J'ai réglé").last);
+    await tester.pump();
+    expect(find.text('Saisis un montant supérieur à 0'), findsOneWidget);
+    expect(records, isEmpty);
   });
 
   for (final (role, cta) in [

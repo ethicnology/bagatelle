@@ -10,6 +10,7 @@ Future<void> pumpKit(
   Widget child, {
   Size size = const Size(390, 844),
   KitBrightness brightness = KitBrightness.oled,
+  bool settle = true,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -29,7 +30,7 @@ Future<void> pumpKit(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 KitAmount euro(int units, {bool signed = false}) =>

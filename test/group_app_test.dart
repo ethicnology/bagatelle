@@ -73,12 +73,20 @@ Future<void> _awaitDismissal(WidgetTester tester, Finder finder) async {
   expect(finder, findsNothing);
 }
 
-Future<void> _tap(WidgetTester tester, Finder finder) async {
+Future<void> _tap(
+  WidgetTester tester,
+  Finder finder, {
+  bool settle = true,
+}) async {
   await _awaitWidget(tester, finder);
   await tester.ensureVisible(finder.first);
   await tester.pumpAndSettle();
   await tester.runAsync(() async => tester.tap(finder.first));
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }
 
 Future<void> _close(WidgetTester tester, AppDependencies dependencies) async {
@@ -345,6 +353,7 @@ void main() {
       await tester.pumpWidget(
         BagatelleApp(initialRoute: '/prototype', dependencies: deps),
       );
+      expect(find.text('Préparation de la démo Lisbonne…'), findsOneWidget);
       await _tap(tester, exit);
       await _tap(tester, home);
       await _awaitWidget(tester, exit);
@@ -369,6 +378,14 @@ void main() {
     try {
       await tester.pumpWidget(BagatelleApp(dependencies: deps, io: io));
       await _tap(tester, find.text('Rejoindre avec une invitation'));
+      await tester.tap(find.text('Rejoindre'));
+      await tester.pump();
+      expect(
+        find.text(
+          "Colle un lien d'invitation #bagatelle=… avant de continuer.",
+        ),
+        findsOneWidget,
+      );
       await _tap(tester, find.text('Coller'));
       await _awaitWidget(tester, find.text('Coller manuellement'));
       await tester.enterText(
@@ -590,7 +607,7 @@ void main() {
       final first = shown();
       expect(first.targetMemberId, MemberId('m1'));
       final firstKey = first.takeSlotClaimSecret32()!;
-      await _tap(tester, find.text('Cam'));
+      await _tap(tester, find.text('Cam'), settle: false);
       await _awaitWidget(tester, find.byType(KitInvitePass));
       final second = shown();
       expect(second.targetMemberId, MemberId('m2'));
@@ -598,7 +615,7 @@ void main() {
       expect(Bytes32(firstKey), isNot(Bytes32(secondKey)));
       firstKey.fillRange(0, firstKey.length, 0);
       secondKey.fillRange(0, secondKey.length, 0);
-      await _tap(tester, find.text('Nouveau membre'));
+      await _tap(tester, find.text('Nouveau membre'), settle: false);
       await _awaitWidget(tester, find.byType(KitInvitePass));
       final generic = shown();
       expect(generic.targetMemberId, isNull);
@@ -676,9 +693,9 @@ void main() {
         tester,
         find.text('Place déjà réclamée — choisir ou demander une place'),
       );
-      await _awaitWidget(tester, find.text('Qui es-tu ?'));
+      await _awaitWidget(tester, find.text('Choisir ma place'));
       expect(find.byType(KitKineticKeypadSheet), findsNothing);
-      expect(find.text('Qui es-tu ?'), findsOneWidget);
+      expect(find.text('Choisir ma place'), findsOneWidget);
       expect(find.text('Bao'), findsNothing);
       expect(find.text('Demander une nouvelle place'), findsOneWidget);
     } finally {
@@ -712,7 +729,8 @@ void main() {
       await tester.enterText(find.byType(EditableText).at(0), 'Alex');
       await tester.enterText(find.byType(EditableText).at(1), 'Sam');
       await _tap(tester, find.text('Continuer'));
-      await _tap(tester, find.text('Créer le groupe'));
+      await _tap(tester, find.text('Créer le groupe'), settle: false);
+      expect(find.text('Création…'), findsOneWidget);
       await _tap(tester, find.text('+ Première dépense'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.text('×'), findsOneWidget);
@@ -724,7 +742,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _tap(tester, find.text('2'));
       await _tap(tester, find.text('4'));
-      await _tap(tester, find.text('Ajouter'));
+      await _tap(tester, find.text('Ajouter'), settle: false);
       await _awaitDismissal(tester, find.byType(KitKineticKeypadSheet));
       await _awaitWidget(tester, find.text('Train'));
       final group = (await deps.ledger.listGroups()).single.groupId;
@@ -743,7 +761,7 @@ void main() {
       );
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.text('Coller BOLT11'), findsNothing);
-      await _tap(tester, find.text('Ajouter'));
+      await _tap(tester, find.text('Ajouter'), settle: false);
       await _awaitDismissal(tester, find.byType(KitKineticKeypadSheet));
       await _awaitWidget(tester, find.text('1 cup coffee'));
       final before = (await deps.ledger.project(group)).netBalancesByPocket;
@@ -813,7 +831,7 @@ void main() {
       await tester.enterText(proof, encodeLowerHex(preimage));
       await _awaitWidget(tester, find.text('Préimage vérifiée'));
       await _awaitWidget(tester, find.text('Préimage conforme à la facture'));
-      await _tap(tester, recordAction("J'ai payé").last);
+      await _tap(tester, recordAction("J'ai payé").last, settle: false);
       await _awaitDismissal(tester, recordSheet);
       await _awaitWidget(
         tester,
