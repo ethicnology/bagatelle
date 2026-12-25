@@ -35,13 +35,16 @@ class KitTotemSculpture extends StatefulWidget {
     this.emptyGroup = false,
     this.provisional = false,
     this.awaitingConfirmation = false,
+    this.viewerId,
   });
 
   static const stageHeight = 228.0;
+  static const _horizonThickness = 2.0;
+  static const _barLimit = 6;
   static double barWidthFor(int count) => switch (count) {
-    <= 2 => 68,
-    3 => 56,
-    4 => 44,
+    <= 3 => 68,
+    4 => 56,
+    5 => 44,
     _ => 36,
   };
 
@@ -51,6 +54,7 @@ class KitTotemSculpture extends StatefulWidget {
   final bool emptyGroup;
   final bool provisional;
   final bool awaitingConfirmation;
+  final MemberId? viewerId;
 
   @override
   State<KitTotemSculpture> createState() => _KitTotemSculptureState();
@@ -58,12 +62,31 @@ class KitTotemSculpture extends StatefulWidget {
 
 class _KitTotemSculptureState extends State<KitTotemSculpture> {
   MemberId? _active;
+  bool _showOthers = false;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
-    final items = widget.balances;
-    final flat = widget.emptyGroup || items.every((item) => item.extent == 0);
+    final active = widget.balances.where((item) => item.extent != 0).toList();
+    final flat = widget.emptyGroup || active.isEmpty;
+    final ranked = List.generate(active.length, (i) => i)
+      ..sort((a, b) {
+        final left = active[a];
+        final right = active[b];
+        if (left.id == widget.viewerId) return a == b ? 0 : -1;
+        if (right.id == widget.viewerId) return 1;
+        final magnitude = right.extent.abs().compareTo(left.extent.abs());
+        return magnitude == 0 ? a.compareTo(b) : magnitude;
+      });
+    final visible = ranked.take(KitTotemSculpture._barLimit).toSet();
+    final items = [
+      for (final (i, item) in active.indexed)
+        if (visible.contains(i)) item,
+    ];
+    final others = [
+      for (final (i, item) in active.indexed)
+        if (!visible.contains(i)) item,
+    ];
     final statuses = [
       if (widget.emptyGroup) 'Rien à régler',
       if (widget.provisional) 'Soldes provisoires',
@@ -80,11 +103,14 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
             ? constraints.maxWidth
             : 320.0;
         final barWidth = KitTotemSculpture.barWidthFor(items.length);
-        final minSlot = math.max(48.0, barWidth + 8);
+        final minSlot = math.max(48.0, barWidth + (items.length <= 3 ? 28 : 8));
         final natural = math.max(minSlot * items.length, width);
         final slot = items.isEmpty
             ? width
-            : math.min(108.0, natural / items.length);
+            : math.min(
+                items.length <= 3 ? 96.0 : 108.0,
+                natural / items.length,
+              );
         final nominal = type.style(items.length == 4 ? 13 : 16, weight: 700);
         final showAmounts =
             items.length <= 4 &&
@@ -110,7 +136,8 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                       right: 0,
                       top: KitTotemSculpture.stageHeight / 2,
                       child: SizedBox(
-                        height: 1,
+                        key: const ValueKey('kit-zero-horizon'),
+                        height: KitTotemSculpture._horizonThickness,
                         child: ColoredBox(color: type.colors.ink),
                       ),
                     ),
@@ -193,6 +220,29 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                     ),
                   ],
                 ),
+              if (!flat && others.isNotEmpty) ...[
+                KitTextControl(
+                  '+ ${others.length} autres ${_showOthers ? '▴' : '▾'}',
+                  toggled: _showOthers,
+                  size: 13,
+                  onTap: () => setState(() => _showOthers = !_showOthers),
+                ),
+                if (_showOthers)
+                  for (final item in others)
+                    KitControl(
+                      label:
+                          '${item.name}, ${item.amount.spoken}. Pourquoi ce montant ?',
+                      onTap: () => widget.onExplain(item.id),
+                      child: Wrap(
+                        spacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          Text(item.name, style: type.body),
+                          KitFormattedAmount(amount: item.amount),
+                        ],
+                      ),
+                    ),
+              ],
             ],
           ),
         );
@@ -238,6 +288,7 @@ class _TotemColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     const horizon = KitTotemSculpture.stageHeight / 2;
+    const belowHorizon = horizon + KitTotemSculpture._horizonThickness;
     return KitControl(
       label: '${item.name}, ${item.amount.spoken}. Pourquoi ce montant ?',
       onTap: onTap,
@@ -252,7 +303,7 @@ class _TotemColumn extends StatelessWidget {
             children: [
               if (height > 0)
                 Positioned(
-                  top: rise ? horizon - height : horizon + 1,
+                  top: rise ? horizon - height : belowHorizon,
                   height: height,
                   width: barWidth,
                   child: _identityFace(
@@ -264,7 +315,7 @@ class _TotemColumn extends StatelessWidget {
               Positioned(
                 top: rise
                     ? horizon - height - (showAmount ? 42 : 24)
-                    : horizon + height + 5,
+                    : belowHorizon + height + 4,
                 left: 2,
                 right: 2,
                 child: Column(
@@ -276,19 +327,16 @@ class _TotemColumn extends StatelessWidget {
                       style: type.style(13, weight: 700),
                     ),
                     if (showAmount)
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: KitFormattedAmount(
-                          amount: item.amount,
-                          style: amountStyle,
-                        ),
+                      KitFormattedAmount(
+                        amount: item.amount,
+                        style: amountStyle,
                       ),
                   ],
                 ),
               ),
               if (height >= 22)
                 Positioned(
-                  top: rise ? horizon - 20 : horizon + 3,
+                  top: rise ? horizon - 20 : belowHorizon + 2,
                   child: Text(
                     item.initials,
                     maxLines: 1,

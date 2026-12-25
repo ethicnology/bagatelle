@@ -1,9 +1,16 @@
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:flutter/widgets.dart';
+import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
 import 'theme.dart';
+
+String _recordLabel(bool? viewerIsPayer) => switch (viewerIsPayer) {
+  true => "J'ai payé",
+  false => "J'ai reçu",
+  null => "J'ai réglé",
+};
 
 /// Feature code provides the notification and recording actions separately.
 class KitSettlementActionCard extends StatelessWidget {
@@ -16,7 +23,9 @@ class KitSettlementActionCard extends StatelessWidget {
     this.onRecord,
     this.onReminder,
     this.requestStatus,
-  });
+    this.viewerIsPayer,
+    String? recordLabel,
+  }) : _customRecordLabel = recordLabel;
 
   final String from;
   final String to;
@@ -25,6 +34,9 @@ class KitSettlementActionCard extends StatelessWidget {
   final VoidCallback? onRecord;
   final VoidCallback? onReminder;
   final String? requestStatus;
+  final bool? viewerIsPayer;
+  final String? _customRecordLabel;
+  String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +69,7 @@ class KitSettlementActionCard extends StatelessWidget {
                 if (onRequest case final request?)
                   KitTextControl('Demander', onTap: request),
                 if (onRecord case final record?)
-                  KitTextControl('Marquer réglé', onTap: record),
+                  KitTextControl(recordLabel, onTap: record),
                 if (onReminder case final reminder?)
                   KitTextControl(
                     'Copier / partager un rappel',
@@ -108,7 +120,7 @@ class KitWhyAmountSheet extends StatelessWidget {
             KitSheetHeader(
               title: 'Pourquoi ce montant ?',
               onDismiss: onDismiss,
-              onBack: onBack ?? onDismiss,
+              onBack: onBack,
             ),
             Expanded(
               child: ListView(
@@ -120,12 +132,9 @@ class KitWhyAmountSheet extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: KitFormattedAmount(
-                        amount: balance,
-                        style: type.amountLarge,
-                      ),
+                    child: KitFormattedAmount(
+                      amount: balance,
+                      style: type.amountLarge,
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -142,10 +151,7 @@ class KitWhyAmountSheet extends StatelessWidget {
                           children: [
                             Expanded(child: Text(line.label, style: type.body)),
                             Flexible(
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: KitFormattedAmount(amount: line.amount),
-                              ),
+                              child: KitFormattedAmount(amount: line.amount),
                             ),
                           ],
                         ),
@@ -197,8 +203,10 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.recordStatus,
     this.onEvidenceChanged,
     this.canRecord = true,
-    this.recordLabel = 'Marquer réglé',
-  });
+    this.viewerIsPayer,
+    this.expectedPaymentHashHex,
+    String? recordLabel,
+  }) : _customRecordLabel = recordLabel;
 
   final String transfer;
   final KitAmount amount;
@@ -213,18 +221,41 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final String? recordStatus;
   final ValueChanged<KitEvidenceInput?>? onEvidenceChanged;
   final bool canRecord;
-  final String recordLabel;
+  final bool? viewerIsPayer;
+
+  /// Payment hash already associated with this transfer by the feature.
+  /// A matching input can be identified in the UI, but the feature remains
+  /// responsible for validating and persisting all submitted evidence.
+  final String? expectedPaymentHashHex;
+  final String? _customRecordLabel;
+  String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
 
   @override
   State<KitSettlementRecordSheet> createState() =>
       _KitSettlementRecordSheetState();
 }
 
+enum _HexEvidence { preimage, paymentHash, txid }
+
 class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
+  static final _hex = RegExp(r'^[0-9a-f]{64}$', caseSensitive: false);
+  static final _outpoint = RegExp(
+    r'^[0-9a-f]{64}:[0-9]+$',
+    caseSensitive: false,
+  );
+  static final _invoice = RegExp(
+    r'^(?:lightning:)?ln(?:bc|tb|bcrt|sb)[0-9a-z]+(?:\s+[0-9a-f]{64})?$',
+    caseSensitive: false,
+  );
+  static final _hashAndPreimage = RegExp(
+    r'^[0-9a-f]{64}\s+[0-9a-f]{64}$',
+    caseSensitive: false,
+  );
+
   final _evidence = TextEditingController();
   bool _showEvidence = false;
   bool _shareTxid = false;
-  KitEvidenceKind? _kind;
+  _HexEvidence? _hexChoice;
 
   @override
   void dispose() {
@@ -232,26 +263,63 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     super.dispose();
   }
 
-  KitEvidenceInput? _input() {
-    final text = _evidence.text.trim();
-    final kind = _kind;
-    return text.isEmpty || kind == null
-        ? null
-        : KitEvidenceInput(
-            kind: kind,
-            text: text,
-            shareTxid: kind == KitEvidenceKind.onChainReference && _shareTxid,
-          );
+  String get _text => _evidence.text.trim();
+
+  String? _matchingHash(String text) {
+    final expected = widget.expectedPaymentHashHex?.toLowerCase();
+    if (expected == null || !_hex.hasMatch(text) || !_hex.hasMatch(expected)) {
+      return null;
+    }
+    final bytes = decodeLowerHex(text.toLowerCase(), length: 32);
+    return Bytes32.sha256(bytes).toHex() == expected ? expected : null;
   }
 
-  void _record() => widget.onRecord(_input());
+  KitEvidenceInput? _input(String? matchingHash) {
+    final text = _text;
+    if (text.isEmpty) return null;
+    if (matchingHash != null) {
+      return KitEvidenceInput(
+        kind: KitEvidenceKind.lightning,
+        text: '$matchingHash ${text.toLowerCase()}',
+      );
+    }
+    if (_outpoint.hasMatch(text) ||
+        (_hex.hasMatch(text) && _hexChoice == _HexEvidence.txid)) {
+      return KitEvidenceInput(
+        kind: KitEvidenceKind.onChainReference,
+        text: text,
+        shareTxid: _shareTxid,
+      );
+    }
+    if (_invoice.hasMatch(text) ||
+        _hashAndPreimage.hasMatch(text) ||
+        (_hex.hasMatch(text) && _hexChoice == _HexEvidence.paymentHash)) {
+      return KitEvidenceInput(
+        kind: KitEvidenceKind.lightning,
+        text: text.replaceFirst(
+          RegExp(r'^lightning:', caseSensitive: false),
+          '',
+        ),
+      );
+    }
+    // A bare preimage without the payment hash cannot be submitted under the
+    // existing contract: the feature would interpret it as a payment hash.
+    if (_hex.hasMatch(text)) return null;
+    return KitEvidenceInput(
+      kind: KitEvidenceKind.externalReference,
+      text: text,
+    );
+  }
 
-  void _changed() => widget.onEvidenceChanged?.call(_input());
+  void _changed() =>
+      widget.onEvidenceChanged?.call(_input(_matchingHash(_text)));
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
+    final matchingHash = _matchingHash(_text);
+    final input = _input(matchingHash);
     return ColoredBox(
       color: type.colors.field,
       child: SafeArea(
@@ -261,7 +329,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               KitSheetHeader(
-                title: 'Marquer réglé',
+                title: widget.recordLabel,
                 onDismiss: widget.onDismiss,
                 onBack: widget.onBack,
               ),
@@ -275,12 +343,9 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       textAlign: TextAlign.center,
                     ),
                     Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: KitFormattedAmount(
-                          amount: widget.amount,
-                          style: type.amountLarge,
-                        ),
+                      child: KitFormattedAmount(
+                        amount: widget.amount,
+                        style: type.amountLarge,
                       ),
                     ),
                     if (widget.amountController case final controller?)
@@ -322,35 +387,54 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                     KitTextControl(
                       _showEvidence
                           ? 'Joindre une preuve ▴'
+                          : _text.isNotEmpty && input == null
+                          ? 'Preuve à préciser ▾'
                           : 'Joindre une preuve ▾',
                       toggled: _showEvidence,
                       onTap: () =>
                           setState(() => _showEvidence = !_showEvidence),
                     ),
                     if (_showEvidence) ...[
-                      Wrap(
-                        children: [
-                          _choice(
-                            KitEvidenceKind.lightning,
-                            'Facture BOLT11 / Preimage',
-                          ),
-                          _choice(
-                            KitEvidenceKind.onChainReference,
-                            'Réf. on-chain txid:vout',
-                          ),
-                          _choice(
-                            KitEvidenceKind.externalReference,
-                            'Réf. externe',
-                          ),
-                        ],
+                      KitTextInput(
+                        controller: _evidence,
+                        label: 'Preuve (optionnelle)',
+                        onChanged: (_) {
+                          setState(() {
+                            _hexChoice = null;
+                            _shareTxid = false;
+                          });
+                          _changed();
+                        },
                       ),
-                      if (_kind != null)
-                        KitTextInput(
-                          controller: _evidence,
-                          label: 'Preuve ou référence (facultative)',
-                          onChanged: (_) => _changed(),
+                      if (matchingHash != null)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            'Préimage vérifiée ✓',
+                            style: type.caption.copyWith(
+                              color: type.colors.proven,
+                            ),
+                          ),
+                        )
+                      else if (_hex.hasMatch(_text)) ...[
+                        Wrap(
+                          spacing: 12,
+                          children: [
+                            _choice(_HexEvidence.preimage, 'Préimage'),
+                            _choice(
+                              _HexEvidence.paymentHash,
+                              'Hash de paiement',
+                            ),
+                            _choice(_HexEvidence.txid, 'Txid'),
+                          ],
                         ),
-                      if (_kind == KitEvidenceKind.onChainReference)
+                        if (_hexChoice == _HexEvidence.preimage)
+                          Text(
+                            'Saisissez la facture ou le hash de paiement, puis la préimage.',
+                            style: type.caption,
+                          ),
+                      ],
+                      if (input?.kind == KitEvidenceKind.onChainReference)
                         KitControl(
                           label: 'Partager txid avec le groupe',
                           role: SemanticsRole.none,
@@ -373,7 +457,9 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                 child: KitTextControl(
                   widget.recordLabel,
                   primary: true,
-                  onTap: widget.canRecord ? _record : null,
+                  onTap: widget.canRecord && (_text.isEmpty || input != null)
+                      ? () => widget.onRecord(input)
+                      : null,
                 ),
               ),
             ],
@@ -383,15 +469,14 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     );
   }
 
-  Widget _choice(KitEvidenceKind kind, String label) => KitTextControl(
+  Widget _choice(_HexEvidence choice, String label) => KitTextControl(
     label,
-    selected: _kind == kind,
+    selected: _hexChoice == choice,
     onTap: () {
-      if (_kind != kind) {
+      if (_hexChoice != choice) {
         setState(() {
-          _kind = kind;
+          _hexChoice = choice;
           _shareTxid = false;
-          _evidence.clear();
         });
         _changed();
       }

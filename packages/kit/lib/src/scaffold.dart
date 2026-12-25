@@ -73,12 +73,6 @@ class AdaptiveScaffold extends StatelessWidget {
                                 onTap: onOpenGroups,
                               ),
                             ),
-                            if (wide)
-                              KitTextControl(
-                                '+ Nouvelle dépense',
-                                primary: true,
-                                onTap: onAddExpense,
-                              ),
                             KitTextControl(
                               '···',
                               label: 'Menu',
@@ -99,17 +93,22 @@ class AdaptiveScaffold extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Expanded(
-                                    child: _pane(
-                                      theme,
-                                      'Dépenses',
-                                      desktopExpenses ?? expenses,
-                                    ),
+                                    child: _pane(theme, 'Soldes', balances),
                                   ),
                                   const SizedBox(width: 23),
                                   _VerticalRule(color: theme.colors.hairline),
                                   const SizedBox(width: 23),
                                   Expanded(
-                                    child: _pane(theme, 'Soldes', balances),
+                                    child: _pane(
+                                      theme,
+                                      'Dépenses',
+                                      desktopExpenses ?? expenses,
+                                      trailing: KitTextControl(
+                                        '+ Nouvelle dépense',
+                                        primary: true,
+                                        onTap: onAddExpense,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -151,15 +150,27 @@ class AdaptiveScaffold extends StatelessWidget {
     );
   }
 
-  Widget _pane(KitTypography theme, String title, Widget content) => Column(
+  Widget _pane(
+    KitTypography theme,
+    String title,
+    Widget content, {
+    Widget? trailing,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Semantics(
-          header: true,
-          child: Text(title, style: theme.style(18, weight: 700)),
-        ),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Semantics(
+              header: true,
+              child: Text(title, style: theme.style(18, weight: 700)),
+            ),
+          ),
+          ?trailing,
+        ],
       ),
       Expanded(child: content),
     ],

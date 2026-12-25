@@ -81,7 +81,8 @@ Future<void> auditRaster(
   // Keep the exact audit output available to reviewers without keeping images.
   debugPrint(
     '$name: ${(black * 100).toStringAsFixed(4)}% black; '
-    '${(smear * 100).toStringAsFixed(4)}% in smear interval',
+    '${(smear * 100).toStringAsFixed(4)}% in smear interval; '
+    '$smearBlocks 4×4 smear blocks',
   );
   expect(black, greaterThanOrEqualTo(threshold));
   expect(smear, lessThan(.02));
@@ -96,33 +97,50 @@ void main() {
         .load();
   });
 
-  for (final tab in KitTab.values) {
-    testWidgets('OLED raster: ${tab.name}', (tester) async {
+  for (final size in [const Size(360, 780), const Size(390, 844)]) {
+    for (final tab in KitTab.values) {
+      testWidgets('OLED raster: ${tab.name} at $size', (tester) async {
+        await pumpKit(
+          tester,
+          AdaptiveScaffold(
+            groupName: 'Lisbonne',
+            expenses: sampleExpenses(),
+            balances: sampleSoldes(),
+            activeTab: tab,
+            onTabChanged: (_) {},
+            onAddExpense: () {},
+            onOpenGroups: () {},
+            onOpenMenu: () {},
+          ),
+          size: size,
+        );
+        await auditRaster(tester, '${tab.name} / $size', .91, viewport: size);
+      });
+    }
+
+    testWidgets('OLED raster: expense entry at $size', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final height = (size.height * .92).roundToDouble();
       await pumpKit(
         tester,
-        AdaptiveScaffold(
-          groupName: 'Lisbonne',
-          expenses: sampleExpenses(),
-          balances: sampleSoldes(),
-          activeTab: tab,
-          onTabChanged: (_) {},
-          onAddExpense: () {},
-          onOpenGroups: () {},
-          onOpenMenu: () {},
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(height: height, child: sampleEntry(controller)),
         ),
+        size: size,
       );
-      await auditRaster(tester, tab.name, .90);
+      await auditRaster(
+        tester,
+        'entry / $size',
+        .76,
+        viewport: size,
+        crop: Rect.fromLTWH(0, size.height - height, size.width, height),
+      );
     });
   }
 
-  testWidgets('OLED raster: expense entry', (tester) async {
-    final controller = TextEditingController();
-    addTearDown(controller.dispose);
-    await pumpKit(tester, sampleEntry(controller));
-    await auditRaster(tester, 'entry', .76);
-  });
-
-  for (final count in [2, 3, 4, 5]) {
+  for (final count in [1, 2, 3, 4, 5, 6, 9]) {
     testWidgets('Sculpture: $count bars leave at least 50% pure field', (
       tester,
     ) async {

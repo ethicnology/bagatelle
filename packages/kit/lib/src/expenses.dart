@@ -24,12 +24,7 @@ class KitStaySummaryStrip extends StatelessWidget {
     final summary = Row(
       children: [
         Flexible(child: Text('Ta part du séjour · ', style: type.style(15))),
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: KitFormattedAmount(amount: share),
-          ),
-        ),
+        Flexible(child: KitFormattedAmount(amount: share)),
         if (onOpenBreakdown != null) Text(' ›', style: type.body),
       ],
     );
@@ -180,10 +175,6 @@ class KitExpenseListTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            if (category case final category?) ...[
-              Text(category, style: type.caption),
-              const SizedBox(width: 10),
-            ],
             Expanded(
               flex: 3,
               child: Column(
@@ -200,56 +191,33 @@ class KitExpenseListTile extends StatelessWidget {
                     style: type.caption,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (status != null) Text(status, style: type.caption),
                 ],
               ),
             ),
             const SizedBox(width: 8),
             Flexible(
               flex: 2,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: KitFormattedAmount(amount: amount),
-                  ),
-                  if (frozenSats case final frozen?)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: KitFormattedAmount(
-                        amount: frozen,
-                        prefix: '≈ ',
-                        semanticPrefix: 'Cours figé, environ',
-                        style: type.caption,
-                      ),
-                    ),
-                  if (frozenRateLabel case final label?)
-                    Text(label, style: type.caption, textAlign: TextAlign.end),
-                ],
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: KitFormattedAmount(amount: amount),
               ),
             ),
           ],
         ),
       ),
     );
+    final label = [
+      ?category,
+      displayTitle,
+      subtitle,
+      amount.spoken,
+      if (frozenSats case final frozen?) 'Cours figé : ${frozen.spoken}',
+      ?frozenRateLabel,
+      ?status,
+    ].join('. ');
     return onTap == null
-        ? content
-        : KitControl(
-            label: [
-              ?category,
-              displayTitle,
-              subtitle,
-              amount.spoken,
-              if (frozenSats case final frozen?)
-                'Cours figé : ${frozen.spoken}',
-              ?frozenRateLabel,
-              ?status,
-            ].join('. '),
-            onTap: onTap,
-            child: content,
-          );
+        ? Semantics(label: label, excludeSemantics: true, child: content)
+        : KitControl(label: label, onTap: onTap, child: content);
   }
 }
 
@@ -281,25 +249,17 @@ class KitPersonalBalance extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(eyebrow, style: type.caption),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: KitFormattedAmount(
-            amount: balance,
-            style: type.amountBalanceHero,
-          ),
-        ),
+        KitFormattedAmount(amount: balance, style: type.amountBalanceHero),
         if (otherPocket case final amount?)
           KitControl(
             alignment: Alignment.centerLeft,
             label: '${otherPocketLabel ?? ''} ${amount.spoken}',
             onTap: onOpenOtherPocket,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: KitFormattedAmount(
-                amount: amount,
-                prefix: otherPocketLabel == null ? null : '$otherPocketLabel ',
-                style: type.style(16, color: type.colors.secondary),
-              ),
+            child: KitFormattedAmount(
+              amount: amount,
+              prefix: otherPocketLabel == null ? null : '$otherPocketLabel ',
+              style: type.style(15, color: type.colors.secondary),
+              nominalGlyphAt16: true,
             ),
           ),
         if (pendingLabel case final label? when onReview != null)

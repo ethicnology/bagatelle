@@ -27,30 +27,9 @@ class KitKineticAmount extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 74,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // Use a conservative width estimate for the mark; if the mark
-              // would scale below 16sp, render the spoken unit as text instead.
-              final painter = TextPainter(
-                text: TextSpan(text: amount.plainText, style: type.amountHero),
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context),
-              )..layout();
-              final belowMarkFloor = painter.width > constraints.maxWidth * 4;
-              painter.dispose();
-              return Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: KitFormattedAmount(
-                    amount: amount,
-                    style: belowMarkFloor
-                        ? type.style(15, weight: 700)
-                        : type.amountHero,
-                  ),
-                ),
-              );
-            },
+          height: MediaQuery.textScalerOf(context).scale(74),
+          child: Center(
+            child: KitFormattedAmount(amount: amount, style: type.amountHero),
           ),
         ),
         if (provisionalOffline)
@@ -69,8 +48,7 @@ class KitKineticAmount extends StatelessWidget {
   }
 }
 
-/// One opaque sheet with controlled draft values. Navigation outside the
-/// in-place kind picker is emitted as intents; do not stack modal routes.
+/// One opaque sheet with controlled draft values and in-place sub-views.
 class KitKineticKeypadSheet extends StatefulWidget {
   const KitKineticKeypadSheet({
     super.key,
@@ -95,7 +73,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
     this.frozenEquivalent,
     this.rateLabel,
     this.provisionalOffline = false,
-    this.submitLabel = 'Enregistrer',
+    this.submitLabel = 'Ajouter',
     this.maxIntegerDigits = 12,
   }) : assert(maxIntegerDigits > 0);
 
@@ -127,16 +105,22 @@ class KitKineticKeypadSheet extends StatefulWidget {
   State<KitKineticKeypadSheet> createState() => _KitKineticKeypadSheetState();
 }
 
-class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
-  bool _pickingKind = false;
+enum _EntryPage { main, kind, options }
 
+class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
+  _EntryPage _page = _EntryPage.main;
   String _kind(ExpenseKind kind) => switch (kind) {
     ExpenseKind.expense => 'Dépense',
     ExpenseKind.advance => 'Avance à un ami',
     ExpenseKind.refund => 'Remboursement reçu',
   };
 
-  void _pickKind(bool open) => setState(() => _pickingKind = open);
+  void _show(_EntryPage page) {
+    FocusScope.of(context).unfocus();
+    setState(() => _page = page);
+  }
+
+  void _back() => _show(_EntryPage.main);
 
   void _type(String key) {
     final raw = widget.amount.raw;
@@ -168,9 +152,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final noMotion = KitMotion.reduced(context);
     return PopScope(
-      canPop: !_pickingKind,
+      canPop: _page == _EntryPage.main,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _pickingKind) _pickKind(false);
+        if (!didPop && _page != _EntryPage.main) _back();
       },
       child: ColoredBox(
         color: type.colors.field,
@@ -185,52 +169,55 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 ),
                 child: child,
               ),
-              child: _pickingKind
-                  ? Column(
-                      key: const ValueKey('kind-picker'),
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        KitSheetHeader(
-                          onDismiss: widget.onDismiss,
-                          onBack: () => _pickKind(false),
-                          title: 'Type de dépense',
-                          grabberWidth: 18,
-                        ),
-                        for (final kind in ExpenseKind.values)
-                          KitTextControl(
-                            _kind(kind),
-                            selected: widget.kind == kind,
-                            onTap: () {
-                              widget.onKindChanged(kind);
-                              _pickKind(false);
-                            },
-                          ),
-                      ],
-                    )
-                  : LayoutBuilder(
-                      key: const ValueKey('entry'),
-                      builder: (context, constraints) {
-                        final content = _entry(type);
-                        // Fixed three-chunk composition at resting phone sizes.
-                        // When the OS keyboard or large system text takes the
-                        // available space, allow the focused input to scroll.
-                        final largeText =
-                            MediaQuery.textScalerOf(context).scale(16) > 20;
-                        if (inset > 0 ||
-                            largeText ||
-                            constraints.maxHeight < 720) {
-                          return SingleChildScrollView(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: constraints.maxHeight,
-                              ),
-                              child: content,
-                            ),
-                          );
-                        }
-                        return content;
-                      },
+              child: switch (_page) {
+                _EntryPage.kind => Column(
+                  key: const ValueKey('kind-picker'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    KitSheetHeader(
+                      onDismiss: widget.onDismiss,
+                      onBack: _back,
+                      title: 'Type de dépense',
                     ),
+                    for (final kind in ExpenseKind.values)
+                      KitTextControl(
+                        _kind(kind),
+                        selected: widget.kind == kind,
+                        onTap: () {
+                          widget.onKindChanged(kind);
+                          _back();
+                        },
+                      ),
+                  ],
+                ),
+                _EntryPage.options => _options(type),
+                _EntryPage.main => LayoutBuilder(
+                  key: const ValueKey('entry'),
+                  builder: (context, constraints) {
+                    final content = _entry(type);
+                    // Fixed three-chunk composition at resting phone sizes.
+                    // When the OS keyboard or large system text takes the
+                    // available space, allow the focused input to scroll.
+                    final largeText =
+                        MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
+                    if (inset > 0 ||
+                        largeText ||
+                        MediaQuery.sizeOf(context).height < 640) {
+                      return SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.hasBoundedHeight
+                                ? constraints.maxHeight
+                                : 0,
+                          ),
+                          child: content,
+                        ),
+                      );
+                    }
+                    return content;
+                  },
+                ),
+              },
             ),
           ),
         ),
@@ -240,35 +227,42 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
 
   Widget _entry(KitTypography type) {
     final pocket = widget.amount.pocket;
-    final totalWeight = widget.participants.fold<int>(
-      0,
-      (sum, p) => sum + p.weight,
-    );
     final advance = widget.kind == ExpenseKind.advance;
     final split =
         !advance &&
         widget.participants.isNotEmpty &&
         widget.onWeightChanged != null;
+    final included = widget.participants.where((p) => p.weight > 0).length;
+    final splitSummary = switch (included) {
+      0 when widget.participants.isNotEmpty => 'Pour personne',
+      _ when included == widget.participants.length => 'Pour tous',
+      _ => 'Pour $included sur ${widget.participants.length}',
+    };
+    final entryTitle = widget.kind == ExpenseKind.expense
+        ? 'Nouvelle dépense'
+        : _kind(widget.kind);
+    final optionsLabel = advance
+        ? '${_payerLabel()} ›'
+        : '${_payerLabel()} · $splitSummary ›';
     final canSubmit =
-        (!split || totalWeight > 0) && (!advance || widget.beneficiary != null);
+        (!split || included > 0) && (!advance || widget.beneficiary != null);
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         KitSheetHeader(
           key: const ValueKey('kit-entry-navigation'),
-          grabberWidth: 18,
           onDismiss: widget.onDismiss,
-          onBack: widget.onBack ?? widget.onDismiss,
+          onBack: widget.onBack,
           contents: Row(
             children: [
               Expanded(
                 flex: 3,
                 child: KitTextControl(
-                  '${_kind(widget.kind)} ▾',
+                  '$entryTitle ▾',
                   label: 'Type de dépense : ${_kind(widget.kind)}',
                   size: 14,
-                  onTap: () => _pickKind(true),
+                  onTap: () => _show(_EntryPage.kind),
                 ),
               ),
               KitControl(
@@ -278,14 +272,6 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 child: pocket.isSats
                     ? const KitBitcoinGlyph(fontSize: 18)
                     : Text(pocket.code, style: type.style(13, weight: 700)),
-              ),
-              Expanded(
-                flex: 2,
-                child: KitTextControl(
-                  'Coller BOLT11',
-                  size: 12,
-                  onTap: widget.onPasteBolt11,
-                ),
               ),
             ],
           ),
@@ -304,6 +290,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 provisionalOffline: widget.provisionalOffline,
               ),
               Row(
+                key: const ValueKey('kit-entry-shortcuts'),
                 children: [
                   Expanded(
                     child: KitTextInput(
@@ -312,11 +299,18 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                     ),
                   ),
                   Expanded(
-                    child: KitTextControl(switch (widget.kind) {
-                      ExpenseKind.expense => 'Payé par ${widget.payer} ›',
-                      ExpenseKind.refund => 'Reçu par ${widget.payer} ›',
-                      ExpenseKind.advance => 'De ${widget.payer} ›',
-                    }, onTap: widget.onPayer),
+                    flex: 2,
+                    child: KitControl(
+                      label: optionsLabel,
+                      onTap: () => _show(_EntryPage.options),
+                      child: Text(
+                        optionsLabel,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: type.style(13, weight: 700),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -327,34 +321,6 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                       : 'À ${widget.beneficiary} ›',
                   onTap: widget.onBeneficiary,
                 ),
-              if (split) ...[
-                if (totalWeight == 0)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text('Personne ne partage', style: type.caption),
-                  ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  primary: false,
-                  child: Row(
-                    children: [
-                      for (final participant in widget.participants)
-                        KitParticipantTotemChip(
-                          key: ValueKey(participant.id),
-                          participant: participant,
-                          participantCount: widget.participants.length,
-                          totalWeight: totalWeight,
-                          onWeightChanged: (weight) =>
-                              widget.onWeightChanged!(participant.id, weight),
-                        ),
-                      if (widget.onResetWeights case final reset?)
-                        KitTextControl('Tous', onTap: reset, size: 13),
-                      if (widget.onClearWeights case final clear?)
-                        KitTextControl('Aucun', onTap: clear, size: 13),
-                    ],
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -386,31 +352,99 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     );
   }
 
+  String _payerLabel() => switch (widget.kind) {
+    ExpenseKind.expense => 'Payé par ${widget.payer}',
+    ExpenseKind.refund => 'Reçu par ${widget.payer}',
+    ExpenseKind.advance => 'De ${widget.payer}',
+  };
+
+  Widget _options(KitTypography type) {
+    final participants = widget.participants;
+    final changeWeight = widget.onWeightChanged;
+    final totalWeight = participants.fold<int>(0, (sum, p) => sum + p.weight);
+    return Column(
+      key: const ValueKey('options'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitSheetHeader(
+          title: 'Options & Répartition',
+          onDismiss: widget.onDismiss,
+          onBack: _back,
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              if (widget.kind != ExpenseKind.advance &&
+                  changeWeight != null &&
+                  participants.isNotEmpty) ...[
+                if (totalWeight == 0)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text('Personne ne partage', style: type.caption),
+                  ),
+                Wrap(
+                  children: [
+                    for (final participant in participants)
+                      KitParticipantTotemChip(
+                        key: ValueKey(participant.id),
+                        participant: participant,
+                        participantCount: participants.length,
+                        totalWeight: totalWeight,
+                        onWeightChanged: (weight) =>
+                            changeWeight(participant.id, weight),
+                      ),
+                  ],
+                ),
+                Wrap(
+                  children: [
+                    if (widget.onResetWeights case final reset?)
+                      KitTextControl('Tous', onTap: reset),
+                    if (widget.onClearWeights case final clear?)
+                      KitTextControl('Aucun', onTap: clear),
+                  ],
+                ),
+              ],
+              if (widget.onPayer case final select?)
+                KitTextControl('${_payerLabel()} ›', onTap: select),
+              if (widget.onPocket case final choose?)
+                KitTextControl(
+                  'Poche : ${widget.amount.pocket.spokenUnit} ›',
+                  onTap: choose,
+                ),
+              if (widget.onPasteBolt11 case final paste?)
+                KitTextControl('Coller BOLT11', onTap: paste),
+              if (widget.rateLabel case final label?)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(label, style: type.caption),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: KitTextControl('Appliquer', primary: true, onTap: _back),
+        ),
+      ],
+    );
+  }
+
   Widget _keyRow(KitTypography type, List<String> keys) => SizedBox(
     height: 52,
     child: Row(
       children: [
-        for (var i = 0; i < keys.length; i++)
+        for (final key in keys)
           Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: type.colors.hairline),
-                  right: i == keys.length - 1
-                      ? BorderSide.none
-                      : BorderSide(color: type.colors.hairline),
-                ),
-              ),
-              child: KitControl(
-                label: switch (keys[i]) {
-                  '⌫' => 'Effacer',
-                  ',' => 'Virgule',
-                  _ => keys[i],
-                },
-                onTap: () => _type(keys[i]),
-                scaleOnPress: true,
-                child: Text(keys[i], style: type.style(28, weight: 600)),
-              ),
+            child: KitControl(
+              label: switch (key) {
+                '⌫' => 'Effacer',
+                ',' => 'Virgule',
+                _ => key,
+              },
+              onTap: () => _type(key),
+              scaleOnPress: true,
+              child: Text(key, style: type.style(28, weight: 600)),
             ),
           ),
       ],

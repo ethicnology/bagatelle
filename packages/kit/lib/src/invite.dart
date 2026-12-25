@@ -9,11 +9,14 @@ import 'theme.dart';
 /// The feature supplies the actual capability; the kit never generates one.
 final class KitGroupInvite {
   KitGroupInvite(this.link) {
-    if ((link.scheme != 'https' && link.scheme != 'http') ||
+    final localHttp =
+        link.scheme == 'http' &&
+        const {'localhost', '127.0.0.1', '::1', '[::1]'}.contains(link.host);
+    if ((link.scheme != 'https' && !localHttp) ||
         link.host.isEmpty ||
         link.fragment.isEmpty) {
       throw const FormatException(
-        'Expected a group invitation URL with a fragment',
+        'Expected an HTTPS or loopback HTTP invitation URL with a fragment',
       );
     }
   }
