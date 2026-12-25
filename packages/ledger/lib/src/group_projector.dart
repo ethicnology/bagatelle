@@ -298,6 +298,7 @@ abstract final class GroupProjector {
           final binding = declarations[settlementOpId];
           if (binding == null || !dag.precedes(settlementOpId, op)) continue;
           if (!isCounterparty(op, settlementOpId, binding.declarer)) continue;
+          if (!binding.settlement.hasLiveDeclarationAt(dag, op)) continue;
           final evidenceOp = dag.byId[acceptedEvidenceOpId];
           final acceptsEvidence =
               evidenceOp != null &&
@@ -324,13 +325,13 @@ abstract final class GroupProjector {
           if (binding != null &&
               dag.precedes(settlementOpId, op) &&
               membership.signedBy(op, binding.declarer)) {
-            binding.settlement.removed.add(settlementOpId);
+            binding.settlement.remove(settlementOpId, op);
           }
         case OpVoided(:final targetOpId):
           final target = dag.byId[targetOpId];
           if (target == null || !canRemove(op, target)) continue;
           if (declarations[targetOpId] case final binding?) {
-            binding.settlement.removed.add(targetOpId);
+            binding.settlement.remove(targetOpId, op);
             binding.settlement.voided.add(targetOpId);
           } else {
             voided.add(targetOpId);
@@ -666,11 +667,23 @@ final class _SettlementEvent {
 final class _Settlement {
   final declarations = <SignedLedgerOp>[];
   final events = <_SettlementEvent>[];
-  final removed = <OpId>{};
+  final _removals = <OpId, List<OpId>>{};
   final voided = <OpId>{};
 
-  // Preserve dispute/evidence ordering, but never let a removal prevent or
-  // reverse a valid confirmation, regardless of its HLC or causal tips.
+  Iterable<OpId> get removed => _removals.keys;
+
+  void remove(OpId declaration, SignedLedgerOp op) {
+    _removals.putIfAbsent(declaration, () => []).add(op.opId);
+  }
+
+  bool hasLiveDeclarationAt(_Dag dag, SignedLedgerOp op) => declarations.any(
+    (declaration) =>
+        dag.precedes(declaration.opId, op) &&
+        !(_removals[declaration.opId]?.any((id) => dag.precedes(id, op)) ??
+            false),
+  );
+
+  // A later or concurrent removal does not reverse a valid confirmation.
   bool get isConfirmed {
     var disputed = false;
     for (final event in events) {
