@@ -1,45 +1,42 @@
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-/// Opens a native database before migrations; closes it on any bootstrap error.
+/// Opens a native on-disk database before migrations. Requires an app-owned path.
 Database openNativeEncryptedDatabase(String path, Uint8List key32) {
-  if (key32.length != 32) {
-    throw ArgumentError('Expected a 32-byte database key');
-  }
-  final probe = sqlite3.openInMemory();
+  final key = DatabaseKey32(key32);
+  final file = File(path);
+  // Create exclusively so cleanup never deletes a pre-existing empty database.
+  final created = !file.existsSync();
+  if (created) file.createSync(exclusive: true);
+  Database? db;
   try {
-    requireNativeCipher(probe);
-  } finally {
-    probe.close();
-  }
-  final db = sqlite3.open(path);
-  try {
-    final hex = key32
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
-    try {
-      db.execute('PRAGMA key = "x\'$hex\'"');
-    } on SqliteException {
-      // sqlite3 exceptions can contain the SQL text, including the key.
-      throw StateError('SQLite rejected key initialization');
-    }
-    db.select('SELECT name FROM sqlite_schema LIMIT 1');
-    return db;
+    final handle = db = sqlite3.open(path, mode: OpenMode.readWrite);
+    configureSqlite3Mc(
+      key,
+      probeScalar: (sql) {
+        final probe = sqlite3.openInMemory();
+        try {
+          return _scalar(probe, sql);
+        } finally {
+          probe.close();
+        }
+      },
+      queryScalar: (sql) => _scalar(handle, sql),
+    );
+    return handle;
   } on Object {
-    db.close();
+    db?.close();
+    if (created && file.existsSync() && file.lengthSync() == 0) {
+      file.deleteSync();
+    }
     rethrow;
   }
 }
 
-/// Does not accept a vendor version function as a substitute for this pragma.
-String requireNativeCipher(Database db) {
-  final rows = db.select('PRAGMA cipher_version');
-  final Object? version = rows.isEmpty ? null : rows.first.columnAt(0);
-  if (version is! String || version.trim().isEmpty) {
-    throw StateError(
-      'Missing PRAGMA cipher_version; refusing to open the database',
-    );
-  }
-  return version;
+Object? _scalar(Database db, String sql) {
+  final rows = db.select(sql);
+  return rows.isEmpty ? null : rows.single.columnAt(0);
 }

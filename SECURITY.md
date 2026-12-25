@@ -1,6 +1,6 @@
 # Security
 
-Native database startup must fail closed before migrations or writes if the selected SQLite cipher is unavailable or the keyed schema cannot be read. Never retry in plaintext. The required native check is a non-empty `PRAGMA cipher_version`, a non-plaintext file header, successful correct-key reopen, and failed wrong-key schema access. Run the proof on each native target before claiming support.
+Native database startup must fail closed before migrations or writes if the selected SQLite cipher is unavailable or the keyed schema cannot be read. Never retry in plaintext. For every file open, run `SELECT sqlite3mc_version()` on a disposable in-memory handle from the same SQLite build before issuing SQL on the file handle. On an existing encrypted file, preparing even a table-free `SELECT` before keying fails with `SQLITE_NOTADB`; `PRAGMA cipher_version` is not the SQLite3 Multiple Ciphers probe. Require the expected vendor prefix, select and verify `chacha20`, apply the validated 32-byte key via `PRAGMA hexkey`, then force schema access with `SELECT count(*) FROM sqlite_master`. Run the integration proof on each native target before claiming support.
 
 Web SQLite is not encrypted at rest. The planned Web secret store uses a non-extractable WebCrypto wrapping key in IndexedDB; this is not protection from a compromised same-origin context, browser-profile access, data eviction, or storage loss. Persistent writes require a Web Lock; memory-only fallback must be identified as temporary. Invite fragments and independently held backup keys must not be logged or included in a backup.
 
@@ -10,4 +10,4 @@ Redaction removes openings from future replicas and exports, not from old backup
 
 ## Wave 0 evidence
 
-On Linux, the selected SQLite3 Multiple Ciphers 2.8.0 hook reported an empty `PRAGMA cipher_version`. A separate hook diagnostic verified a non-plaintext file header, correct-key reopen, and wrong-key `SQLITE_NOTADB`. This does not satisfy the startup gate: the bootstrap refuses to create or migrate a database until a compatible binary is approved and proved on each native target.
+On Linux, the selected SQLite3 Multiple Ciphers 2.8.0 hook passes the startup gate. The guarded open writes data in WAL mode, checkpoints it, checks the non-plaintext file header, reopens with the correct key, and gets `SQLITE_NOTADB` with a one-bit-flipped key. A simulated missing, empty, or unexpected version response aborts before any SQL on the file handle. Other native targets are not verified.

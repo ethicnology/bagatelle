@@ -6,4 +6,6 @@ Dependencies will be wired by explicit constructors at the composition root. Unl
 
 The lockfile bans code generators such as `json_serializable` and `freezed` by exact package key. Build tooling can bring in transitive annotation libraries, but workspace manifests and Dart sources cannot depend on or import `json_annotation` or `freezed_annotation`.
 
+Native database openers in `ledger`, `pricer`, and `sync` must use the shared `DatabaseKey32` and `configureSqlite3Mc` contract in `primitives`, which has no SQLite dependency. `tool/native_database.dart` is the reference adapter: open the app-owned file, run the probe on a disposable in-memory handle from the same build and the remaining SQL on the file handle, close on failure, and delete only a newly created empty file. Hand only the successfully keyed handle to migrations.
+
 `Secp256k1Adapter` verifies a 32-byte application digest. For recoverable ECDSA, vendor 8.0.1 discards the overflow bit in recovery IDs 2 and 3. The adapter rejects those IDs instead of returning the parity-only key. Full BOLT11 interoperability needs corrected vendor recovery before release.
