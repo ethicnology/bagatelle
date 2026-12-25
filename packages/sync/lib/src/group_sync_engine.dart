@@ -86,6 +86,7 @@ final class GroupSyncEngine {
   final int Function(int) _randomBelow;
   late final Future<String> _discoveryTag;
   Future<void> _tail = Future.value();
+  String? _checkedWriter;
   bool _closed = false;
 
   Future<PublishResult> syncOnce() => _serial(() async {
@@ -383,9 +384,30 @@ final class GroupSyncEngine {
     final writer = _Writer.fromJson(await store.readWriter(groupId));
     var pair = await _keys.getOrCreateOuterNostrKeypair(groupId);
     var pubkey = encodeLowerHex(pair.xOnlyPubkey32);
+    final snapshot = _Snapshot(await ledger.readEntries(groupId), cursor);
+    final pendingAtStartup = writer.pending;
+    final checkedAt = _now();
+    final canRetryUnadvertised =
+        !forceRefresh &&
+        pendingAtStartup != null &&
+        pendingAtStartup.snapshot == snapshot.fingerprint &&
+        pendingAtStartup.event.createdAt <= checkedAt &&
+        pendingAtStartup.expires > checkedAt + _renewBefore;
+    final safeIdentity =
+        writer.ledgerUuid == ledger.instanceUuid && writer.pubkey == pubkey;
+    final stale =
+        safeIdentity &&
+        writer.seq > 0 &&
+        _checkedWriter != pubkey &&
+        await _unreconciledWriter(
+          writer,
+          pubkey,
+          tag,
+          canRetryUnadvertised: canRetryUnadvertised,
+        );
     final now = _now();
-    if (writer.ledgerUuid != ledger.instanceUuid ||
-        writer.pubkey != pubkey ||
+    if (!safeIdentity ||
+        stale ||
         writer.time > now + 60 ||
         writer.seq == 0xffffffff) {
       // No trustworthy reservation: retire this key rather than guess a
@@ -399,7 +421,7 @@ final class GroupSyncEngine {
       writer.reset(pubkey, ledger.instanceUuid);
       await _saveWriter(writer, reserve: true);
     }
-    final snapshot = _Snapshot(await ledger.readEntries(groupId), cursor);
+    _checkedWriter = pubkey;
     final acks = <String, String>{
       for (final entry in cursor.peers.entries)
         entry.key: ?entry.value.frontier,
@@ -500,6 +522,45 @@ final class GroupSyncEngine {
     if (time > _now()) return PublishResult.deferred;
     await _saveWriter(writer, reserve: true);
     return _advertise(writer, pair, bundle);
+  }
+
+  Future<bool> _unreconciledWriter(
+    _Writer writer,
+    String pubkey,
+    String tag, {
+    required bool canRetryUnadvertised,
+  }) async {
+    final views = await Future.wait(
+      _relays.map(
+        (relay) => relay.query({
+          'kinds': [historyKind],
+          'authors': [pubkey],
+          '#t': [tag],
+          '#d': [manifestDTag],
+          'limit': 32,
+        }),
+      ),
+    );
+    final currentId = (writer.pending ?? writer.advertised)?.event.id;
+    final advertisedId = writer.advertised?.event.id;
+    var sawKnown = false;
+    for (final event in {
+      for (final candidate in views.expand((view) => view))
+        if (candidate.pubkey == pubkey) candidate.id: candidate,
+    }.values) {
+      final revealed = await _readManifest(event, tag);
+      if (revealed == null) continue;
+      if (revealed.seq > writer.seq ||
+          event.createdAt > writer.time ||
+          (revealed.seq == writer.seq && event.id != currentId)) {
+        return true;
+      }
+      if (event.id == currentId || event.id == advertisedId) sawKnown = true;
+    }
+    // If previous publication was recorded but cannot be reconciled with a
+    // relay, retire the writer. An unadvertised reservation may be retried
+    // verbatim: it has never been used for a different payload locally.
+    return !sawKnown && (advertisedId != null || !canRetryUnadvertised);
   }
 
   Future<void> _saveWriter(_Writer writer, {bool reserve = false}) async {
