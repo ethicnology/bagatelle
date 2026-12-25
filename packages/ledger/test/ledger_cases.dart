@@ -625,4 +625,60 @@ void ledgerCases(void Function(String, void Function()) check) {
       _checkZeroSum(withdrawn);
     },
   );
+
+  check('a confirmation cannot revive a causally closed settlement', () {
+    final root = genesis();
+    final record = sign(root, settlement(1), author: 4);
+    final confirmation = SettlementConfirmed(settlementOpId: record.opId);
+    final concurrent = sign(root, confirmation, parents: [record]);
+    for (final removal in [
+      SettlementWithdrawn(settlementOpId: record.opId),
+      OpVoided(targetOpId: record.opId),
+    ]) {
+      final removed = sign(root, removal, author: 4, parents: [record]);
+      final intermediate = sign(
+        root,
+        expense(amount: BigInt.from(100)),
+        parents: [removed],
+      );
+      final late = sign(root, confirmation, parents: [intermediate]);
+      final closed = [root, record, removed, intermediate, late];
+      final view = GroupProjector.project(closed.reversed);
+      same(view.settlements[record.opId]?.isPosted, false);
+      same(balance(view, alice, Pocket.sats), BigInt.from(100));
+      final confirmed = GroupProjector.project([...closed, concurrent]);
+      same(confirmed.settlements[record.opId]?.isPosted, true);
+      same(balance(confirmed, alice, Pocket.sats), BigInt.from(90));
+    }
+  });
+
+  check('closing one equivalent declaration leaves a known alias live', () {
+    final root = genesis();
+    final evidence = WireLightningEvidence(paymentHash: disclosedPaymentHash);
+    final original = sign(root, settlement(1, evidence: evidence), author: 4);
+    final alias = sign(root, settlement(2, evidence: evidence), author: 4);
+    final withdraw = sign(
+      root,
+      SettlementWithdrawn(settlementOpId: original.opId),
+      author: 4,
+      parents: [original],
+    );
+    final confirm = sign(
+      root,
+      SettlementConfirmed(settlementOpId: original.opId),
+      parents: [withdraw, alias],
+    );
+    final view = GroupProjector.project([
+      confirm,
+      alias,
+      withdraw,
+      original,
+      root,
+    ]);
+    same(view.settlements.values.single.isPosted, true);
+    same(
+      view.settlements.values.single.verificationStatus,
+      VerificationStatus.payeeConfirmed,
+    );
+  });
 }
