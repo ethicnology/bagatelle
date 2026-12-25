@@ -61,15 +61,17 @@ void main() {
   late GroupWorkspace workspace;
   late GroupId group;
   late ExpensesCubit cubit;
+  late HistoricalQuote historicalQuote;
 
   setUp(() async {
+    historicalQuote = (_, _) async => null;
     final secrets = InMemorySecretsStore();
     workspace = GroupWorkspace(
       ledger: MemoryLedgerStore(),
       secrets: secrets,
       keys: BagatelleKeyManager(secrets),
       syncStore: SyncStore.memory(),
-      historicalQuote: (_, _) async => null,
+      historicalQuote: (currency, minute) => historicalQuote(currency, minute),
       spotQuote: (_) async => null,
       inviteBase: Uri.https('bagatelle.app'),
     );
@@ -210,6 +212,38 @@ void main() {
       ),
     ],
   );
+
+  test('saving does not wait for a five-second historical lookup', () async {
+    var lookups = 0;
+    historicalQuote = (_, _) async {
+      lookups++;
+      await Future<void>.delayed(const Duration(seconds: 5));
+      return null;
+    };
+    cubit.setDigits('14,05');
+    final op = await cubit.save('').timeout(const Duration(seconds: 1));
+    expect(op?.payload, isA<ExpenseAdded>());
+    expect((op!.payload as ExpenseAdded).t0Rate, isNull);
+    expect(lookups, 0);
+    expect((await workspace.ledger.readOps(group)).last.op.opId, op.opId);
+  });
+
+  test('saving reuses the provisional quote already displayed', () async {
+    final now = workspace.clock().toUtc();
+    final rate = demoRate(Currency.eur, now, spot: false);
+    final estimate = RateSnapshot(
+      btcUsdLeg: rate.btcUsdLeg,
+      forexLeg: rate.forexLeg,
+      observedAtUtc: rate.observedAtUtc,
+      finality: RateFinality.provisional,
+    );
+    historicalQuote = (_, _) async => estimate;
+    await cubit.refreshQuote();
+    cubit.setDigits('14,05');
+    final saved = (await cubit.save(''))!.payload as ExpenseAdded;
+    expect(saved.t0Rate?.finality, RateFinality.provisional);
+    expect(saved.t0Rate?.btcToFiat, estimate.btcToFiat);
+  });
 
   test('offline fiat expense is signed with exact minor units and a salted opening', () async {
     cubit.setDigits('14,05');
