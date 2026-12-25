@@ -54,7 +54,7 @@ extension _SettlementView on _GroupScreenState {
     _feedback(null);
     final cubit = SettlementCubit(workspace, data.local.groupId);
     try {
-      final recorded = await _sheet<bool>(
+      final message = await _sheet<String>(
         context,
         (sheet) => _SettlementForm(
           cubit: cubit,
@@ -67,9 +67,9 @@ extension _SettlementView on _GroupScreenState {
                   AccountingPolicy.twoPocketFiatPreserved,
         ),
       );
-      if (recorded == true) {
+      if (message != null) {
         await _refresh();
-        _feedback('Règlement enregistré.');
+        _feedback(message);
       }
     } finally {
       await cubit.close();
@@ -83,7 +83,7 @@ extension _SettlementView on _GroupScreenState {
   ) => KitTextControl(
     '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · '
     '${kitAmount(item.record.amountDischarged, item.record.pocket).plainText} · '
-    '${verificationLabel(item.verificationStatus)}',
+    '${_settlementStatus(item)}',
     onTap: () => unawaited(_settlementDetails(context, data, item)),
   );
 
@@ -104,6 +104,13 @@ extension _SettlementView on _GroupScreenState {
         !mine &&
         meBound &&
         (data.me == item.record.payerId || data.me == item.record.payeeId);
+    final contested = item.contestReasonCode != null;
+    final active =
+        (item.isPosted || contested) &&
+        item.verificationStatus != VerificationStatus.payeeConfirmed;
+    final hasProof =
+        item.evidence?.verificationStatus ==
+        VerificationStatus.preimageVerified;
     final ref =
         await workspace.privateReference(data.local.groupId, item.op.opId) ??
         data.ops[item.op.opId]?.openings[CommitmentFieldId.onChainRef]?.value ??
@@ -113,19 +120,23 @@ extension _SettlementView on _GroupScreenState {
       context,
       'Règlement',
       (sheet) => [
-        Text(verificationLabel(item.verificationStatus)),
+        Text(_settlementStatus(item)),
+        if (contested && !hasProof)
+          const Text(
+            'Contesté — le déclarant doit retirer puis recréer avec preuve',
+          ),
         if (ref != null) SelectableText(ref),
-        if (_canWrite && counterparty)
+        if (_canWrite && active && counterparty && (!contested || hasProof))
           KitTextControl(
             'Confirmer réception',
             onTap: () => Navigator.pop(sheet, 'confirm'),
           ),
-        if (_canWrite && counterparty)
+        if (_canWrite && active && counterparty && !contested)
           KitTextControl(
             'Contester',
             onTap: () => Navigator.pop(sheet, 'contest'),
           ),
-        if (_canWrite && mine)
+        if (_canWrite && active && mine)
           KitTextControl(
             'Retirer',
             onTap: () => Navigator.pop(sheet, 'withdraw'),
@@ -147,6 +158,11 @@ extension _SettlementView on _GroupScreenState {
     }
   }
 }
+
+String _settlementStatus(ProjectedSettlement item) =>
+    !item.isPosted && item.contestReasonCode == null
+    ? 'Retiré'
+    : verificationLabel(item.verificationStatus);
 
 class _SettlementForm extends StatefulWidget {
   const _SettlementForm({
@@ -205,7 +221,12 @@ class _SettlementFormState extends State<_SettlementForm> {
                   amount,
                   evidence,
                 );
-                if (context.mounted && ok) Navigator.pop(context, true);
+                if (context.mounted && ok) {
+                  Navigator.pop(
+                    context,
+                    widget.cubit.state.warning ?? 'Règlement enregistré.',
+                  );
+                }
               },
               amountController: _amount,
               onAmountChanged: (_) => setState(() {}),

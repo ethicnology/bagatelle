@@ -240,43 +240,45 @@ class _TextFormState extends State<_TextForm> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        KitSheetHeader(
-          title: widget.heading,
-          onDismiss: () => Navigator.pop(context),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              KitTextInput(
-                controller: _text,
-                label: widget.label,
-                autofocus: widget.autofocus,
-              ),
-              if (widget.paste case final paste?)
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KitSheetHeader(
+            title: widget.heading,
+            onDismiss: () => Navigator.pop(context),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                KitTextInput(
+                  controller: _text,
+                  label: widget.label,
+                  autofocus: widget.autofocus,
+                ),
+                if (widget.paste case final paste?)
+                  KitTextControl(
+                    'Coller',
+                    onTap: () async {
+                      final text = await paste();
+                      if (mounted && text != null) _text.text = text;
+                    },
+                  ),
                 KitTextControl(
-                  'Coller',
-                  onTap: () async {
-                    final text = await paste();
-                    if (mounted && text != null) _text.text = text;
+                  widget.action,
+                  primary: true,
+                  onTap: () {
+                    if (_text.text.trim().isNotEmpty) {
+                      Navigator.pop(context, _text.text.trim());
+                    }
                   },
                 ),
-              KitTextControl(
-                widget.action,
-                primary: true,
-                onTap: () {
-                  if (_text.text.trim().isNotEmpty) {
-                    Navigator.pop(context, _text.text.trim());
-                  }
-                },
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
@@ -354,7 +356,20 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => PopScope<GroupId>(
+    canPop: _step == 0 && !_saving,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && !_saving && _step > 0) {
+        setState(() {
+          _step--;
+          _error = null;
+        });
+      }
+    },
+    child: _buildForm(context),
+  );
+
+  Widget _buildForm(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.69,

@@ -17,13 +17,13 @@ final class BagatelleApp extends StatelessWidget {
     this.dependencies,
     this.initialRoute,
     this.io,
-    this.storageError,
+    this.openPersistent,
   });
 
   final AppDependencies? dependencies;
   final String? initialRoute;
   final GroupIo? io;
-  final Widget Function(VoidCallback continueTemporarily)? storageError;
+  final Future<AppDependencies> Function()? openPersistent;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -34,7 +34,7 @@ final class BagatelleApp extends StatelessWidget {
       '/': (_) => _WorkspacePage(
         dependencies: dependencies,
         io: io,
-        storageError: storageError,
+        openPersistent: openPersistent,
       ),
       '/prototype': (_) => _WorkspacePage(demo: true, io: io),
     },
@@ -46,12 +46,12 @@ final class _WorkspacePage extends StatefulWidget {
     this.dependencies,
     this.demo = false,
     this.io,
-    this.storageError,
+    this.openPersistent,
   });
   final AppDependencies? dependencies;
   final bool demo;
   final GroupIo? io;
-  final Widget Function(VoidCallback continueTemporarily)? storageError;
+  final Future<AppDependencies> Function()? openPersistent;
 
   @override
   State<_WorkspacePage> createState() => _WorkspacePageState();
@@ -64,9 +64,12 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
   Future<({AppDependencies deps, GroupId? group})> _open({
     bool temporary = false,
   }) async {
+    final openPersistent = widget.openPersistent;
     final deps =
         widget.dependencies ??
-        await AppDependencies.open(demo: widget.demo, inMemory: temporary);
+        await (!temporary && !widget.demo && openPersistent != null
+            ? openPersistent()
+            : AppDependencies.open(demo: widget.demo, inMemory: temporary));
     if (widget.dependencies == null) {
       if (!mounted) {
         await deps.dispose();
@@ -116,9 +119,12 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
                   ),
           );
         }
-        if (widget.storageError case final errorView? when snapshot.hasError) {
-          return errorView(() {
-            setState(() => _opening = _open(temporary: true));
+        if (!widget.demo && snapshot.hasError) {
+          return _storageError(() {
+            final opening = _open(temporary: true);
+            setState(() {
+              _opening = opening;
+            });
           });
         }
         return ColoredBox(
@@ -147,3 +153,37 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
     );
   }
 }
+
+Widget _storageError(VoidCallback continueTemporarily) => KitTheme(
+  brightness: KitBrightness.oled,
+  child: Builder(
+    builder: (context) {
+      final theme = KitTheme.typeOf(context);
+      return ColoredBox(
+        color: theme.colors.field,
+        child: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Impossible d’ouvrir l’espace Bagatelle.',
+                    style: theme.body,
+                    textAlign: TextAlign.center,
+                  ),
+                  KitTextControl(
+                    'Continuer en session temporaire',
+                    primary: true,
+                    onTap: continueTemporarily,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  ),
+);

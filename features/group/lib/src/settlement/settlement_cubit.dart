@@ -13,6 +13,7 @@ typedef SettlementDraft = ({
   bool busy,
   bool recorded,
   String? status,
+  String? warning,
   String? expectedPaymentHashHex,
 });
 
@@ -24,6 +25,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         busy: false,
         recorded: false,
         status: null,
+        warning: null,
         expectedPaymentHashHex: null,
       ));
 
@@ -36,6 +38,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     bool? busy,
     bool? recorded,
     String? status,
+    String? warning,
     String? expectedPaymentHashHex,
     bool clearPaymentHash = false,
   }) {
@@ -46,6 +49,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         busy: busy ?? state.busy,
         recorded: recorded ?? state.recorded,
         status: status,
+        warning: warning ?? state.warning,
         expectedPaymentHashHex: clearPaymentHash
             ? null
             : expectedPaymentHashHex ?? state.expectedPaymentHashHex,
@@ -131,7 +135,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     BigInt amount,
     KitEvidenceInput? input,
   ) async {
-    if (state.busy || state.recorded || (state.bitcoin && state.rate == null)) {
+    final useBitcoin = state.bitcoin;
+    final quote = state.rate;
+    if (state.busy || state.recorded || (useBitcoin && quote == null)) {
       return false;
     }
     _update(busy: true);
@@ -146,7 +152,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       }
       final projection = await workspace.ledger.project(group);
       final request = openRequest(projection, transfer)?.request;
-      final rate = state.bitcoin ? state.rate : null;
+      final rate = useBitcoin ? quote : null;
       final paidSats = rate?.fiatMinorToSatsExact(
         amount,
         fiatDecimals: transfer.pocket.decimals,
@@ -235,7 +241,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         }
       }
     }
-    _update(busy: false, status: warning);
+    _update(busy: false, warning: warning);
   }
 
   Future<void> confirm(ProjectedSettlement item) async => workspace.append(

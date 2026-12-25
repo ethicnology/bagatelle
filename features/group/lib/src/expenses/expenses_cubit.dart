@@ -212,11 +212,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
               fieldId: CommitmentFieldId.label,
               value: sanitized,
             );
-      final rate = draft.pocket == Pocket.sats
-          ? null
-          : draft.checkedQuote
-          ? draft.quote
-          : await historicalRate(workspace, draft.pocket.currency, draft.time);
+      final rate = draft.pocket == Pocket.sats ? null : draft.quote;
       final result = await workspace.append(
         group,
         ExpenseAdded(
@@ -258,12 +254,11 @@ typedef KitQuote = ({BigInt? sats, bool finalized});
 Future<RateSnapshot?> historicalRate(
   GroupWorkspace workspace,
   Currency fiat,
-  int time,
-) async {
+  int time, {
+  Duration timeout = const Duration(seconds: 3),
+}) async {
   try {
-    return await workspace
-        .historicalQuote(fiat, time)
-        .timeout(const Duration(seconds: 3));
+    return await workspace.historicalQuote(fiat, time).timeout(timeout);
   } on Object {
     return null;
   }

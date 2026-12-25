@@ -243,7 +243,6 @@ extension _ExpensesView on _GroupScreenState {
       );
       if (pocket != null) {
         _change(() => _expensesPocket = pocket);
-        await _refresh();
         unawaited(_backfill());
       }
     } finally {
@@ -449,7 +448,10 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                 ? () async {
                     final result = await cubit.save(_label.text);
                     if (context.mounted && result != null) {
-                      Navigator.pop(context, draft.pocket);
+                      Navigator.pop(
+                        context,
+                        (result.payload as ExpenseAdded).pocket,
+                      );
                     }
                   }
                 : null,
