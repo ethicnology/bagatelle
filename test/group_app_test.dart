@@ -504,6 +504,12 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await _tap(tester, find.bySemanticsLabel('Menu'));
+      await _tap(tester, find.text('Relais'));
+      await _awaitWidget(tester, find.text('Relais Nostr'));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsNothing);
+      await _tap(tester, find.bySemanticsLabel('Fermer'));
+      await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Activer Bauhaus Paper'));
       expect(
         find.byWidgetPredicate(
