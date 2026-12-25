@@ -80,7 +80,7 @@ extension _SettingsView on _GroupScreenState {
             Navigator.pop(sheet);
             unawaited(
               _act(() async {
-                final result = await workspace.synchronize(group);
+                final result = await workspace.synchronize(group, force: true);
                 _feedback(
                   relayUrls.isEmpty
                       ? 'Aucun relais configuré.'

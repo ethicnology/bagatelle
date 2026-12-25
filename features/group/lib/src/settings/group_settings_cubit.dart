@@ -17,7 +17,7 @@ final class GroupSettingsCubit extends Cubit<KitBrightness> {
 
   Future<PublishResult> synchronize(GroupId group, List<Uri> relays) async {
     await workspace.configureRelays(group, relays);
-    return workspace.synchronize(group);
+    return workspace.synchronize(group, force: true);
   }
 
   Future<BagatelleBackupSnapshot> export(GroupId group) =>

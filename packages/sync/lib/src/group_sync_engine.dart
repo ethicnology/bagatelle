@@ -17,6 +17,8 @@ const discoveryTagMessage = 'bagatelle-discovery-v1';
 final _discoveryContext = utf8.encode(discoveryTagMessage);
 const _retention = 90 * 24 * 60 * 60;
 const _renewBefore = 7 * 24 * 60 * 60;
+const _maxIngestedChunks = 2048;
+const _relayBackoffSeconds = 30;
 
 enum PublishResult { unchanged, deferred, noRelayAccepted, advertised }
 
@@ -58,6 +60,7 @@ final class GroupSyncEngine {
     required SecretsStore secretsStore,
     required Iterable<RelayConnection> relays,
     this.maxJitterSec = 30,
+    this.minPollInterval = const Duration(seconds: 15),
     int Function()? nowSec,
     int Function(int)? randomBelow,
   }) : _secrets = secretsStore,
@@ -70,9 +73,9 @@ final class GroupSyncEngine {
     if (maxJitterSec < 0 || maxJitterSec > 86400) {
       throw ArgumentError('Invalid manifest jitter window');
     }
-    _discoveryTag = _keys
-        .computeDiscoveryTag(_discoverySecret, _discoveryContext)
-        .then(encodeLowerHex);
+    if (minPollInterval.isNegative) {
+      throw ArgumentError('Negative relay poll interval');
+    }
     store.claim(groupId);
   }
 
@@ -80,6 +83,7 @@ final class GroupSyncEngine {
   final SyncLedger ledger;
   final SyncStore store;
   final int maxJitterSec;
+  final Duration minPollInterval;
   final SecretsStore _secrets;
   final BagatelleKeyManager _keys;
   final EnvelopeCodec _codec;
@@ -87,15 +91,66 @@ final class GroupSyncEngine {
   final List<RelayConnection> _relays;
   final int Function() _now;
   final int Function(int) _randomBelow;
-  late final Future<String> _discoveryTag;
+  late final Future<String> _discoveryTag = _keys
+      .computeDiscoveryTag(_discoverySecret, _discoveryContext)
+      .then(encodeLowerHex);
   Future<void> _tail = Future.value();
   String? _checkedWriter;
   bool _closed = false;
+  Future<PublishResult>? _poll;
+  bool _polling = false;
+  int? _nextPollAt;
+  final _relayRetryAt = <RelayConnection, int>{};
 
-  Future<PublishResult> syncOnce() => _serial(() async {
-    await _pull();
-    return _publish();
-  });
+  Future<PublishResult> syncOnce() => synchronize();
+
+  /// Manual refresh skips ordinary polling cadence, not relay backoff.
+  Future<PublishResult> synchronize({bool force = false}) {
+    if (_closed) return Future.error(StateError('Group sync engine is closed'));
+    if (_poll case final pending?) return pending;
+    final now = _now();
+    if (!force && (_nextPollAt ?? now) > now) {
+      return Future.value(PublishResult.deferred);
+    }
+    return _poll = _serial(() async {
+      if (_relays.isEmpty) return PublishResult.noRelayAccepted;
+      _polling = true;
+      try {
+        if (_pollRelays.isEmpty) return PublishResult.deferred;
+        final interval = (minPollInterval.inMicroseconds + 999999) ~/ 1000000;
+        _nextPollAt = _now() + interval;
+        await _pull();
+        if (_pollRelays.isEmpty) return PublishResult.deferred;
+        return await _publish();
+      } finally {
+        _polling = false;
+      }
+    }).whenComplete(() => _poll = null);
+  }
+
+  // Lower-level pull/publish operations remain explicit, unthrottled calls.
+  Iterable<RelayConnection> get _pollRelays => !_polling
+      ? _relays
+      : _relays.where((relay) => (_relayRetryAt[relay] ?? _now()) <= _now());
+
+  Future<RelayQueryResult> _query(
+    RelayConnection relay,
+    JsonObject filter,
+  ) async {
+    final result = await relay.queryWithStatus(filter);
+    if (_polling && !result.completedEose) {
+      _relayRetryAt[relay] = _now() + _relayBackoffSeconds;
+    }
+    return result;
+  }
+
+  Future<bool> _sendTo(RelayConnection relay, NostrNip01Event event) async {
+    final accepted = await relay.publish(event);
+    if (_polling && !accepted) {
+      _relayRetryAt[relay] = _now() + _relayBackoffSeconds;
+    }
+    return accepted;
+  }
 
   Future<void> pull() => _serial(_pull);
   Future<PublishResult> publish() => _serial(_publish);
@@ -129,6 +184,7 @@ final class GroupSyncEngine {
 
   Future<void> broadcastLive(SignedLedgerOp op) => _serial(() async {
     if (op.groupId != groupId) throw ArgumentError('Wrong live group');
+    if (_relays.isEmpty) return;
     final pair = await _keys.getOrCreateOuterNostrKeypair(groupId);
     final tag = await _discoveryTag;
     final cursor = await _readCursor();
@@ -216,8 +272,8 @@ final class GroupSyncEngine {
     final ownKey = await _keys.getOrCreateOuterNostrKeypair(groupId);
     final own = {...writer.previousKeys, encodeLowerHex(ownKey.xOnlyPubkey32)};
     final matches = await Future.wait(
-      _relays.map(
-        (relay) => relay.query({
+      _pollRelays.map(
+        (relay) => _query(relay, {
           'kinds': [historyKind],
           '#t': [tag],
           '#d': [manifestDTag],
@@ -227,7 +283,8 @@ final class GroupSyncEngine {
     );
     final latest = <String, Map<String, _PeerManifest>>{};
     for (final event in {
-      for (final event in matches.expand((events) => events)) event.id: event,
+      for (final event in matches.expand((view) => view.events))
+        event.id: event,
     }.values) {
       if (own.contains(event.pubkey)) continue;
       final found = await _readManifest(event);
@@ -258,9 +315,9 @@ final class GroupSyncEngine {
       // Persist the high-water mark even when a chunk is temporarily absent.
       cursor.peers[pubkey] = _Peer(seq: next.seq, eventId: next.event.id);
       await store.writeCursor(groupId, cursor.toJson());
-      final entries = await _fetchChunks(pubkey, tag, next.manifest.chunks);
-      if (entries == null) continue;
-      await _mergeRemote(cursor, entries);
+      if (!await _ingestChunks(cursor, pubkey, tag, next.manifest.chunks)) {
+        continue;
+      }
       cursor.peers[pubkey] = _Peer(
         seq: next.seq,
         eventId: next.event.id,
@@ -300,16 +357,25 @@ final class GroupSyncEngine {
     }
   }
 
-  Future<List<LedgerOpEntry>?> _fetchChunks(
+  Future<bool> _ingestChunks(
+    _Cursor cursor,
     String pubkey,
     String tag,
     List<ChunkRef> refs,
   ) async {
-    final entries = <LedgerOpEntry>[];
+    var complete = true;
     for (final ref in refs) {
+      // The authenticated envelope also binds the writer and d-tag; the
+      // decoded chunk must have the exact operation count claimed here.
+      final key =
+          '$pubkey:${ref.chunkDTag}:${ref.fullEnvelopeSha256Hex}:${ref.opIdsCount}';
+      if (cursor.ingestedChunks.remove(key)) {
+        cursor.ingestedChunks.add(key);
+        continue;
+      }
       final matches = await Future.wait(
-        _relays.map(
-          (relay) => relay.query({
+        _pollRelays.map(
+          (relay) => _query(relay, {
             'kinds': [historyKind],
             'authors': [pubkey],
             '#t': [tag],
@@ -320,7 +386,8 @@ final class GroupSyncEngine {
       );
       List<LedgerOpEntry>? chunk;
       for (final event in {
-        for (final event in matches.expand((events) => events)) event.id: event,
+        for (final event in matches.expand((view) => view.events))
+          event.id: event,
       }.values) {
         if (event.pubkey != pubkey) continue;
         try {
@@ -346,10 +413,18 @@ final class GroupSyncEngine {
           continue;
         }
       }
-      if (chunk == null) return null;
-      entries.addAll(chunk);
+      if (chunk == null) {
+        complete = false;
+        continue;
+      }
+      await _mergeRemote(cursor, chunk);
+      cursor.ingestedChunks.add(key);
+      if (cursor.ingestedChunks.length > _maxIngestedChunks) {
+        cursor.ingestedChunks.remove(cursor.ingestedChunks.first);
+      }
+      await store.writeCursor(groupId, cursor.toJson());
     }
-    return entries;
+    return complete;
   }
 
   Future<void> _receiveLive(NostrNip01Event event) async {
@@ -543,8 +618,8 @@ final class GroupSyncEngine {
     required bool canRetryUnadvertised,
   }) async {
     final views = await Future.wait(
-      _relays.map(
-        (relay) => relay.queryWithStatus({
+      _pollRelays.map(
+        (relay) => _query(relay, {
           'kinds': [historyKind],
           'authors': [pubkey],
           '#t': [tag],
@@ -605,7 +680,7 @@ final class GroupSyncEngine {
       );
       // publish reports transport failure as false. Deletion is a request,
       // not a prerequisite for retiring a writer whose reservation is unsafe.
-      await Future.wait(_relays.map((relay) => relay.publish(deletion)));
+      await Future.wait(_pollRelays.map((relay) => _sendTo(relay, deletion)));
     }
   }
 
@@ -625,15 +700,15 @@ final class GroupSyncEngine {
   ) async {
     if (pending.event.createdAt > _now()) return PublishResult.deferred;
     final accepted = await Future.wait(
-      _relays.map((relay) async {
+      _pollRelays.map((relay) async {
         final identity = _relayIdentity(relay.url);
         if (pending.relays.contains(identity)) return null;
         // A manifest goes only to relays that have accepted every referenced
         // chunk, never a union of disjoint partial acknowledgements.
         for (final chunk in pending.chunks) {
-          if (!await relay.publish(chunk)) return null;
+          if (!await _sendTo(relay, chunk)) return null;
         }
-        return await relay.publish(pending.event) ? relay : null;
+        return await _sendTo(relay, pending.event) ? relay : null;
       }),
     );
     final newlyAccepted = accepted.whereType<RelayConnection>().toList();
@@ -654,7 +729,7 @@ final class GroupSyncEngine {
       final relayIds = _relays
           .map((relay) => _relayIdentity(relay.url))
           .toSet();
-      for (final relay in _relays) {
+      for (final relay in _pollRelays.toList()) {
         final identity = _relayIdentity(relay.url);
         if (!pending.relays.contains(identity)) continue;
         final ids = writer.obsolete.entries
@@ -671,7 +746,7 @@ final class GroupSyncEngine {
               for (final id in batch) ['e', id],
             ],
           );
-          await relay.publish(event);
+          if (!await _sendTo(relay, event)) break;
           for (final id in batch) {
             writer.obsolete[id]!.add(identity);
           }
@@ -778,17 +853,23 @@ final class _Cursor {
       ).map((key, value) => MapEntry(key, _Peer.fromJson(value as JsonObject))),
       remote = _list(json['remote']).cast<String>().toSet(),
       retained = _list(json['retained']).cast<String>().toSet(),
+      ingestedChunks = _list(json['ingestedChunks'])
+          .take(_maxIngestedChunks)
+          .cast<String>()
+          .toSet(),
       backup = json['backup'] as String?;
 
   final Map<String, _Peer> peers;
   final Set<String> remote;
   final Set<String> retained;
+  final Set<String> ingestedChunks;
   String? backup;
 
   JsonObject toJson() => {
     'peers': peers.map((key, peer) => MapEntry(key, peer.toJson())),
     'remote': remote.toList(),
     'retained': retained.toList(),
+    'ingestedChunks': ingestedChunks.toList(),
     'backup': backup,
   };
 }

@@ -461,7 +461,7 @@ final class GroupWorkspace {
     }
   }
 
-  Future<PublishResult> synchronize(GroupId group) {
+  Future<PublishResult> synchronize(GroupId group, {bool force = false}) {
     if (_closing) return Future.error(StateError('Closed group workspace'));
     return _syncing.putIfAbsent(group, () async {
       var started = false;
@@ -470,7 +470,7 @@ final class GroupWorkspace {
         // keep local projection and claim writes behind it.
         final engine = await _serial(() => _engine(group));
         started = true;
-        return await engine.syncOnce();
+        return await engine.synchronize(force: force);
       } finally {
         try {
           if (started && !_closing) {
