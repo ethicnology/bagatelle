@@ -2,6 +2,7 @@
 library;
 
 export 'src/amount.dart';
+export 'src/controls.dart' show KitSheetHeader, KitTextControl, KitTextInput;
 export 'src/entry.dart';
 export 'src/expenses.dart';
 export 'src/invite.dart';

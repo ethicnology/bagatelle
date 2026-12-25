@@ -1,0 +1,446 @@
+import 'dart:async';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:kit/kit.dart';
+import 'package:ledger/ledger.dart';
+import 'package:material_ui/material_ui.dart'
+    show SelectableText, showModalBottomSheet;
+import 'package:pay/pay.dart';
+import 'package:primitives/primitives.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'amounts.dart';
+import 'balances/balances_cubit.dart';
+import 'expenses/expenses_cubit.dart';
+import 'invite/invite_cubit.dart';
+import 'settings/group_settings_cubit.dart';
+import 'settlement/settlement_cubit.dart';
+import 'workspace.dart';
+
+part 'balances/balances_view.dart';
+part 'expenses/expenses_view.dart';
+part 'invite/invite_view.dart';
+part 'settings/settings_view.dart';
+part 'settlement/settlement_view.dart';
+part 'onboarding.dart';
+
+/// Explicit platform intents, replaceable by an in-memory port for widget tests.
+class GroupIo {
+  const GroupIo();
+
+  Future<String?> readClipboard() async =>
+      (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+
+  Future<void> copy(String text) =>
+      Clipboard.setData(ClipboardData(text: text));
+
+  Future<void> share(String text, Rect? origin) async {
+    await SharePlus.instance.share(
+      ShareParams(text: text, sharePositionOrigin: origin),
+    );
+  }
+
+  Future<bool> saveBackup(Uint8List bytes, Rect? origin) async {
+    const name = 'groupe.bagatelle';
+    final file = XFile.fromData(
+      bytes,
+      mimeType: 'application/octet-stream',
+      name: name,
+    );
+    if (!kIsWeb) {
+      try {
+        final location = await getSaveLocation(suggestedName: name);
+        if (location == null) return false;
+        await file.saveTo(location.path);
+        return true;
+      } on UnsupportedError {
+        // Mobile file selectors can delegate export to the system share sheet.
+      }
+    }
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [file],
+        fileNameOverrides: const [name],
+        sharePositionOrigin: origin,
+      ),
+    );
+    return result.status == ShareResultStatus.success;
+  }
+
+  Future<Uint8List?> openBackup() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Bagatelle',
+          extensions: ['bagatelle'],
+          uniformTypeIdentifiers: ['public.data'],
+          webWildCards: ['.bagatelle'],
+        ),
+      ],
+    );
+    if (file == null) return null;
+    if (await file.length() > 64 * 1024 * 1024) {
+      throw const FormatException('Backup is larger than its size budget');
+    }
+    return file.readAsBytes();
+  }
+}
+
+class GroupScreen extends StatefulWidget {
+  const GroupScreen({
+    super.key,
+    required this.workspace,
+    this.initialGroup,
+    this.initialFragment,
+    this.onPrototype,
+    this.readOnly = false,
+    this.io,
+  });
+
+  final GroupWorkspace workspace;
+  final GroupId? initialGroup;
+  final String? initialFragment;
+  final VoidCallback? onPrototype;
+  final bool readOnly;
+  final GroupIo? io;
+
+  @override
+  State<GroupScreen> createState() => _GroupScreenState();
+}
+
+typedef _GroupData = ({
+  LocalLedgerGroup local,
+  GroupProjection projection,
+  Map<MemberId, String> names,
+  Map<OpId, StoredLedgerOp> ops,
+  MemberId? me,
+  GroupCreated created,
+  DurabilityState durability,
+});
+
+class _GroupScreenState extends State<GroupScreen> {
+  late final _settings = GroupSettingsCubit(widget.workspace);
+  late final _balance = BalancesCubit(Pocket.sats);
+  late final StreamSubscription<GroupId> _changes;
+  GroupWorkspace get workspace => widget.workspace;
+  GroupIo get io => widget.io ?? const GroupIo();
+  GroupId? _group;
+  _GroupData? _data;
+  List<LocalLedgerGroup> _groups = const [];
+  KitTab _tab = KitTab.expenses;
+  Pocket? _expensesPocket;
+  String? _message;
+  bool _loading = true;
+  RateSnapshot? _spot;
+  Currency? _spotCurrency;
+  Timer? _maintenance;
+  bool _backfilling = false;
+  int _refreshSerial = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _group = widget.initialGroup;
+    _changes = workspace.changes.listen((group) {
+      if (group == _group) unawaited(_refresh());
+    });
+    unawaited(_start());
+    if (!widget.readOnly) {
+      _maintenance = Timer.periodic(const Duration(seconds: 45), (_) {
+        unawaited(_backfill());
+      });
+    }
+  }
+
+  Future<void> _start() async {
+    final fragment = widget.initialFragment;
+    if (fragment != null && fragment.isNotEmpty && !widget.readOnly) {
+      try {
+        _group = await workspace.join(fragment);
+        _startSync(_group!);
+      } on Object {
+        _message = 'Invitation invalide ou incompatible avec cet espace.';
+      }
+    }
+    await _refresh();
+  }
+
+  void _startSync(GroupId id) {
+    unawaited(
+      workspace
+          .synchronize(id)
+          .then<void>(
+            (_) {},
+            onError: (Object _) {
+              _feedback(
+                'Synchronisation indisponible. Réessayez dans les réglages.',
+              );
+            },
+          ),
+    );
+  }
+
+  Future<void> _select(GroupId? id) async {
+    if (!mounted) return;
+    setState(() {
+      _group = id;
+      _data = null;
+      _expensesPocket = null;
+      _tab = KitTab.expenses;
+      _loading = id != null;
+      _message = null;
+    });
+    await _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final serial = ++_refreshSerial;
+    final groups = await workspace.ledger.listGroups();
+    final id = _group;
+    _GroupData? data;
+    if (id != null) {
+      final local = await workspace.ledger.readLocalGroup(id);
+      final rows = await workspace.ledger.readOps(id);
+      final projection = GroupProjector.project(rows.map((row) => row.op));
+      if ((local, projection.genesis?.payload) case (
+        final LocalLedgerGroup local,
+        final GroupCreated created,
+      )) {
+        data = (
+          local: local,
+          projection: projection,
+          names: await workspace.names(id),
+          ops: {for (final row in rows) row.op.opId: row},
+          me: await workspace.currentMember(id),
+          created: created,
+          durability: await workspace.durability(id),
+        );
+      }
+    }
+    if (!mounted || serial != _refreshSerial) return;
+    if (_expensesPocket == null && data != null) {
+      final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
+      _expensesPocket = fiat;
+      _balance.select(
+        data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
+            ? Pocket.sats
+            : fiat,
+      );
+    }
+    setState(() {
+      _groups = groups;
+      _data = data;
+      _loading = false;
+    });
+    if (data != null && _spotCurrency != data.created.defaultFiatCurrency) {
+      final currency = _spotCurrency = data.created.defaultFiatCurrency;
+      unawaited(_refreshSpot(currency));
+    }
+  }
+
+  Future<void> _refreshSpot(Currency currency) async {
+    RateSnapshot? spot;
+    try {
+      spot = await workspace
+          .spotQuote(currency)
+          .timeout(const Duration(seconds: 8));
+    } on Object {
+      // No hypothetical amount is displayed when there is no quote.
+    }
+    if (mounted && currency == _spotCurrency) setState(() => _spot = spot);
+  }
+
+  Future<void> _backfill() async {
+    final data = _data;
+    final id = _group;
+    if (data == null || id == null || data.me == null || _backfilling) return;
+    _backfilling = true;
+    try {
+      for (final row in data.projection.provisionalExpenses) {
+        final expense = row.payload as ExpenseAdded;
+        final quote = await historicalRate(
+          workspace,
+          expense.pocket.currency,
+          expense.occurredAtUtcMinute,
+        );
+        if (!mounted || _group != id) return;
+        if (quote?.finality == RateFinality.finalized) {
+          final latest = await workspace.ledger.project(id);
+          if (!latest.provisionalExpenses.any(
+            (item) => item.opId == row.opId,
+          )) {
+            continue;
+          }
+          await workspace.append(
+            id,
+            ExpenseRateFinalized(expenseOpId: row.opId, rateSnapshot: quote!),
+          );
+        }
+      }
+    } on Object {
+      // Retained provisional expenses are retried on the next maintenance tick.
+    } finally {
+      _backfilling = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _maintenance?.cancel();
+    unawaited(_changes.cancel());
+    unawaited(_settings.close());
+    unawaited(_balance.close());
+    super.dispose();
+  }
+
+  void _feedback(String text) {
+    if (mounted) setState(() => _message = text);
+  }
+
+  void _change(VoidCallback action) {
+    if (mounted) setState(action);
+  }
+
+  Future<void> _act(Future<void> Function() action, {String? done}) async {
+    try {
+      await action();
+      if (done != null) _feedback(done);
+    } on Object {
+      _feedback('Action impossible. Vérifiez les données ou réessayez.');
+    }
+  }
+
+  Future<T?> _sheet<T>(BuildContext anchor, WidgetBuilder content) =>
+      showModalBottomSheet<T>(
+        context: anchor,
+        isScrollControlled: true,
+        backgroundColor: KitColors(_settings.state).field,
+        constraints: const BoxConstraints(maxWidth: 560),
+        useSafeArea: true,
+        builder: (context) => BlocBuilder<GroupSettingsCubit, KitBrightness>(
+          bloc: _settings,
+          builder: (context, brightness) => KitTheme(
+            brightness: brightness,
+            child: Builder(
+              builder: (context) => DefaultTextStyle(
+                style: KitTheme.typeOf(context).body,
+                child: content(context),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Future<T?> _listSheet<T>(
+    BuildContext context,
+    String name,
+    List<Widget> Function(BuildContext) children,
+  ) => _sheet<T>(
+    context,
+    (sheet) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(sheet).height * 0.72,
+        child: Column(
+          children: [
+            KitSheetHeader(
+              title: name,
+              onDismiss: () => Navigator.pop(sheet),
+              onBack: () => Navigator.pop(sheet),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                children: children(sheet),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Rect? _shareOrigin(BuildContext context) {
+    final render = context.findRenderObject();
+    return render is RenderBox && render.hasSize
+        ? render.localToGlobal(Offset.zero) & render.size
+        : null;
+  }
+
+  String _name(MemberId id) => _data?.names[id] ?? id.value;
+  bool get _canWrite => !widget.readOnly && _data?.me != null;
+
+  Widget _note(String text) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: Semantics(liveRegion: true, child: Text(text)),
+  );
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocBuilder<GroupSettingsCubit, KitBrightness>(
+        bloc: _settings,
+        builder: (context, brightness) => KitTheme(
+          brightness: brightness,
+          child: Builder(
+            builder: (context) {
+              final type = KitTheme.typeOf(context);
+              final data = _data;
+              return ColoredBox(
+                color: type.colors.field,
+                child: SafeArea(
+                  child: DefaultTextStyle(
+                    style: type.body,
+                    child: Column(
+                      children: [
+                        if (widget.readOnly)
+                          _note(
+                            'Bagatelle est déjà ouvert dans un autre onglet. Fermez-le puis rechargez pour reprendre.',
+                          )
+                        else if (workspace.temporary)
+                          _note(
+                            'Temporary browser session · Session temporaire : exportez vos données avant de fermer cet onglet.',
+                          ),
+                        if (_message case final text?) _note(text),
+                        Expanded(
+                          child: _loading
+                              ? const Center(child: Text('Chargement…'))
+                              : data == null
+                              ? _welcome(context)
+                              : _active(context, data),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+  Widget _active(BuildContext context, _GroupData data) =>
+      BlocBuilder<BalancesCubit, Pocket>(
+        bloc: _balance,
+        builder: (context, balancePocket) => AdaptiveScaffold(
+          groupName: data.local.localTitle,
+          expenses: _expenses(context, data, hero: true),
+          desktopExpenses: _expenses(context, data, hero: false),
+          balances: _balances(context, data, balancePocket),
+          activeTab: _tab,
+          onTabChanged: (tab) => setState(() => _tab = tab),
+          onAddExpense: () {
+            if (_canWrite) {
+              unawaited(_expenseSheet(context, data));
+            } else if (!widget.readOnly) {
+              unawaited(_claimSheet(context, data));
+            }
+          },
+          onOpenGroups: () => unawaited(_switcher(context)),
+          onOpenMenu: () => unawaited(_settingsSheet(context, data)),
+        ),
+      );
+}
