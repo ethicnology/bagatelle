@@ -1,0 +1,394 @@
+import 'package:flutter/physics.dart';
+import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/widgets.dart';
+
+import 'theme.dart';
+
+/// Shared minimum hit area, keyboard activation, and physical press joint.
+class KitControl extends StatefulWidget {
+  const KitControl({
+    super.key,
+    required this.label,
+    required this.onTap,
+    required this.child,
+    this.onLongPress,
+    this.role,
+    this.selected,
+    this.toggled,
+    this.primary = false,
+    this.scaleOnPress = false,
+    this.alignment = Alignment.center,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final Widget child;
+  final SemanticsRole? role;
+  final bool? selected;
+  final bool? toggled;
+  final bool primary;
+  final bool scaleOnPress;
+  final Alignment alignment;
+  final EdgeInsets padding;
+
+  @override
+  State<KitControl> createState() => _KitControlState();
+}
+
+class _KitControlState extends State<KitControl>
+    with SingleTickerProviderStateMixin {
+  late final _press = AnimationController.unbounded(vsync: this);
+  bool _focus = false;
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _feedback(bool pressed) {
+    if (KitMotion.reduced(context)) {
+      _press.value = pressed ? 1 : 0;
+    } else if (pressed) {
+      _press.animateTo(
+        1,
+        duration: KitMotion.pressDuration,
+        curve: Curves.easeOut,
+      );
+    } else {
+      _press.animateWith(
+        SpringSimulation(KitMotion.pressSpring, _press.value, 0, 0),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = KitTheme.colorsOf(context);
+    final enabled = widget.onTap != null;
+    final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
+    return Semantics(
+      container: true,
+      button: widget.role == null,
+      role: widget.role,
+      enabled: enabled,
+      selected: widget.selected,
+      toggled: widget.toggled,
+      label: widget.label,
+      onTap: widget.onTap,
+      onLongPress: enabled ? widget.onLongPress : null,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        onShowFocusHighlight: (focus) => setState(() => _focus = focus),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: widget.onTap,
+          onTapDown: enabled ? (_) => _feedback(true) : null,
+          onTapUp: enabled ? (_) => _feedback(false) : null,
+          onTapCancel: enabled ? () => _feedback(false) : null,
+          onLongPress: enabled ? widget.onLongPress : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: CustomPaint(
+              foregroundPainter: _focus ? _FocusPainter(colors) : null,
+              child: AnimatedBuilder(
+                animation: _press,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: widget.primary && enabled ? colors.ink : null,
+                    border: highContrast || (widget.primary && !enabled)
+                        ? Border.all(color: colors.ink)
+                        : null,
+                  ),
+                  child: Align(
+                    alignment: widget.alignment,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Padding(
+                      padding: widget.padding,
+                      child: ExcludeSemantics(child: widget.child),
+                    ),
+                  ),
+                ),
+                builder: (context, child) {
+                  final value = _press.value.clamp(0.0, 1.0);
+                  if (widget.scaleOnPress) {
+                    return Transform.scale(
+                      scale: 1 - .15 * value,
+                      child: child,
+                    );
+                  }
+                  return Transform.translate(
+                    offset: Offset(0, widget.primary ? 2 * value : 0),
+                    child: child,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FocusPainter extends CustomPainter {
+  const _FocusPainter(this.colors);
+  final KitColors colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final paint = Paint()..style = PaintingStyle.stroke;
+    canvas
+      ..drawRect(
+        rect.deflate(1.5),
+        paint
+          ..strokeWidth = 3
+          ..color = colors.ink,
+      )
+      ..drawRect(
+        rect.deflate(4),
+        paint
+          ..strokeWidth = 2
+          ..color = colors.field,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_FocusPainter oldDelegate) =>
+      oldDelegate.colors.brightness != colors.brightness;
+}
+
+class KitTextControl extends StatelessWidget {
+  const KitTextControl(
+    this.text, {
+    super.key,
+    required this.onTap,
+    this.label,
+    this.primary = false,
+    this.selected,
+    this.toggled,
+    this.role,
+    this.size = 15,
+    this.alignment = Alignment.center,
+  });
+
+  final String text;
+  final VoidCallback? onTap;
+  final String? label;
+  final bool primary;
+  final bool? selected;
+  final bool? toggled;
+  final SemanticsRole? role;
+  final double size;
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return KitControl(
+      label: label ?? text,
+      onTap: onTap,
+      primary: primary,
+      selected: selected,
+      toggled: toggled,
+      role: role,
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Text(
+        text,
+        style: type
+            .style(
+              size,
+              weight: selected == true || primary ? 700 : 500,
+              color: switch ((primary, onTap != null, selected)) {
+                (true, true, _) => type.colors.field,
+                (_, false, _) || (_, _, false) => type.colors.secondary,
+                _ => type.colors.ink,
+              },
+            )
+            .copyWith(
+              decoration: selected == true ? TextDecoration.underline : null,
+            ),
+        textAlign: alignment == Alignment.center
+            ? TextAlign.center
+            : TextAlign.start,
+      ),
+    );
+  }
+}
+
+class KitSheetHeader extends StatefulWidget {
+  const KitSheetHeader({
+    super.key,
+    required this.onDismiss,
+    this.onBack,
+    this.title,
+    this.contents,
+    this.grabberWidth = 36,
+  });
+
+  final VoidCallback onDismiss;
+  final VoidCallback? onBack;
+  final String? title;
+  final Widget? contents;
+  final double grabberWidth;
+
+  @override
+  State<KitSheetHeader> createState() => _KitSheetHeaderState();
+}
+
+class _KitSheetHeaderState extends State<KitSheetHeader> {
+  double _drag = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onVerticalDragStart: (_) => _drag = 0,
+      onVerticalDragUpdate: (event) => _drag += event.primaryDelta ?? 0,
+      onVerticalDragEnd: (event) {
+        if (_drag > 48 || (event.primaryVelocity ?? 0) > 450) {
+          widget.onDismiss();
+        }
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 2),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: type.colors.hairline,
+                borderRadius: const BorderRadius.all(Radius.circular(2)),
+              ),
+              child: SizedBox(width: widget.grabberWidth, height: 4),
+            ),
+          ),
+          Row(
+            children: [
+              KitTextControl(
+                widget.onBack == null ? '×' : '‹',
+                label: widget.onBack == null ? 'Fermer' : 'Retour',
+                size: 26,
+                onTap: widget.onBack ?? widget.onDismiss,
+              ),
+              Expanded(
+                child:
+                    widget.contents ??
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        widget.title ?? '',
+                        style: type.style(16, weight: 700),
+                      ),
+                    ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class KitTextInput extends StatefulWidget {
+  const KitTextInput({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.onChanged,
+    this.keyboardType,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final ValueChanged<String>? onChanged;
+  final TextInputType? keyboardType;
+
+  @override
+  State<KitTextInput> createState() => _KitTextInputState();
+}
+
+class _KitTextInputState extends State<KitTextInput> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_updateFocus);
+  }
+
+  void _updateFocus() => setState(() {});
+
+  @override
+  void dispose() {
+    _focus.removeListener(_updateFocus);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return Semantics(
+      label: widget.label,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        onTap: _focus.requestFocus,
+        child: SizedBox(
+          height: 48,
+          child: CustomPaint(
+            foregroundPainter: _focus.hasFocus
+                ? _FocusPainter(type.colors)
+                : null,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (context, child) => Stack(
+                    children: [
+                      if (widget.controller.text.isEmpty && !_focus.hasFocus)
+                        ExcludeSemantics(
+                          child: Text(
+                            widget.label,
+                            style: type.style(15, color: type.colors.secondary),
+                          ),
+                        ),
+                      child!,
+                    ],
+                  ),
+                  child: EditableText(
+                    controller: widget.controller,
+                    focusNode: _focus,
+                    style: type.style(15),
+                    cursorColor: type.colors.ink,
+                    backgroundCursorColor: type.colors.hairline,
+                    keyboardType: widget.keyboardType,
+                    onChanged: widget.onChanged,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,1 +1,11 @@
+/// Presentational widgets for Bagatelle. Feature code owns all accounting.
 library;
+
+export 'src/amount.dart';
+export 'src/entry.dart';
+export 'src/expenses.dart';
+export 'src/invite.dart';
+export 'src/scaffold.dart';
+export 'src/settlements.dart';
+export 'src/theme.dart';
+export 'src/totems.dart';
