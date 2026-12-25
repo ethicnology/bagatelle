@@ -97,11 +97,90 @@ void main() {
         });
         return _rpc(request, _history);
       });
-      final rate = await BullBitcoinPriceClient(client)
+      final rate = await BullBitcoinPriceClient(client, now: _now)
           .getIndexRateHistory(utcMinute: _minute(_sunday));
       expect(rate?.rate.toString(), '9007199254740993.23');
       expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 20, 12));
     });
+
+    test(
+      'backdated T0 (>90m) queries interval day directly with exact Decimal precision',
+      () async {
+        final target = _sunday.subtract(const Duration(days: 3));
+        final intervals = <String>[];
+        final client = MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          final element =
+              (body['params'] as Map<String, Object?>)['element']
+                  as Map<String, Object?>;
+          intervals.add(element['interval'] as String);
+          expect(
+            element['fromDate'],
+            '${target.subtract(const Duration(hours: 72)).millisecondsSinceEpoch}',
+          );
+          expect(
+            element['toDate'],
+            '${target.add(const Duration(hours: 24)).millisecondsSinceEpoch}',
+          );
+          return _rpc(
+            request,
+            '{"element":{"precision":2,"rates":['
+            '{"periodStart":"2026-12-16T00:00:00Z","indexPrice":8800000},'
+            '{"periodStart":"2026-12-17T00:00:00Z","indexPrice":900719925474099345},'
+            '{"periodStart":"2026-12-18T00:00:00Z","indexPrice":9900000}'
+            ']}}',
+          );
+        });
+        final rate = await BullBitcoinPriceClient(
+          client,
+          now: _now,
+        ).getIndexRateHistory(utcMinute: _minute(target));
+        expect(intervals, ['day']);
+        expect(rate?.rate.toString(), '9007199254740993.45');
+        expect(rate?.source, 'bullbitcoin:day');
+        expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 17));
+      },
+    );
+
+    test(
+      'recent T0 falls back from fifteen to day when fifteen has no candle <= T0',
+      () async {
+        final target = _sunday.subtract(const Duration(minutes: 60));
+        final intervals = <String>[];
+        final client = MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, Object?>;
+          final element =
+              (body['params'] as Map<String, Object?>)['element']
+                  as Map<String, Object?>;
+          final interval = element['interval'] as String;
+          intervals.add(interval);
+          if (interval == 'fifteen') {
+            return _rpc(
+              request,
+              '{"element":{"precision":2,"rates":['
+              '{"periodStart":"2026-12-20T12:00:00Z","indexPrice":9500000}'
+              ']}}',
+            );
+          }
+          // toDate must be clamped <= nowUtc (_sunday).
+          expect(element['toDate'], '${_sunday.millisecondsSinceEpoch}');
+          return _rpc(
+            request,
+            '{"element":{"precision":2,"rates":['
+            '{"periodStart":"2026-12-20T00:00:00Z","indexPrice":9123456}'
+            ']}}',
+          );
+        });
+        final rate = await BullBitcoinPriceClient(
+          client,
+          now: _now,
+        ).getIndexRateHistory(utcMinute: _minute(target));
+        expect(intervals, ['fifteen', 'day']);
+        expect(rate?.rate.toString(), '91234.56');
+        expect(rate?.source, 'bullbitcoin:day');
+        expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 20));
+      },
+    );
 
     test('rejects a JSON-RPC error or a noninteger scaled price', () async {
       final client = MockClient(
