@@ -11,6 +11,7 @@ typedef SettlementDraft = ({
   RateSnapshot? rate,
   bool bitcoin,
   bool busy,
+  bool recorded,
   String? status,
   String? expectedPaymentHashHex,
 });
@@ -21,6 +22,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         rate: null,
         bitcoin: false,
         busy: false,
+        recorded: false,
         status: null,
         expectedPaymentHashHex: null,
       ));
@@ -32,6 +34,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     RateSnapshot? rate,
     bool? bitcoin,
     bool? busy,
+    bool? recorded,
     String? status,
     String? expectedPaymentHashHex,
     bool clearPaymentHash = false,
@@ -41,6 +44,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         rate: rate ?? state.rate,
         bitcoin: bitcoin ?? state.bitcoin,
         busy: busy ?? state.busy,
+        recorded: recorded ?? state.recorded,
         status: status,
         expectedPaymentHashHex: clearPaymentHash
             ? null
@@ -127,8 +131,12 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     BigInt amount,
     KitEvidenceInput? input,
   ) async {
-    if (state.busy || (state.bitcoin && state.rate == null)) return false;
+    if (state.busy || state.recorded || (state.bitcoin && state.rate == null)) {
+      return false;
+    }
     _update(busy: true);
+    final SignedLedgerOp op;
+    String? local;
     try {
       final me = await workspace.currentMember(group);
       if (me != transfer.debtorId && me != transfer.creditorId) {
@@ -144,7 +152,6 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         fiatDecimals: transfer.pocket.decimals,
       );
       FieldOpening? opening;
-      String? local;
       WirePaymentEvidence? evidence;
       if (input case KitEvidenceInput(
         :final kind,
@@ -187,7 +194,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
             );
         }
       }
-      final op = await workspace.append(
+      op = await workspace.append(
         group,
         SettlementRecorded(
           settlementId: encodeLowerHex(randomBytes(16)),
@@ -202,17 +209,33 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         ),
         openings: {?opening?.fieldId: ?opening},
       );
-      if (local != null) {
-        await workspace.storePrivateReference(group, op.opId, local);
-      }
-      _update(busy: false);
-      return true;
     } on FormatException catch (e) {
       _update(busy: false, status: e.message);
+      return false;
     } on Object {
       _update(busy: false, status: 'Impossible d’enregistrer le règlement.');
+      return false;
     }
-    return false;
+    await _finishRecording(op.opId, local);
+    return true;
+  }
+
+  Future<void> _finishRecording(OpId opId, String? local) async {
+    _update(recorded: true);
+    String? warning;
+    if (local != null) {
+      try {
+        await workspace.storePrivateReference(group, opId, local);
+      } on Object {
+        // The signed transfer is already durable. Retry only the local note.
+        try {
+          await workspace.storePrivateReference(group, opId, local);
+        } on Object {
+          warning = 'Règlement enregistré sans la référence privée.';
+        }
+      }
+    }
+    _update(busy: false, status: warning);
   }
 
   Future<void> confirm(ProjectedSettlement item) async => workspace.append(
