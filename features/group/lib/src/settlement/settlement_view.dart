@@ -235,6 +235,7 @@ class _SettlementFormState extends State<_SettlementForm> {
                         unawaited(widget.cubit.convert(enabled, pocket))
                   : null,
               useBitcoin: state.bitcoin,
+              busy: state.busy,
               nowQuote: sats == null
                   ? 'Recherche du taux actuel…'
                   : '${kitAmount(sats, Pocket.sats).plainText} · T_now',
