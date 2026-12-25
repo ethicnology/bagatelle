@@ -54,7 +54,7 @@ final class GroupInvite {
       final member = signed.members.where((member) => member.id == target);
       final key = const Secp256k1Adapter().deriveXOnlyPubkey(slotClaimSecret32);
       final publicKey = encodeLowerHex(key);
-      if (member.singleOrNull?.authorXOnlyPubkeyHex != publicKey ||
+      if (member.singleOrNull?.claimXOnlyPubkeyHex != publicKey ||
           publicKey == genesis.authorXOnlyPubkeyHex) {
         throw const FormatException('Slot claim does not match genesis');
       }

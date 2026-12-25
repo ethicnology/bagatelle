@@ -177,10 +177,7 @@ abstract final class GroupProjector {
     final dag = _Dag(ops);
     final genesis = dag.genesis;
     final created = genesis?.payload as GroupCreated?;
-    final membership = _Membership(dag, created);
-    for (final op in dag.bindingOrder) {
-      membership.upsert(op, (op.payload as MemberUpserted).member);
-    }
+    final membership = _resolveMembership(dag, created);
     final validExpenses = <OpId, SignedLedgerOp>{};
     final expenseAuthors = <OpId, MemberId>{};
     final requests = <String, SignedLedgerOp>{};
@@ -501,19 +498,6 @@ abstract final class GroupProjector {
 final class _Dag {
   _Dag(Iterable<SignedLedgerOp> ops) {
     GroupId? groupId;
-    final children = <OpId, List<SignedLedgerOp>>{};
-    final indegree = <OpId, int>{};
-    final ready = SplayTreeSet<SignedLedgerOp>(
-      (a, b) => a.hlc.compareOp(a.opId, b.hlc, b.opId),
-    );
-    final bindingReady = SplayTreeSet<SignedLedgerOp>((a, b) {
-      final aBinds = a.payload is MemberUpserted;
-      final bBinds = b.payload is MemberUpserted;
-      // Drain ordinary causal parents first so they cannot make a claim
-      // appear later than its siblings. Compare eligible bindings by ID.
-      if (aBinds != bBinds) return aBinds ? 1 : -1;
-      return a.opId.compareTo(b.opId);
-    });
     for (final op in ops) {
       groupId ??= op.groupId;
       if (op.groupId != groupId) {
@@ -528,45 +512,61 @@ final class _Dag {
         }
         genesis = op;
       }
-      indegree[op.opId] = op.causalParents.length;
-      if (op.causalParents.isEmpty) {
-        ready.add(op);
-        bindingReady.add(op);
-      }
       for (final parent in op.causalParents) {
-        children.putIfAbsent(parent, () => []).add(op);
+        _children.putIfAbsent(parent, () => []).add(op);
       }
     }
-    void visit(
-      SplayTreeSet<SignedLedgerOp> queue,
-      Map<OpId, int> remainingParents,
-      void Function(SignedLedgerOp) emit,
-    ) {
-      while (queue.isNotEmpty) {
-        final op = queue.first;
-        queue.remove(op);
-        emit(op);
-        remainingParents.remove(op.opId);
-        for (final child in children[op.opId] ?? const <SignedLedgerOp>[]) {
-          final remaining = remainingParents[child.opId]! - 1;
-          remainingParents[child.opId] = remaining;
-          if (remaining == 0) queue.add(child);
-        }
-      }
-    }
-
-    visit(bindingReady, Map.of(indegree), (op) {
-      if (op.payload is MemberUpserted) bindingOrder.add(op);
-    });
-    visit(ready, indegree, ordered.add);
-    pending.addAll(indegree.keys);
+    _visit((a, b) => a.hlc.compareOp(a.opId, b.hlc, b.opId), ordered.add);
+    pending.addAll(byId.keys);
+    pending.removeAll(ordered.map((op) => op.opId));
   }
 
   SignedLedgerOp? genesis;
   final byId = <OpId, SignedLedgerOp>{};
+  final _children = <OpId, List<SignedLedgerOp>>{};
   final ordered = <SignedLedgerOp>[];
-  final bindingOrder = <SignedLedgerOp>[];
   final pending = <OpId>{};
+
+  void visitBindings(
+    void Function(SignedLedgerOp, LedgerMemberSpec) consume, {
+    Set<OpId> preferred = const {},
+  }) {
+    _visit(
+      (a, b) {
+        final aBinds = a.payload is MemberUpserted;
+        final bBinds = b.payload is MemberUpserted;
+        if (aBinds != bBinds) return aBinds ? 1 : -1;
+        final aPreferred = preferred.contains(a.opId);
+        final bPreferred = preferred.contains(b.opId);
+        if (aPreferred != bPreferred) return aPreferred ? -1 : 1;
+        return a.opId.compareTo(b.opId);
+      },
+      (op) {
+        if (op.payload case MemberUpserted(:final member)) consume(op, member);
+      },
+    );
+  }
+
+  void _visit(
+    int Function(SignedLedgerOp, SignedLedgerOp) compare,
+    void Function(SignedLedgerOp) emit,
+  ) {
+    final queue = SplayTreeSet<SignedLedgerOp>(compare);
+    final remaining = {
+      for (final op in byId.values) op.opId: op.causalParents.length,
+    };
+    queue.addAll(byId.values.where((op) => op.causalParents.isEmpty));
+    while (queue.isNotEmpty) {
+      final op = queue.first;
+      queue.remove(op);
+      emit(op);
+      for (final child in _children[op.opId] ?? const <SignedLedgerOp>[]) {
+        final count = remaining[child.opId]! - 1;
+        remaining[child.opId] = count;
+        if (count == 0) queue.add(child);
+      }
+    }
+  }
 
   bool precedes(OpId ancestor, SignedLedgerOp op) {
     if (ancestor == op.opId) return false;
@@ -581,9 +581,73 @@ final class _Dag {
   }
 }
 
+_Membership _resolveMembership(_Dag dag, GroupCreated? created) {
+  final baseline = _Membership(dag, created);
+  dag.visitBindings(baseline.upsert);
+  final creator = baseline.creatorId;
+  final root = dag.genesis;
+  if (creator == null || root == null || baseline.claimKeys.isEmpty) {
+    return baseline;
+  }
+  final reservations = {
+    for (final member in created!.members)
+      if (member.claimXOnlyPubkeyHex != null) member.id: member,
+  };
+  final genesisAuthors = {
+    for (final member in created.members) ?member.authorXOnlyPubkeyHex,
+  };
+  final claims = <MemberId, List<SignedLedgerOp>>{};
+  for (final op in dag.ordered) {
+    if (op.payload case MemberUpserted(:final member)
+        when reservations[member.id]?.claimXOnlyPubkeyHex ==
+                op.authorXOnlyPubkeyHex &&
+            reservations[member.id]?.defaultWeight == member.defaultWeight &&
+            member.claimXOnlyPubkeyHex == null &&
+            member.authorXOnlyPubkeyHex != null &&
+            !genesisAuthors.contains(member.authorXOnlyPubkeyHex) &&
+            !baseline.claimKeys.contains(member.authorXOnlyPubkeyHex) &&
+            dag.precedes(root.opId, op)) {
+      claims.putIfAbsent(member.id, () => []).add(op);
+    }
+  }
+  if (!claims.values.any((ops) => ops.length > 1)) return baseline;
+
+  // A witness is a connected, signed core carrying the creator's live key
+  // at its causal cut. The signature attests to its ancestors independently
+  // of whether the core has an effect on balances.
+  final witnessed = <OpId>{};
+  for (final op in dag.ordered.reversed) {
+    if (witnessed.contains(op.opId) ||
+        (baseline.owners[op.authorXOnlyPubkeyHex] == creator &&
+            baseline.signedBy(op, creator))) {
+      witnessed.addAll(op.causalParents);
+    }
+  }
+  final preferred = <OpId>{};
+  for (final siblings in claims.values) {
+    if (siblings.length > 1 &&
+        siblings.any((op) => !witnessed.contains(op.opId))) {
+      preferred.addAll(
+        siblings
+            .where((op) => witnessed.contains(op.opId))
+            .map((op) => op.opId),
+      );
+    }
+  }
+  if (preferred.isEmpty) return baseline;
+  // Walk the traversal backwards so causal prerequisites of a preferred
+  // binding are also eligible before an unwitnessed competing branch.
+  for (final op in dag.ordered.reversed) {
+    if (preferred.contains(op.opId)) preferred.addAll(op.causalParents);
+  }
+  final result = _Membership(dag, created, baseline);
+  dag.visitBindings(result.upsert, preferred: preferred);
+  return result;
+}
+
 /// Binding changes must be seen causally before they can authorize an action.
 final class _Membership {
-  _Membership(this.dag, GroupCreated? created) {
+  _Membership(this.dag, GroupCreated? created, [this._creatorAuthority]) {
     for (final member in created?.members ?? const <LedgerMemberSpec>[]) {
       current[member.id] = member;
       history[member.id] = [(dag.genesis!, member)];
@@ -591,15 +655,18 @@ final class _Membership {
         owners[key] = member.id;
         if (key == dag.genesis!.authorXOnlyPubkeyHex) creatorId = member.id;
       }
+      if (member.claimXOnlyPubkeyHex case final key?) claimKeys.add(key);
     }
   }
   final _Dag dag;
+  final _Membership? _creatorAuthority;
   MemberId? creatorId;
   final current = <MemberId, LedgerMemberSpec>{};
   final history = <MemberId, List<(SignedLedgerOp, LedgerMemberSpec)>>{};
   // A key cannot cross slots, even after rekeying: concurrent branches may
   // still rely on its old binding. Causal checks below decide when it is live.
   final owners = <String, MemberId>{};
+  final claimKeys = <String>{};
 
   LedgerMemberSpec? at(SignedLedgerOp op, MemberId id) {
     final records = history[id];
@@ -619,9 +686,25 @@ final class _Membership {
   }
 
   void upsert(SignedLedgerOp op, LedgerMemberSpec member) {
+    if (member.claimXOnlyPubkeyHex != null) return;
     final prev = at(op, member.id);
     final priorKey = prev?.authorXOnlyPubkeyHex;
+    final priorClaim = prev?.claimXOnlyPubkeyHex;
     final key = member.authorXOnlyPubkeyHex;
+    if (key != null && claimKeys.contains(key)) return;
+    if (_creatorAuthority case final authority?) {
+      // Witnesses cannot change the creator key history that authenticated
+      // them through the new ordering of claims in other slots.
+      if (member.id == creatorId) {
+        if (!authority.history[creatorId]!.any(
+          (entry) => entry.$1.opId == op.opId,
+        )) {
+          return;
+        }
+      } else if (authority.owners[key] == creatorId) {
+        return;
+      }
+    }
     if (prev == null) {
       // Only the creator can add a slot. A bearer invite can claim an
       // existing slot, but cannot create new roles or add arbitrary seats.
@@ -635,8 +718,18 @@ final class _Membership {
     } else {
       // Competing edits from the same causal state are ordered by op ID, not
       // by the client clock. Omitting the winner cannot reopen its old key.
-      if (current[member.id]?.authorXOnlyPubkeyHex != priorKey) return;
-      if (priorKey != null) {
+      final active = current[member.id];
+      if (active?.authorXOnlyPubkeyHex != priorKey ||
+          active?.claimXOnlyPubkeyHex != priorClaim) {
+        return;
+      }
+      if (priorClaim != null) {
+        if (op.authorXOnlyPubkeyHex != priorClaim ||
+            key == null ||
+            member.defaultWeight != prev.defaultWeight) {
+          return;
+        }
+      } else if (priorKey != null) {
         if (op.authorXOnlyPubkeyHex != priorKey || key == null) return;
       } else if (key != null) {
         if (op.authorXOnlyPubkeyHex != key) return;

@@ -351,12 +351,14 @@ _Json _writeMember(LedgerMemberSpec member) => {
   'id': member.id.value,
   'defaultWeight': _smallWire(member.defaultWeight),
   'authorXOnlyPubkeyHex': ?member.authorXOnlyPubkeyHex,
+  'claimXOnlyPubkeyHex': ?member.claimXOnlyPubkeyHex,
 };
 
 LedgerMemberSpec _readMember(_Json json) => LedgerMemberSpec(
   id: MemberId(_string(json['id'])),
   defaultWeight: _readSmall(json['defaultWeight']),
   authorXOnlyPubkeyHex: _optional(json['authorXOnlyPubkeyHex'], _string),
+  claimXOnlyPubkeyHex: _optional(json['claimXOnlyPubkeyHex'], _string),
 );
 
 _Json _writeShare(ExpenseShareSpec share) => {

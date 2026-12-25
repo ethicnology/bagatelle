@@ -83,14 +83,22 @@ final class LedgerMemberSpec {
     required this.id,
     this.defaultWeight = 1,
     this.authorXOnlyPubkeyHex,
+    this.claimXOnlyPubkeyHex,
   }) {
     _weight(defaultWeight);
     if (authorXOnlyPubkeyHex case final key?) decodeLowerHex(key, length: 32);
+    if (claimXOnlyPubkeyHex case final key?) {
+      if (authorXOnlyPubkeyHex != null) {
+        throw const FormatException('A bound member cannot retain a claim key');
+      }
+      decodeLowerHex(key, length: 32);
+    }
   }
 
   final MemberId id;
   final int defaultWeight;
   final String? authorXOnlyPubkeyHex;
+  final String? claimXOnlyPubkeyHex;
 }
 
 final class ExpenseShareSpec {
@@ -136,7 +144,8 @@ final class GroupCreated extends LedgerOpPayload {
     _uniqueNonempty(this.members.map((member) => member.id));
     final keys = <String>{};
     for (final member in this.members) {
-      if (member.authorXOnlyPubkeyHex case final key? when !keys.add(key)) {
+      if ((member.authorXOnlyPubkeyHex ?? member.claimXOnlyPubkeyHex)
+          case final key? when !keys.add(key)) {
         throw const FormatException('Duplicate member signing key');
       }
     }

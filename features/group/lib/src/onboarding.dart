@@ -144,7 +144,8 @@ extension _Onboarding on _GroupScreenState {
       (sheet) => [
         const Text('Choisis ta place dans le groupe. Aucun compte nécessaire.'),
         for (final member in projection.members.entries)
-          if (member.value.authorXOnlyPubkeyHex == null ||
+          if ((member.value.authorXOnlyPubkeyHex == null &&
+                  member.value.claimXOnlyPubkeyHex == null) ||
               (member.key == pending &&
                   member.value.authorXOnlyPubkeyHex == pendingKey))
             KitTextControl(
@@ -153,7 +154,8 @@ extension _Onboarding on _GroupScreenState {
             ),
         if (!projection.members.values.any(
           (member) =>
-              member.authorXOnlyPubkeyHex == null ||
+              (member.authorXOnlyPubkeyHex == null &&
+                  member.claimXOnlyPubkeyHex == null) ||
               (member.id == pending &&
                   member.authorXOnlyPubkeyHex == pendingKey),
         ))

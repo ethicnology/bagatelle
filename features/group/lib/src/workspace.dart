@@ -35,6 +35,7 @@ final class GroupWorkspace {
   final bool temporary;
   final _channels = <GroupId, (GroupSyncEngine, List<RelayConnection>)>{};
   final _syncing = <GroupId, Future<PublishResult>>{};
+  final _prunedReservations = <GroupId, Set<MemberId>>{};
   final _changes = StreamController<GroupId>.broadcast();
   Stream<GroupId> get changes => _changes.stream;
   Future<void> _tail = Future.value();
@@ -107,8 +108,9 @@ final class GroupWorkspace {
                 defaultWeight: member.defaultWeight,
                 authorXOnlyPubkeyHex: switch (authors[member.id]) {
                   final pair? => encodeLowerHex(pair.xOnlyPubkey32),
-                  null => claims[member.id]!.publicKey,
+                  null => null,
                 },
+                claimXOnlyPubkeyHex: claims[member.id]?.publicKey,
               ),
           ],
           hlc: hlc,
@@ -200,9 +202,12 @@ final class GroupWorkspace {
         final claimKey = encodeLowerHex(
           const Secp256k1Adapter().deriveXOnlyPubkey(claimSecret),
         );
-        if (spec.authorXOnlyPubkeyHex != claimKey) return;
+        if (spec.claimXOnlyPubkeyHex != claimKey) return;
         rotate = true;
       }
+    }
+    if (spec.claimXOnlyPubkeyHex != null && !rotate) {
+      throw const FormatException('This seat needs its own invitation');
     }
     if (spec.authorXOnlyPubkeyHex == null || rotate) {
       await _append(
@@ -218,6 +223,9 @@ final class GroupWorkspace {
         projection: projection,
         signingKey: claimSecret,
       );
+      if (rotate) {
+        await discardClaimKeys(group, await ledger.project(group));
+      }
     } else if (spec.authorXOnlyPubkeyHex != publicKey) {
       throw const FormatException('This slot already has a signing key');
     }
@@ -367,7 +375,11 @@ final class GroupWorkspace {
           spec != null &&
               spec.authorXOnlyPubkeyHex == null &&
               claim.id == member &&
-              claim.authorXOnlyPubkeyHex == op.authorXOnlyPubkeyHex,
+              claim.authorXOnlyPubkeyHex != null &&
+              (spec.claimXOnlyPubkeyHex == null
+                  ? claim.authorXOnlyPubkeyHex == op.authorXOnlyPubkeyHex
+                  : spec.claimXOnlyPubkeyHex == op.authorXOnlyPubkeyHex &&
+                        claim.authorXOnlyPubkeyHex != op.authorXOnlyPubkeyHex),
         _ => false,
       };
       if (!firstClaim &&
@@ -459,9 +471,15 @@ final class GroupWorkspace {
         started = true;
         return await engine.syncOnce();
       } finally {
-        _syncing.remove(group);
-        // The pull may have merged a claim even if the publish failed.
-        if (started && !_closing) _changes.add(group);
+        try {
+          if (started && !_closing) {
+            await discardClaimKeys(group, await ledger.project(group));
+          }
+        } finally {
+          _syncing.remove(group);
+          // The pull may have merged a claim even if the publish failed.
+          if (started && !_closing) _changes.add(group);
+        }
       }
     });
   }
@@ -485,13 +503,35 @@ final class GroupWorkspace {
 
   Future<List<MemberId>> inviteTargets(GroupId group) async {
     final projection = await ledger.project(group);
-    final created = projection.genesis?.payload as GroupCreated?;
+    await discardClaimKeys(group, projection);
     return [
-      for (final member in created?.members ?? const <LedgerMemberSpec>[])
-        if (member.authorXOnlyPubkeyHex ==
-            projection.members[member.id]?.authorXOnlyPubkeyHex)
+      for (final member in projection.members.values)
+        if (member.claimXOnlyPubkeyHex != null)
           if (await _hasSlotClaim(group, member.id)) member.id,
     ];
+  }
+
+  Future<void> discardClaimKeys(
+    GroupId group,
+    GroupProjection projection,
+  ) async {
+    final created = projection.genesis?.payload as GroupCreated?;
+    if (created == null) return;
+    final pruned = _prunedReservations.putIfAbsent(group, () => {});
+    for (final initial in created.members) {
+      final slot = initial.id;
+      if (pruned.contains(slot) ||
+          projection.members[slot]?.authorXOnlyPubkeyHex == null) {
+        continue;
+      }
+      try {
+        await secrets.delete(_entry(group, 'slotClaim/${slot.value}'));
+        pruned.add(slot);
+      } on Object {
+        // Retry on the next projection; invite issuance also checks the
+        // projected binding, regardless of whether deletion succeeded.
+      }
+    }
   }
 
   Future<bool> _hasSlotClaim(GroupId group, MemberId member) async {
@@ -503,9 +543,11 @@ final class GroupWorkspace {
 
   Future<Uri> inviteLink(GroupId group, {MemberId? targetMemberId}) async {
     final projection = await ledger.project(group);
+    await discardClaimKeys(group, projection);
     final genesis = projection.genesis!;
     final local = await ledger.readLocalGroup(group);
     final display = await names(group);
+    final relayHints = await relays(group);
     final secret = await keys.loadGroupSecret(group);
     if (secret == null) throw StateError('Missing group capability');
     Uint8List? slotClaim;
@@ -514,8 +556,9 @@ final class GroupWorkspace {
         slotClaim = await secrets.read(
           _entry(group, 'slotClaim/${targetMemberId.value}'),
         );
+        final current = await ledger.project(group);
         if (slotClaim == null ||
-            projection.members[targetMemberId]?.authorXOnlyPubkeyHex !=
+            current.members[targetMemberId]?.claimXOnlyPubkeyHex !=
                 encodeLowerHex(
                   const Secp256k1Adapter().deriveXOnlyPubkey(slotClaim),
                 )) {
@@ -534,7 +577,7 @@ final class GroupWorkspace {
             ),
         ],
         genesis: genesis,
-        relays: await relays(group),
+        relays: relayHints,
         targetMemberId: targetMemberId,
         slotClaimSecret32: slotClaim,
       );

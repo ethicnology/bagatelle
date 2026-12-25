@@ -221,6 +221,7 @@ class _GroupScreenState extends State<GroupScreen> {
         final LocalLedgerGroup local,
         final GroupCreated created,
       )) {
+        if (!widget.readOnly) await workspace.discardClaimKeys(id, projection);
         final storedMe = await workspace.currentMember(id);
         final boundKey = projection.members[storedMe]?.authorXOnlyPubkeyHex;
         final matches =
