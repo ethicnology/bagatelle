@@ -148,12 +148,20 @@ final class PricerRepository {
       utcMinute: utcMinute,
     );
     final fallbackBtc = file?.btcUsdLeg;
-    if (file == null || fallbackBtc == null) return null;
-    final fallbackFx = fiat == Currency.usd
-        ? identityLeg(fallbackBtc.observedAtUtc)
-        : file.forexLeg(fiat);
-    if (fallbackFx == null) return null;
-    return _snapshot(fallbackBtc, fallbackFx, file.finality);
+    if (file != null && fallbackBtc != null) {
+      final fallbackFx = fiat == Currency.usd
+          ? identityLeg(fallbackBtc.observedAtUtc)
+          : file.forexLeg(fiat);
+      if (fallbackFx != null) {
+        return _snapshot(fallbackBtc, fallbackFx, file.finality);
+      }
+    }
+    if (utcMinute == null) return null;
+    // Bull may return only recent candles. A spot quote is useful for
+    // display but must not be stored as the canonical historical rate.
+    return _asProvisional(
+      await trySource(() => resolveSpot(fiat), onRetryAfter: onRetryAfter),
+    );
   }
 
   Future<RateSnapshot?> _coalesce(
