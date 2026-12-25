@@ -24,6 +24,7 @@ SignedLedgerOp genesis({
   bool bound = true,
   bool? inviteeBound,
   bool inviteeReserved = false,
+  bool secondInviteeReserved = false,
 }) {
   final hlc = CoarseHlc(100, 0);
   return LedgerOpCodec.sign(
@@ -45,6 +46,8 @@ SignedLedgerOp genesis({
           id: alice,
           authorXOnlyPubkeyHex: bound ? pubkey(3) : null,
         ),
+        if (secondInviteeReserved)
+          LedgerMemberSpec(id: carol, claimXOnlyPubkeyHex: pubkey(8)),
       ],
       hlc: hlc,
     ),

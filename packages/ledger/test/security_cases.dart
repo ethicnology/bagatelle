@@ -219,6 +219,49 @@ void securityCases(void Function(String, void Function()) check) {
     same(balance(view, alice, Pocket.sats), BigInt.two);
   });
 
+  check(
+    'a preferred claim cannot promote an ancestor that lost another seat',
+    () {
+      final root = genesis(inviteeReserved: true, secondInviteeReserved: true);
+      final accepted = sign(root, _member(bob, 5, 2), author: 4);
+      final rival = [
+        for (var minute = 102; minute < 150; minute++)
+          sign(root, _member(bob, 6, 2), author: 4, minute: minute),
+      ].firstWhere((op) => op.opId.compareTo(accepted.opId) < 0);
+      final endorsedFirst = sign(
+        root,
+        expense(amount: BigInt.one),
+        minute: 101,
+        parents: [accepted],
+      );
+      final related = sign(
+        root,
+        _member(carol, 9),
+        author: 8,
+        parents: [rival],
+      );
+      final other = sign(root, _member(carol, 10), author: 8);
+      final endorsedSecond = sign(
+        root,
+        expense(amount: BigInt.one),
+        minute: 151,
+        parents: [related],
+      );
+      final view = GroupProjector.project([
+        endorsedSecond,
+        other,
+        related,
+        rival,
+        endorsedFirst,
+        accepted,
+        root,
+      ]);
+      same(view.members[bob]?.authorXOnlyPubkeyHex, pubkey(5));
+      same(view.members[carol]?.authorXOnlyPubkeyHex, pubkey(9));
+      same(view.appliedTips.contains(rival.opId), false);
+    },
+  );
+
   check('creator cannot overwrite a bound member or bind a duplicate key', () {
     final root = genesis();
     final overwrite = sign(root, _member(bob, 5));
