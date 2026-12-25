@@ -175,21 +175,36 @@ void main() {
       await _tap(tester, find.text('Continuer'));
       await _tap(tester, find.text('Créer le groupe'));
       await _tap(tester, find.text('+ Première dépense'));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.text('×'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsNothing);
+      expect(find.text('Nouvelle dépense ▾'), findsOneWidget);
+      expect(find.byType(KitKineticAmount), findsOneWidget);
+      expect(find.text('Coller BOLT11'), findsNothing);
       await tester.enterText(find.byType(EditableText).first, 'Train');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _tap(tester, find.text('2'));
       await _tap(tester, find.text('4'));
-      await _tap(tester, find.text('Enregistrer'));
+      await _tap(tester, find.text('Ajouter'));
       await _awaitDismissal(tester, find.byType(KitKineticKeypadSheet));
       await _awaitWidget(tester, find.text('Train'));
       final group = (await deps.ledger.listGroups()).single.groupId;
       await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+      await _tap(tester, find.textContaining('Pour tous ›'));
+      expect(find.text('Options & Répartition'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsOneWidget);
+      expect(find.text('‹'), findsOneWidget);
+      expect(find.bySemanticsLabel('Fermer'), findsNothing);
+      expect(find.text('Ajouter'), findsNothing);
       await _tap(tester, find.text('Coller BOLT11'));
+      await _tap(tester, find.bySemanticsLabel('Retour'));
       await _awaitWidget(
         tester,
         find.text('Facture expirée : reçu historique uniquement.'),
       );
-      await _tap(tester, find.text('Enregistrer'));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.text('Coller BOLT11'), findsNothing);
+      await _tap(tester, find.text('Ajouter'));
       await _awaitDismissal(tester, find.byType(KitKineticKeypadSheet));
       await _awaitWidget(tester, find.text('1 cup coffee'));
       final before = (await deps.ledger.project(group)).netBalancesByPocket;
@@ -207,20 +222,42 @@ void main() {
         find.text('Demande enregistrée · les soldes n’ont pas changé.'),
       );
       expect((await deps.ledger.project(group)).netBalancesByPocket, before);
-      await _tap(tester, find.text('Marquer réglé'));
-      await _tap(tester, find.text('Joindre une preuve ▾'));
-      await _tap(tester, find.text('Facture BOLT11 / Preimage'));
-      final preimage = Uint8List(32);
-      await tester.enterText(
-        find.byType(EditableText).last,
-        '${Bytes32.sha256(preimage).toHex()} ${encodeLowerHex(preimage)}',
+      final fiatTransfer = find.byWidgetPredicate(
+        (widget) =>
+            widget is KitSettlementActionCard &&
+            widget.amount.pocket.code == 'EUR',
       );
+      Finder fiatAction(String label) =>
+          find.descendant(of: fiatTransfer, matching: find.text(label));
+      expect(fiatAction("J'ai payé"), findsNothing);
+      await _tap(tester, fiatAction("J'ai reçu"));
+      final recordSheet = find.byType(KitSettlementRecordSheet);
+      Finder recordAction(String label) =>
+          find.descendant(of: recordSheet, matching: find.text(label));
+      expect(recordAction("J'ai reçu"), findsNWidgets(2));
+      expect(recordAction("J'ai payé"), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => deps.workspace.claim(group, MemberId('m1')));
+      await _tap(tester, fiatAction("J'ai payé"));
+      expect(recordAction("J'ai payé"), findsNWidgets(2));
+      expect(recordAction("J'ai reçu"), findsNothing);
+      await _tap(tester, find.text('Joindre une preuve ▾'));
+      final preimage = Uint8List.fromList(List.filled(32, 23));
+      final proof = find.byType(EditableText).last;
+      await tester.enterText(proof, encodeLowerHex(preimage));
+      await _awaitWidget(tester, find.text('Préimage'));
+      expect(find.text('Préimage vérifiée ✓'), findsNothing);
+      await tester.enterText(proof, Bytes32.sha256(preimage).toHex());
+      await _tap(tester, find.text('Hash de paiement'));
+      await tester.enterText(proof, encodeLowerHex(preimage));
+      await _awaitWidget(tester, find.text('Préimage vérifiée ✓'));
       await _awaitWidget(
         tester,
         find.text('Preimage correspond à la facture ✓'),
       );
-      await _tap(tester, find.text('Marquer réglé').last);
-      await _awaitDismissal(tester, find.byType(KitSettlementRecordSheet));
+      await _tap(tester, recordAction("J'ai payé").last);
+      await _awaitDismissal(tester, recordSheet);
       await _awaitWidget(
         tester,
         find.textContaining('Preimage correspond à la facture ✓'),
@@ -230,6 +267,7 @@ void main() {
         after.settlements.values.single.verificationStatus,
         VerificationStatus.preimageVerified,
       );
+      await tester.runAsync(() => deps.workspace.claim(group, MemberId('m0')));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Exporter .bagatelle'));
       await _awaitWidget(tester, find.text('Sauvegarde .bagatelle exportée.'));
