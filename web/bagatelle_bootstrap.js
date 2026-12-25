@@ -34,4 +34,41 @@
       opfs: available(() => window.navigator.storage?.getDirectory)
     };
   };
+
+  window.__bagatelleCopyText = async function(text) {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    // Kept for deliberate user clicks in local HTTP previews only.
+    const previous = document.activeElement;
+    const input = document.createElement('textarea');
+    input.value = text;
+    input.readOnly = true;
+    input.style.cssText = 'position:fixed;left:0;top:0;opacity:0;pointer-events:none';
+    document.body.append(input);
+    try {
+      input.select();
+      input.setSelectionRange(0, input.value.length);
+      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+    } finally {
+      input.remove();
+      previous?.focus();
+    }
+  };
+
+  window.__bagatelleDownloadBackup = function(bytes, name) {
+    const url = URL.createObjectURL(new Blob([bytes], {type: 'application/octet-stream'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.hidden = true;
+    document.body.append(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    }
+  };
 })();

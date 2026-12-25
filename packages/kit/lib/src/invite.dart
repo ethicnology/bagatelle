@@ -9,19 +9,40 @@ import 'theme.dart';
 /// The feature supplies the actual capability; the kit never generates one.
 final class KitGroupInvite {
   KitGroupInvite(this.link) {
-    final localHttp =
-        link.scheme == 'http' &&
-        const {'localhost', '127.0.0.1', '::1', '[::1]'}.contains(link.host);
-    if ((link.scheme != 'https' && !localHttp) ||
-        link.host.isEmpty ||
-        link.fragment.isEmpty) {
+    if (!allowsOrigin(link) || link.fragment.isEmpty) {
       throw const FormatException(
-        'Expected an HTTPS or loopback HTTP invitation URL with a fragment',
+        'Expected an HTTPS or private HTTP invitation URL with a fragment',
       );
     }
   }
 
   final Uri link;
+
+  static bool allowsOrigin(Uri uri) =>
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      (uri.scheme == 'https' ||
+          (uri.scheme == 'http' && _isLocalHost(uri.host)));
+
+  static bool _isLocalHost(String host) {
+    if (const {'localhost', '127.0.0.1', '::1', '[::1]'}.contains(host)) {
+      return true;
+    }
+    final parts = host.split('.');
+    if (parts.length != 4) return false;
+    final octets = <int>[];
+    for (final part in parts) {
+      final value = int.tryParse(part);
+      if (value == null || value < 0 || value > 255 || '$value' != part) {
+        return false;
+      }
+      octets.add(value);
+    }
+    return octets[0] == 10 ||
+        (octets[0] == 192 && octets[1] == 168) ||
+        (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) ||
+        (octets[0] == 100 && octets[1] >= 64 && octets[1] <= 127);
+  }
 }
 
 class KitInvitePass extends StatelessWidget {
@@ -81,6 +102,12 @@ class KitInvitePass extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+        if (invite.link.scheme == 'http')
+          Text(
+            'Lien local non sécurisé : ouvrez-le sur le même réseau.',
+            style: type.caption,
+            textAlign: TextAlign.center,
+          ),
         KitTextControl(
           'Copier le lien',
           onTap: () => onCopyLink(invite.link),

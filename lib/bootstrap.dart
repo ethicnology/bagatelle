@@ -111,7 +111,7 @@ final class AppDependencies {
               : pricer.resolveSpot),
       inviteBase: inviteBase,
       clock: clock,
-      temporary: !secrets.isPersistent && storage.capabilities != null,
+      temporary: !secrets.isPersistent && !demo,
     );
     return AppDependencies._(
       storage,

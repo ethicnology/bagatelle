@@ -51,6 +51,12 @@ hooks:
 
 flutter:
   uses-material-design: true
+  fonts:
+    # CanvasKit requires a family named Roboto for its default fallback.
+    # Use the local design font for that slot instead of a network request.
+    - family: Roboto
+      fonts:
+        - asset: packages/kit/assets/fonts/GolosText.ttf
 
 melos:
   useRootAsPackage: true

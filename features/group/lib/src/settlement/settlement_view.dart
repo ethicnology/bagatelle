@@ -51,9 +51,10 @@ extension _SettlementView on _GroupScreenState {
     _GroupData data,
     SuggestedTransfer transfer,
   ) async {
+    _feedback(null);
     final cubit = SettlementCubit(workspace, data.local.groupId);
     try {
-      await _sheet<void>(
+      final recorded = await _sheet<bool>(
         context,
         (sheet) => _SettlementForm(
           cubit: cubit,
@@ -66,6 +67,10 @@ extension _SettlementView on _GroupScreenState {
                   AccountingPolicy.twoPocketFiatPreserved,
         ),
       );
+      if (recorded == true) {
+        await _refresh();
+        _feedback('Règlement enregistré.');
+      }
     } finally {
       await cubit.close();
     }
@@ -200,7 +205,7 @@ class _SettlementFormState extends State<_SettlementForm> {
                   amount,
                   evidence,
                 );
-                if (context.mounted && ok) Navigator.pop(context);
+                if (context.mounted && ok) Navigator.pop(context, true);
               },
               amountController: _amount,
               onAmountChanged: (_) => setState(() {}),

@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
+import 'icons.dart';
 import 'theme.dart';
 import 'totems.dart';
 
@@ -109,6 +111,23 @@ enum _EntryPage { main, kind, options }
 
 class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   _EntryPage _page = _EntryPage.main;
+  final _keyboard = FocusNode(debugLabel: 'Expense amount');
+  final _description = FocusNode(debugLabel: 'Expense description');
+
+  bool get _canSubmit {
+    if (widget.kind == ExpenseKind.advance) return widget.beneficiary != null;
+    return widget.participants.isEmpty ||
+        widget.onWeightChanged == null ||
+        widget.participants.any((participant) => participant.weight > 0);
+  }
+
+  @override
+  void dispose() {
+    _description.dispose();
+    _keyboard.dispose();
+    super.dispose();
+  }
+
   String _kind(ExpenseKind kind) => switch (kind) {
     ExpenseKind.expense => 'Dépense',
     ExpenseKind.advance => 'Avance à un ami',
@@ -116,16 +135,48 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   };
 
   void _show(_EntryPage page) {
-    FocusScope.of(context).unfocus();
+    _keyboard.requestFocus();
     setState(() => _page = page);
   }
 
   void _back() => _show(_EntryPage.main);
 
-  void _type(String key) {
+  KeyEventResult _keyEvent(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
+      _page == _EntryPage.main ? widget.onDismiss() : _back();
+      return KeyEventResult.handled;
+    }
+    final pressed = HardwareKeyboard.instance;
+    if (_page != _EntryPage.main ||
+        _description.hasFocus ||
+        pressed.isControlPressed ||
+        pressed.isMetaPressed ||
+        pressed.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (event is KeyDownEvent && _canSubmit) widget.onSubmit?.call();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace) {
+      _type(null);
+      return KeyEventResult.handled;
+    }
+    final character = event.character;
+    if (character == null || !RegExp(r'^[0-9,.]$').hasMatch(character)) {
+      return KeyEventResult.ignored;
+    }
+    _type(character == '.' ? ',' : character);
+    return KeyEventResult.handled;
+  }
+
+  void _type(String? key) {
     final raw = widget.amount.raw;
     final precision = widget.amount.pocket.decimals;
-    if (key == '⌫') {
+    if (key == null) {
       if (raw.isNotEmpty) {
         widget.onDigitsChanged(raw.substring(0, raw.length - 1));
       }
@@ -151,73 +202,78 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final type = KitTheme.typeOf(context);
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final noMotion = KitMotion.reduced(context);
-    return PopScope(
-      canPop: _page == _EntryPage.main,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _page != _EntryPage.main) _back();
-      },
-      child: ColoredBox(
-        color: type.colors.field,
-        child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: inset),
-            child: AnimatedSwitcher(
-              duration: noMotion ? Duration.zero : KitMotion.sheetDuration,
-              transitionBuilder: (child, animation) => SlideTransition(
-                position: animation.drive(
-                  Tween(begin: const Offset(.05, 0), end: Offset.zero),
+    return Focus(
+      focusNode: _keyboard,
+      autofocus: true,
+      onKeyEvent: _keyEvent,
+      child: PopScope(
+        canPop: _page == _EntryPage.main,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _page != _EntryPage.main) _back();
+        },
+        child: ColoredBox(
+          color: type.colors.field,
+          child: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: inset),
+              child: AnimatedSwitcher(
+                duration: noMotion ? Duration.zero : KitMotion.sheetDuration,
+                transitionBuilder: (child, animation) => SlideTransition(
+                  position: animation.drive(
+                    Tween(begin: const Offset(.05, 0), end: Offset.zero),
+                  ),
+                  child: child,
                 ),
-                child: child,
-              ),
-              child: switch (_page) {
-                _EntryPage.kind => Column(
-                  key: const ValueKey('kind-picker'),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    KitSheetHeader(
-                      onDismiss: widget.onDismiss,
-                      onBack: _back,
-                      title: 'Type de dépense',
-                    ),
-                    for (final kind in ExpenseKind.values)
-                      KitTextControl(
-                        _kind(kind),
-                        selected: widget.kind == kind,
-                        onTap: () {
-                          widget.onKindChanged(kind);
-                          _back();
-                        },
+                child: switch (_page) {
+                  _EntryPage.kind => Column(
+                    key: const ValueKey('kind-picker'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      KitSheetHeader(
+                        onDismiss: widget.onDismiss,
+                        onBack: _back,
+                        title: 'Type de dépense',
                       ),
-                  ],
-                ),
-                _EntryPage.options => _options(type),
-                _EntryPage.main => LayoutBuilder(
-                  key: const ValueKey('entry'),
-                  builder: (context, constraints) {
-                    final content = _entry(type);
-                    // Fixed three-chunk composition at resting phone sizes.
-                    // When the OS keyboard or large system text takes the
-                    // available space, allow the focused input to scroll.
-                    final largeText =
-                        MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
-                    if (inset > 0 ||
-                        largeText ||
-                        MediaQuery.sizeOf(context).height < 640) {
-                      return SingleChildScrollView(
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: constraints.hasBoundedHeight
-                                ? constraints.maxHeight
-                                : 0,
-                          ),
-                          child: content,
+                      for (final kind in ExpenseKind.values)
+                        KitTextControl(
+                          _kind(kind),
+                          selected: widget.kind == kind,
+                          onTap: () {
+                            widget.onKindChanged(kind);
+                            _back();
+                          },
                         ),
-                      );
-                    }
-                    return content;
-                  },
-                ),
-              },
+                    ],
+                  ),
+                  _EntryPage.options => _options(type),
+                  _EntryPage.main => LayoutBuilder(
+                    key: const ValueKey('entry'),
+                    builder: (context, constraints) {
+                      final content = _entry(type);
+                      // Fixed three-chunk composition at resting phone sizes.
+                      // When the OS keyboard or large system text takes the
+                      // available space, allow the focused input to scroll.
+                      final largeText =
+                          MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
+                      if (inset > 0 ||
+                          largeText ||
+                          MediaQuery.sizeOf(context).height < 640) {
+                        return SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.hasBoundedHeight
+                                  ? constraints.maxHeight
+                                  : 0,
+                            ),
+                            child: content,
+                          ),
+                        );
+                      }
+                      return content;
+                    },
+                  ),
+                },
+              ),
             ),
           ),
         ),
@@ -228,10 +284,6 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   Widget _entry(KitTypography type) {
     final pocket = widget.amount.pocket;
     final advance = widget.kind == ExpenseKind.advance;
-    final split =
-        !advance &&
-        widget.participants.isNotEmpty &&
-        widget.onWeightChanged != null;
     final included = widget.participants.where((p) => p.weight > 0).length;
     final splitSummary = switch (included) {
       0 when widget.participants.isNotEmpty => 'Pour personne',
@@ -244,8 +296,6 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final optionsLabel = advance
         ? '${_payerLabel()} ›'
         : '${_payerLabel()} · $splitSummary ›';
-    final canSubmit =
-        (!split || included > 0) && (!advance || widget.beneficiary != null);
     return Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,9 +309,10 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               Expanded(
                 flex: 3,
                 child: KitTextControl(
-                  '$entryTitle ▾',
+                  entryTitle,
                   label: 'Type de dépense : ${_kind(widget.kind)}',
                   size: 14,
+                  trailing: const KitChevronIcon(),
                   onTap: () => _show(_EntryPage.kind),
                 ),
               ),
@@ -293,9 +344,11 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 key: const ValueKey('kit-entry-shortcuts'),
                 children: [
                   Expanded(
+                    flex: 3,
                     child: KitTextInput(
                       controller: widget.titleController,
                       label: 'C’était quoi ?',
+                      focusNode: _description,
                     ),
                   ),
                   Expanded(
@@ -334,13 +387,13 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               _keyRow(type, ['1', '2', '3']),
               _keyRow(type, ['4', '5', '6']),
               _keyRow(type, ['7', '8', '9']),
-              _keyRow(type, [pocket.decimals == 0 ? '000' : ',', '0', '⌫']),
+              _keyRow(type, [pocket.decimals == 0 ? '000' : ',', '0', null]),
               const SizedBox(height: 8),
               SizedBox(
                 height: 54,
                 child: KitTextControl(
                   widget.submitLabel,
-                  onTap: canSubmit ? widget.onSubmit : null,
+                  onTap: _canSubmit ? widget.onSubmit : null,
                   primary: true,
                   size: 17,
                 ),
@@ -430,7 +483,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     );
   }
 
-  Widget _keyRow(KitTypography type, List<String> keys) => SizedBox(
+  Widget _keyRow(KitTypography type, List<String?> keys) => SizedBox(
     height: 52,
     child: Row(
       children: [
@@ -438,13 +491,18 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
           Expanded(
             child: KitControl(
               label: switch (key) {
-                '⌫' => 'Effacer',
+                null => 'Effacer',
                 ',' => 'Virgule',
                 _ => key,
               },
-              onTap: () => _type(key),
+              onTap: () {
+                _keyboard.requestFocus();
+                _type(key);
+              },
               scaleOnPress: true,
-              child: Text(key, style: type.style(28, weight: 600)),
+              child: key == null
+                  ? const KitBackspaceIcon()
+                  : Text(key, style: type.style(28, weight: 600)),
             ),
           ),
       ],

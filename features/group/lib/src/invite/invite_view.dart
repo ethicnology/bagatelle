@@ -39,7 +39,7 @@ extension _InviteView on _GroupScreenState {
                 if (invite != null) ...[
                   KitInvitePass(
                     group: data.local.localTitle,
-                    invite: KitGroupInvite(invite.link),
+                    invite: invite.pass,
                     onCopyLink: (uri) {
                       if (cubit.state != invite) return;
                       unawaited(
@@ -51,7 +51,15 @@ extension _InviteView on _GroupScreenState {
                     },
                     summary: invite.summary,
                     onShareSummary: (summary) => unawaited(
-                      _act(() => io.share(summary, _shareOrigin(sheet))),
+                      _act(() async {
+                        if (await io.shareSummary(
+                          summary,
+                          _shareOrigin(sheet),
+                        )) {
+                          if (sheet.mounted) Navigator.pop(sheet);
+                          _feedback('Résumé copié dans le presse-papiers');
+                        }
+                      }),
                     ),
                   ),
                   KitTextControl(
@@ -61,7 +69,7 @@ extension _InviteView on _GroupScreenState {
                       unawaited(
                         _act(
                           () => io.share(
-                            invite.link.toString(),
+                            invite.pass.link.toString(),
                             _shareOrigin(sheet),
                           ),
                         ),

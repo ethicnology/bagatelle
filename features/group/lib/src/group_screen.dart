@@ -17,6 +17,8 @@ import 'amounts.dart';
 import 'balances/balances_cubit.dart';
 import 'expenses/expenses_cubit.dart';
 import 'invite/invite_cubit.dart';
+import 'platform_io_native.dart'
+    if (dart.library.js_interop) 'platform_io_web.dart';
 import 'settings/group_settings_cubit.dart';
 import 'settlement/settlement_cubit.dart';
 import 'workspace.dart';
@@ -35,8 +37,16 @@ class GroupIo {
   Future<String?> readClipboard() async =>
       (await Clipboard.getData(Clipboard.kTextPlain))?.text;
 
-  Future<void> copy(String text) =>
-      Clipboard.setData(ClipboardData(text: text));
+  Future<void> copy(String text) => platformCopy(text);
+
+  Future<bool> shareSummary(String text, Rect? origin) async {
+    if (platformCanShareSummary) {
+      await share(text, origin);
+      return false;
+    }
+    await copy(text);
+    return true;
+  }
 
   Future<void> share(String text, Rect? origin) async {
     await SharePlus.instance.share(
@@ -46,20 +56,22 @@ class GroupIo {
 
   Future<bool> saveBackup(Uint8List bytes, Rect? origin) async {
     const name = 'groupe.bagatelle';
+    if (kIsWeb) {
+      platformDownloadBackup(bytes, name);
+      return true;
+    }
     final file = XFile.fromData(
       bytes,
       mimeType: 'application/octet-stream',
       name: name,
     );
-    if (!kIsWeb) {
-      try {
-        final location = await getSaveLocation(suggestedName: name);
-        if (location == null) return false;
-        await file.saveTo(location.path);
-        return true;
-      } on UnsupportedError {
-        // Mobile file selectors can delegate export to the system share sheet.
-      }
+    try {
+      final location = await getSaveLocation(suggestedName: name);
+      if (location == null) return false;
+      await file.saveTo(location.path);
+      return true;
+    } on UnsupportedError {
+      // Mobile file selectors can delegate export to the system share sheet.
     }
     final result = await SharePlus.instance.share(
       ShareParams(
@@ -97,6 +109,8 @@ class GroupScreen extends StatefulWidget {
     this.initialGroup,
     this.consumeInitialFragment,
     this.onPrototype,
+    this.onExitPrototype,
+    this.insecureBrowser = false,
     this.readOnly = false,
     this.io,
   });
@@ -105,6 +119,8 @@ class GroupScreen extends StatefulWidget {
   final GroupId? initialGroup;
   final String? Function()? consumeInitialFragment;
   final VoidCallback? onPrototype;
+  final VoidCallback? onExitPrototype;
+  final bool insecureBrowser;
   final bool readOnly;
   final GroupIo? io;
 
@@ -317,7 +333,10 @@ class _GroupScreenState extends State<GroupScreen> {
     super.dispose();
   }
 
-  void _feedback(String text) {
+  static const _insecureNotice =
+      'Aperçu HTTP non sécurisé : utilisez le lien HTTPS (ou l’APK) pour la persistance, l’export .bagatelle et la synchro.';
+
+  void _feedback(String? text) {
     if (mounted) setState(() => _message = text);
   }
 
@@ -326,34 +345,69 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _act(Future<void> Function() action, {String? done}) async {
+    _feedback(null);
     try {
       await action();
-      if (done != null) _feedback(done);
+      if (done != null) {
+        await _refresh();
+        _feedback(done);
+      }
     } on Object {
       _feedback('Action impossible. Vérifiez les données ou réessayez.');
     }
   }
 
-  Future<T?> _sheet<T>(BuildContext anchor, WidgetBuilder content) =>
-      showModalBottomSheet<T>(
-        context: anchor,
-        isScrollControlled: true,
-        backgroundColor: KitColors(_settings.state).field,
-        constraints: const BoxConstraints(maxWidth: 560),
-        useSafeArea: true,
-        builder: (context) => BlocBuilder<GroupSettingsCubit, KitBrightness>(
-          bloc: _settings,
-          builder: (context, brightness) => KitTheme(
-            brightness: brightness,
-            child: Builder(
-              builder: (context) => DefaultTextStyle(
-                style: KitTheme.typeOf(context).body,
-                child: content(context),
-              ),
-            ),
+  Future<String?> _pasteOrPrompt(BuildContext context, String label) async {
+    try {
+      final text = (await io.readClipboard())?.trim();
+      if (text != null && text.isNotEmpty) return text;
+    } on Object {
+      // Unavailable or denied clipboard access still allows manual input.
+    }
+    if (!context.mounted) return null;
+    return _sheet<String>(
+      context,
+      (_) => _TextForm(
+        heading: 'Coller manuellement',
+        label: label,
+        action: 'Utiliser',
+        autofocus: true,
+      ),
+    );
+  }
+
+  Future<T?> _sheet<T>(BuildContext anchor, WidgetBuilder content) {
+    if (_message != null) _feedback(null);
+    return showModalBottomSheet<T>(
+      context: anchor,
+      isScrollControlled: true,
+      backgroundColor: const Color(0x00000000),
+      elevation: 0,
+      constraints: const BoxConstraints(maxWidth: 560),
+      useSafeArea: true,
+      builder: (context) => BlocBuilder<GroupSettingsCubit, KitBrightness>(
+        bloc: _settings,
+        builder: (context, brightness) => KitTheme(
+          brightness: brightness,
+          child: Builder(
+            builder: (context) {
+              final type = KitTheme.typeOf(context);
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  color: type.colors.field,
+                  border: Border(top: BorderSide(color: type.colors.hairline)),
+                ),
+                child: DefaultTextStyle(
+                  style: type.body,
+                  child: content(context),
+                ),
+              );
+            },
           ),
         ),
-      );
+      ),
+    );
+  }
 
   Future<T?> _listSheet<T>(
     BuildContext context,
@@ -417,11 +471,23 @@ class _GroupScreenState extends State<GroupScreen> {
                       _note(
                         'Bagatelle est déjà ouvert dans un autre onglet. Fermez-le puis rechargez pour reprendre.',
                       )
+                    else if (widget.insecureBrowser)
+                      _note(_insecureNotice)
                     else if (workspace.temporary)
                       _note(
-                        'Temporary browser session · Session temporaire : exportez vos données avant de fermer cet onglet.',
+                        'Session temporaire : les données ne seront pas conservées après la fermeture.',
                       ),
-                    if (_message case final text?) _note(text),
+                    if (_message case final text?)
+                      Row(
+                        children: [
+                          Expanded(child: _note(text)),
+                          KitTextControl(
+                            '×',
+                            label: 'Fermer le message',
+                            onTap: () => _feedback(null),
+                          ),
+                        ],
+                      ),
                     if (!widget.readOnly && data != null && data.lostClaim)
                       KitTextControl(
                         'Place déjà réclamée — choisir ou demander une place',
@@ -463,6 +529,7 @@ class _GroupScreenState extends State<GroupScreen> {
           },
           onOpenGroups: () => unawaited(_switcher(context)),
           onOpenMenu: () => unawaited(_settingsSheet(context, data)),
+          onExitPrototype: widget.onExitPrototype,
         ),
       );
 }

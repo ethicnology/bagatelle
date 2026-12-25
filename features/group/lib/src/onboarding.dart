@@ -65,6 +65,11 @@ extension _Onboarding on _GroupScreenState {
             'Découvrir le séjour Lisbonne',
             onTap: () => Navigator.pop(sheet, 'demo'),
           ),
+        if (widget.onExitPrototype != null)
+          KitTextControl(
+            '← Quitter la démo',
+            onTap: () => Navigator.pop(sheet, 'exit-demo'),
+          ),
       ],
     );
     if (!context.mounted) return;
@@ -81,6 +86,8 @@ extension _Onboarding on _GroupScreenState {
         }
       case 'demo':
         widget.onPrototype?.call();
+      case 'exit-demo':
+        widget.onExitPrototype?.call();
     }
   }
 
@@ -198,7 +205,7 @@ extension _Onboarding on _GroupScreenState {
       heading: heading,
       label: label,
       action: action,
-      paste: io.readClipboard,
+      paste: () => _pasteOrPrompt(sheet, label),
     ),
   );
 }
@@ -208,12 +215,14 @@ class _TextForm extends StatefulWidget {
     required this.heading,
     required this.label,
     required this.action,
-    required this.paste,
+    this.paste,
+    this.autofocus = false,
   });
   final String heading;
   final String label;
   final String action;
-  final Future<String?> Function() paste;
+  final Future<String?> Function()? paste;
+  final bool autofocus;
 
   @override
   State<_TextForm> createState() => _TextFormState();
@@ -242,14 +251,19 @@ class _TextFormState extends State<_TextForm> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              KitTextInput(controller: _text, label: widget.label),
-              KitTextControl(
-                'Coller',
-                onTap: () async {
-                  final text = await widget.paste();
-                  if (mounted && text != null) _text.text = text;
-                },
+              KitTextInput(
+                controller: _text,
+                label: widget.label,
+                autofocus: widget.autofocus,
               ),
+              if (widget.paste case final paste?)
+                KitTextControl(
+                  'Coller',
+                  onTap: () async {
+                    final text = await paste();
+                    if (mounted && text != null) _text.text = text;
+                  },
+                ),
               KitTextControl(
                 widget.action,
                 primary: true,

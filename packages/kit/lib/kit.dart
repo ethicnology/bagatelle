@@ -5,6 +5,7 @@ export 'src/amount.dart';
 export 'src/controls.dart' show KitSheetHeader, KitTextControl, KitTextInput;
 export 'src/entry.dart';
 export 'src/expenses.dart';
+export 'src/icons.dart';
 export 'src/invite.dart';
 export 'src/scaffold.dart';
 export 'src/settlements.dart';

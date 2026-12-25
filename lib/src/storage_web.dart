@@ -36,6 +36,13 @@ Future<AppStorage> openStorage(String? directory) async {
     webLocks: probed.webLocks,
     opfs: probed.opfs,
   );
+  if (!capabilities.subtleCrypto || !capabilities.indexedDb) {
+    return AppStorage.memory(
+      consumeInitialFragment: consumeInitialFragment,
+      capabilities: capabilities,
+      lock: WriterLockStatus.unavailable,
+    );
+  }
   final lease = capabilities.webLocks ? await _acquireLock() : null;
   final lock = lease?.status ?? WriterLockStatus.unavailable;
   AppStorage memory() => AppStorage.memory(

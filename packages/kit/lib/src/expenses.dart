@@ -3,6 +3,7 @@ import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
+import 'icons.dart';
 import 'theme.dart';
 
 /// Consumption summary, separate from what the viewer owes or is owed.
@@ -65,7 +66,8 @@ class _TimeTravelDisclosureState extends State<_TimeTravelDisclosure> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       KitTextControl(
-        'Et si gardé en bitcoin ${_expanded ? '▴' : '▾'}',
+        'Et si gardé en bitcoin',
+        trailing: KitChevronIcon(up: _expanded),
         onTap: () => setState(() => _expanded = !_expanded),
         toggled: _expanded,
       ),
@@ -163,8 +165,8 @@ class KitExpenseListTile extends StatelessWidget {
     final status = switch (verification) {
       VerificationStatus.none => null,
       VerificationStatus.unverifiedRef => 'Réf.',
-      VerificationStatus.preimageVerified => '✓ Preimage',
-      VerificationStatus.payeeConfirmed => '✓ Confirmé',
+      VerificationStatus.preimageVerified => 'Preimage vérifiée',
+      VerificationStatus.payeeConfirmed => 'Confirmé',
       VerificationStatus.contested => 'Contesté',
     };
     final subtitle =

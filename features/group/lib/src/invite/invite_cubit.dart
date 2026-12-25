@@ -1,4 +1,5 @@
 import 'package:bloc/bloc.dart';
+import 'package:kit/kit.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 
@@ -6,7 +7,7 @@ import '../amounts.dart';
 import '../workspace.dart';
 
 typedef InvitePresentation = ({
-  Uri link,
+  KitGroupInvite pass,
   String summary,
   MemberId? targetMemberId,
 });
@@ -24,12 +25,17 @@ final class InviteCubit extends Cubit<InvitePresentation?> {
       group,
       targetMemberId: targetMemberId,
     );
+    final pass = KitGroupInvite(
+      KitGroupInvite.allowsOrigin(link)
+          ? link
+          : Uri.https('bagatelle.app', '/').replace(fragment: link.fragment),
+    );
     final projection = await workspace.ledger.project(group);
     final names = await workspace.names(group);
     final title = (await workspace.ledger.readLocalGroup(group))!.localTitle;
     final summary = formatGroupSummary(title, pocket, projection, names);
     if (!isClosed && selection == _selection) {
-      emit((link: link, summary: summary, targetMemberId: targetMemberId));
+      emit((pass: pass, summary: summary, targetMemberId: targetMemberId));
     }
   }
 }

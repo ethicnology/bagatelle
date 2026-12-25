@@ -119,12 +119,21 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   );
   void clearWeights() => _update(weights: {});
 
-  void togglePocket() => _update(
-    pocket: state.pocket == Pocket.sats ? Pocket.fiat(_fiat) : Pocket.sats,
-    digits: '',
-    clearEvidence: true,
-    time: workspace.nowMinute,
-  );
+  final _digitsByPocket = <Pocket, String>{};
+
+  void togglePocket() {
+    final pocket = state.pocket == Pocket.sats
+        ? Pocket.fiat(_fiat)
+        : Pocket.sats;
+    final digits = state.digits;
+    _digitsByPocket[state.pocket] = digits;
+    _update(
+      pocket: pocket,
+      digits: _digitsByPocket[pocket] ?? digits.split(',').first,
+      clearEvidence: true,
+      time: workspace.nowMinute,
+    );
+  }
 
   Future<void> refreshQuote() async {
     final pocket = state.pocket;

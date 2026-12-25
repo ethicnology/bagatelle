@@ -9,16 +9,20 @@ import 'package:sync/sync.dart';
 import 'storage.dart';
 
 Future<AppStorage> openStorage(String? directory) async {
-  final support = directory == null
-      ? await getApplicationSupportDirectory()
-      : Directory(directory);
-  await support.create(recursive: true);
   final secrets = await openSecretsStore();
+  if (!secrets.isPersistent) {
+    secrets.close();
+    return AppStorage.memory();
+  }
   final keys = BagatelleKeyManager(secrets);
-  String path(String name) => '${support.path}${Platform.pathSeparator}$name';
   LedgerDatabase? ledger;
   NativePriceCache? prices;
   try {
+    final support = directory == null
+        ? await getApplicationSupportDirectory()
+        : Directory(directory);
+    await support.create(recursive: true);
+    String path(String name) => '${support.path}${Platform.pathSeparator}$name';
     final ledgerKey = await keys.getOrCreateDatabaseKey(DatabaseSlot.ledger);
     final bytes = ledgerKey.copyBytes();
     try {

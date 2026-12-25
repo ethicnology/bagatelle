@@ -6,6 +6,7 @@ import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
+import 'icons.dart';
 import 'theme.dart';
 
 @immutable
@@ -222,7 +223,8 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                 ),
               if (!flat && others.isNotEmpty) ...[
                 KitTextControl(
-                  '+ ${others.length} autres ${_showOthers ? '▴' : '▾'}',
+                  '+ ${others.length} autres',
+                  trailing: KitChevronIcon(up: _showOthers),
                   toggled: _showOthers,
                   size: 13,
                   onTap: () => setState(() => _showOthers = !_showOthers),

@@ -6,7 +6,7 @@ KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
   Currency.eur => KitPocket.eur,
   final currency => KitPocket(
     code: currency.code,
-    symbol: currency == Currency.crc ? '₡' : currency.code,
+    symbol: currency.code,
     spokenUnit: currency.code,
     decimals: currency.decimals,
   ),
@@ -35,7 +35,7 @@ BigInt? parseAmount(String text, Pocket pocket) {
 String verificationLabel(VerificationStatus status) => switch (status) {
   VerificationStatus.none => 'Sans preuve',
   VerificationStatus.unverifiedRef => 'Référence non vérifiée',
-  VerificationStatus.preimageVerified => 'Preimage correspond à la facture ✓',
-  VerificationStatus.payeeConfirmed => 'Réception confirmée ✓',
+  VerificationStatus.preimageVerified => 'Préimage conforme à la facture',
+  VerificationStatus.payeeConfirmed => 'Réception confirmée',
   VerificationStatus.contested => 'Paiement contesté',
 };

@@ -8,6 +8,7 @@ extension _BalancesView on _GroupScreenState {
     final projection = data.projection;
     final balances =
         projection.netBalancesByPocket[pocket] ?? const <MemberId, BigInt>{};
+    final transfers = projection.simplifyPocketDebts(pocket);
     final max = balances.values.fold(
       BigInt.zero,
       (max, value) => value.abs() > max ? value.abs() : max,
@@ -19,6 +20,20 @@ extension _BalancesView on _GroupScreenState {
       (item) =>
           item.request.debtorId == data.me && item.request.pocket == pocket,
     );
+    final settlements = projection.settlements.values.where(
+      (item) => item.record.pocket == pocket,
+    );
+    final hasActivity =
+        settlements.isNotEmpty ||
+        projection.orderedOps.any(
+          (op) =>
+              !projection.voidedOpIds.contains(op.opId) &&
+              switch (op.payload) {
+                ExpenseAdded(pocket: final expensePocket) =>
+                  expensePocket == pocket || satsStandard,
+                _ => false,
+              },
+        );
     return ListView(
       key: const PageStorageKey('balances'),
       padding: const EdgeInsets.all(16),
@@ -61,21 +76,15 @@ extension _BalancesView on _GroupScreenState {
                           max.toDouble(),
               ),
           ],
-          emptyGroup: !projection.orderedOps.any(
-            (op) =>
-                op.payload is ExpenseAdded &&
-                !projection.voidedOpIds.contains(op.opId),
-          ),
+          emptyGroup: max == BigInt.zero && transfers.isEmpty && !hasActivity,
           provisional: provisional,
           awaitingConfirmation: projection.contestedSettlements.isNotEmpty,
           onExplain: (member) =>
               unawaited(_whySheet(context, data, member, pocket)),
         ),
-        for (final transfer in projection.simplifyPocketDebts(pocket))
+        for (final transfer in transfers)
           _transferCard(context, data, transfer),
-        for (final item in projection.settlements.values)
-          if (item.record.pocket == pocket)
-            _settlementTile(context, data, item),
+        for (final item in settlements) _settlementTile(context, data, item),
       ],
     );
   }

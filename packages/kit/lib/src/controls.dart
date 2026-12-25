@@ -183,6 +183,7 @@ class KitTextControl extends StatelessWidget {
     this.role,
     this.size = 15,
     this.alignment = Alignment.center,
+    this.trailing,
   });
 
   final String text;
@@ -194,10 +195,30 @@ class KitTextControl extends StatelessWidget {
   final SemanticsRole? role;
   final double size;
   final Alignment alignment;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final title = Text(
+      text,
+      style: type
+          .style(
+            size,
+            weight: selected == true || primary ? 700 : 500,
+            color: switch ((primary, onTap != null, selected)) {
+              (true, true, _) => type.colors.field,
+              (_, false, _) || (_, _, false) => type.colors.secondary,
+              _ => type.colors.ink,
+            },
+          )
+          .copyWith(
+            decoration: selected == true ? TextDecoration.underline : null,
+          ),
+      textAlign: alignment == Alignment.center
+          ? TextAlign.center
+          : TextAlign.start,
+    );
     return KitControl(
       label: label ?? text,
       onTap: onTap,
@@ -207,25 +228,16 @@ class KitTextControl extends StatelessWidget {
       role: role,
       alignment: alignment,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Text(
-        text,
-        style: type
-            .style(
-              size,
-              weight: selected == true || primary ? 700 : 500,
-              color: switch ((primary, onTap != null, selected)) {
-                (true, true, _) => type.colors.field,
-                (_, false, _) || (_, _, false) => type.colors.secondary,
-                _ => type.colors.ink,
-              },
-            )
-            .copyWith(
-              decoration: selected == true ? TextDecoration.underline : null,
+      child: trailing == null
+          ? title
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: title),
+                const SizedBox(width: 4),
+                trailing!,
+              ],
             ),
-        textAlign: alignment == Alignment.center
-            ? TextAlign.center
-            : TextAlign.start,
-      ),
     );
   }
 }
@@ -313,19 +325,24 @@ class KitTextInput extends StatefulWidget {
     required this.label,
     this.onChanged,
     this.keyboardType,
+    this.focusNode,
+    this.autofocus = false,
   });
 
   final TextEditingController controller;
   final String label;
   final ValueChanged<String>? onChanged;
   final TextInputType? keyboardType;
+  final FocusNode? focusNode;
+  final bool autofocus;
 
   @override
   State<KitTextInput> createState() => _KitTextInputState();
 }
 
 class _KitTextInputState extends State<KitTextInput> {
-  final _focus = FocusNode();
+  late final _ownFocus = FocusNode();
+  FocusNode get _focus => widget.focusNode ?? _ownFocus;
 
   @override
   void initState() {
@@ -336,9 +353,18 @@ class _KitTextInputState extends State<KitTextInput> {
   void _updateFocus() => setState(() {});
 
   @override
+  void didUpdateWidget(KitTextInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      (oldWidget.focusNode ?? _ownFocus).removeListener(_updateFocus);
+      _focus.addListener(_updateFocus);
+    }
+  }
+
+  @override
   void dispose() {
     _focus.removeListener(_updateFocus);
-    _focus.dispose();
+    _ownFocus.dispose();
     super.dispose();
   }
 
@@ -364,7 +390,7 @@ class _KitTextInputState extends State<KitTextInput> {
                   listenable: widget.controller,
                   builder: (context, child) => Stack(
                     children: [
-                      if (widget.controller.text.isEmpty && !_focus.hasFocus)
+                      if (widget.controller.text.isEmpty)
                         ExcludeSemantics(
                           child: Text(
                             widget.label,
@@ -377,6 +403,7 @@ class _KitTextInputState extends State<KitTextInput> {
                   child: EditableText(
                     controller: widget.controller,
                     focusNode: _focus,
+                    autofocus: widget.autofocus,
                     style: type.style(15),
                     cursorColor: type.colors.ink,
                     backgroundCursorColor: type.colors.hairline,

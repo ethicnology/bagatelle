@@ -1,7 +1,23 @@
 import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:web/web.dart' as web;
+
+bool get isInsecureBrowser => !web.window.isSecureContext;
 
 void configurePlatformRoutes() {
-  // Keep ordinary path links while allowing explicit hash deep links.
-  // The pre-Flutter capability scrubber has already run.
-  if (!Uri.base.fragment.startsWith('/')) usePathUrlStrategy();
+  setUrlStrategy(_BagatelleUrlStrategy());
+}
+
+class _BagatelleUrlStrategy extends PathUrlStrategy {
+  _BagatelleUrlStrategy() : super(BrowserPlatformLocation(), true);
+
+  @override
+  String getPath() {
+    final location = Uri.parse(super.getPath());
+    // Translate explicit hash routes on every history event, not just startup.
+    return switch (location.fragment) {
+      '/prototype' => '/prototype',
+      '/' => '/',
+      _ => super.getPath().split('#').first,
+    };
+  }
 }

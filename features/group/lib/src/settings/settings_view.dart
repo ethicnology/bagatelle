@@ -44,7 +44,6 @@ extension _SettingsView on _GroupScreenState {
             unawaited(_authorizeSheet(context, group));
           },
         ),
-        if (workspace.temporary) const Text('Temporary browser session'),
         KitTextControl(
           'Inviter des amis',
           onTap: () {
@@ -54,7 +53,9 @@ extension _SettingsView on _GroupScreenState {
         ),
         if (_timeTravel(data) case final card?) ...[
           KitTextControl(
-            'Et si gardé en ₿ ›',
+            'Et si gardé en',
+            label: 'Et si gardé en bitcoin ?',
+            trailing: const KitBitcoinGlyph(fontSize: 18),
             onTap: () {
               Navigator.pop(sheet);
               unawaited(
@@ -78,6 +79,10 @@ extension _SettingsView on _GroupScreenState {
           'Synchroniser',
           onTap: () {
             Navigator.pop(sheet);
+            if (widget.insecureBrowser) {
+              _feedback(_GroupScreenState._insecureNotice);
+              return;
+            }
             unawaited(
               _act(() async {
                 final result = await workspace.synchronize(group, force: true);
@@ -100,11 +105,16 @@ extension _SettingsView on _GroupScreenState {
           onTap: () {
             final origin = _shareOrigin(sheet);
             Navigator.pop(sheet);
+            if (widget.insecureBrowser) {
+              _feedback(_GroupScreenState._insecureNotice);
+              return;
+            }
             unawaited(
               _act(() async {
                 final backup = await _settings.export(group);
                 if (await io.saveBackup(backup.bytes, origin)) {
                   await _settings.markSaved(group, backup.frontier);
+                  await _refresh();
                   _feedback('Sauvegarde .bagatelle exportée.');
                 }
               }),
@@ -152,24 +162,24 @@ extension _SettingsView on _GroupScreenState {
     GroupId group,
     List<Uri> relays,
   ) async {
-    final value = await _sheet<String>(
+    _feedback(null);
+    final saved = await _sheet<bool>(
       context,
-      (sheet) => _RelayForm(initial: relays),
+      (sheet) => _RelayForm(
+        initial: relays,
+        save: (urls) => workspace.configureRelays(group, urls),
+      ),
     );
-    if (value == null) return;
-    await _act(
-      () => workspace.configureRelays(group, [
-        for (final part in value.split(RegExp(r'[\s,]+')))
-          if (part.isNotEmpty) Uri.parse(part),
-      ]),
-      done: 'Relais enregistrés.',
-    );
+    if (saved != true) return;
+    await _refresh();
+    _feedback('Relais enregistrés.');
   }
 }
 
 class _RelayForm extends StatefulWidget {
-  const _RelayForm({required this.initial});
+  const _RelayForm({required this.initial, required this.save});
   final List<Uri> initial;
+  final Future<void> Function(List<Uri>) save;
 
   @override
   State<_RelayForm> createState() => _RelayFormState();
@@ -179,6 +189,35 @@ class _RelayFormState extends State<_RelayForm> {
   late final _controller = TextEditingController(
     text: widget.initial.join(', '),
   );
+  String? _error;
+  bool _saving = false;
+
+  Future<void> _submit() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.save([
+        for (final part in _controller.text.split(RegExp(r'[\s,]+')))
+          if (part.isNotEmpty) Uri.parse(part),
+      ]);
+      if (mounted) Navigator.pop(context, true);
+    } on FormatException {
+      if (mounted) {
+        setState(() {
+          _error =
+              'Saisissez jusqu’à huit adresses de relais valides en wss://.';
+        });
+      }
+    } on Object {
+      if (mounted) {
+        setState(() => _error = 'Impossible d’enregistrer les relais.');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -201,12 +240,20 @@ class _RelayFormState extends State<_RelayForm> {
           child: KitTextInput(
             controller: _controller,
             label: 'Adresses wss:// séparées par des virgules',
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
           ),
         ),
+        if (_error case final error?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Semantics(liveRegion: true, child: Text(error)),
+          ),
         KitTextControl(
           'Enregistrer les relais',
           primary: true,
-          onTap: () => Navigator.pop(context, _controller.text.trim()),
+          onTap: _saving ? null : () => unawaited(_submit()),
         ),
       ],
     ),

@@ -238,7 +238,7 @@ extension _ExpensesView on _GroupScreenState {
                 ),
             ],
           ),
-          paste: io.readClipboard,
+          paste: () => _pasteOrPrompt(sheet, 'Facture Lightning BOLT11'),
         ),
       );
       if (pocket != null) {

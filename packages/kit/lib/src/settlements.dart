@@ -4,6 +4,7 @@ import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
+import 'icons.dart';
 import 'theme.dart';
 
 String _recordLabel(bool? viewerIsPayer) => switch (viewerIsPayer) {
@@ -385,11 +386,10 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         child: Text(status, style: type.body),
                       ),
                     KitTextControl(
-                      _showEvidence
-                          ? 'Joindre une preuve ▴'
-                          : _text.isNotEmpty && input == null
-                          ? 'Preuve à préciser ▾'
-                          : 'Joindre une preuve ▾',
+                      !_showEvidence && _text.isNotEmpty && input == null
+                          ? 'Preuve à préciser'
+                          : 'Joindre une preuve',
+                      trailing: KitChevronIcon(up: _showEvidence),
                       toggled: _showEvidence,
                       onTap: () =>
                           setState(() => _showEvidence = !_showEvidence),
@@ -409,11 +409,20 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       if (matchingHash != null)
                         Semantics(
                           liveRegion: true,
-                          child: Text(
-                            'Préimage vérifiée ✓',
-                            style: type.caption.copyWith(
-                              color: type.colors.proven,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Préimage vérifiée',
+                                  style: type.caption.copyWith(
+                                    color: type.colors.proven,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              KitCheckIcon(color: type.colors.proven),
+                            ],
                           ),
                         )
                       else if (_hex.hasMatch(_text)) ...[
@@ -443,9 +452,18 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                             setState(() => _shareTxid = !_shareTxid);
                             _changed();
                           },
-                          child: Text(
-                            '${_shareTxid ? '☑' : '□'} Partager txid avec le groupe',
-                            style: type.body,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              KitCheckIcon(boxed: true, checked: _shareTxid),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Partager txid avec le groupe',
+                                  style: type.body,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                     ],

@@ -4,6 +4,7 @@ import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
+import 'icons.dart';
 import 'theme.dart';
 
 enum KitTab { expenses, balances }
@@ -21,6 +22,7 @@ class AdaptiveScaffold extends StatelessWidget {
     this.desktopExpenses,
     this.onOpenGroups,
     this.onOpenMenu,
+    this.onExitPrototype,
   });
 
   final String groupName;
@@ -34,6 +36,7 @@ class AdaptiveScaffold extends StatelessWidget {
   final VoidCallback onAddExpense;
   final VoidCallback? onOpenGroups;
   final VoidCallback? onOpenMenu;
+  final VoidCallback? onExitPrototype;
 
   @override
   Widget build(BuildContext context) {
@@ -66,13 +69,16 @@ class AdaptiveScaffold extends StatelessWidget {
                           children: [
                             Expanded(
                               child: KitTextControl(
-                                '$groupName ▾',
+                                groupName,
                                 label: 'Groupe $groupName. Changer de groupe',
                                 alignment: Alignment.centerLeft,
                                 size: 19,
                                 onTap: onOpenGroups,
+                                trailing: const KitChevronIcon(),
                               ),
                             ),
+                            if (onExitPrototype case final exit?)
+                              KitTextControl('← Quitter la démo', onTap: exit),
                             KitTextControl(
                               '···',
                               label: 'Menu',
@@ -362,7 +368,7 @@ class KitDurabilityPill extends StatelessWidget {
         'Session temporaire',
         'Fermer cet onglet peut faire perdre les données.',
       ),
-      DurabilityState.savedLocally => ('Gardé dans ce navigateur', null),
+      DurabilityState.savedLocally => ('Enregistré sur cet appareil', null),
       DurabilityState.relayed => ('Relayé', null),
       DurabilityState.syncedWithPeers => ('Synchronisé avec les pairs', null),
       DurabilityState.backupExported => ('Sauvegarde exportée', null),
