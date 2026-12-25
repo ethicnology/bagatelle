@@ -659,14 +659,16 @@ _Membership _resolveMembership(_Dag dag, GroupCreated? created) {
           baseline.signedBy(op, creator))
         op.opId,
   };
-  if (witnesses.isEmpty) return baseline;
-  final preferred = <OpId>{};
-  for (final siblings in claims.values) {
+  final initialSlots = <OpId, MemberId>{};
+  final rankings = <MemberId, List<OpId>>{};
+  int compareWitnesses(SignedLedgerOp a, SignedLedgerOp b) =>
+      a.hlc.compareOp(a.opId, b.hlc, b.opId);
+  for (final MapEntry(key: slot, value: siblings) in claims.entries) {
     if (siblings.length < 2) continue;
     final candidates = {for (final claim in siblings) claim.opId};
+    final initials = <OpId>[];
     final seenClaims = <OpId, Set<OpId>>{};
-    SignedLedgerOp? earliest;
-    OpId? endorsed;
+    final earliest = <OpId, SignedLedgerOp>{};
     for (final op in dag.ordered) {
       // An ambiguous ancestry stays ambiguous downstream. Two claims suffice
       // to represent it, even when arbitrarily many rival cores are present.
@@ -675,29 +677,62 @@ _Membership _resolveMembership(_Dag dag, GroupCreated? created) {
         seen.addAll(seenClaims[parent] ?? const {});
         if (seen.length > 1) break;
       }
-      if (seen.length == 1 &&
-          witnesses.contains(op.opId) &&
-          (earliest == null ||
-              op.hlc.compareOp(op.opId, earliest.hlc, earliest.opId) < 0)) {
-        earliest = op;
-        endorsed = seen.single;
+      if (seen.length == 1 && witnesses.contains(op.opId)) {
+        final previous = earliest[seen.single];
+        if (previous == null || compareWitnesses(op, previous) < 0) {
+          earliest[seen.single] = op;
+        }
       }
       // A descendant of a rotation is not an initial sibling claim, and
       // a core does not witness itself.
-      if (seen.isEmpty && candidates.contains(op.opId)) seen.add(op.opId);
+      if (seen.isEmpty && candidates.contains(op.opId)) {
+        initialSlots[op.opId] = slot;
+        initials.add(op.opId);
+        seen.add(op.opId);
+      }
       if (seen.isNotEmpty) seenClaims[op.opId] = seen;
     }
-    if (endorsed != null) preferred.add(endorsed);
+    if (initials.length > 1) {
+      rankings[slot] = initials
+        ..sort((a, b) {
+          final aWitness = earliest[a];
+          final bWitness = earliest[b];
+          if (aWitness == null) return bWitness == null ? a.compareTo(b) : 1;
+          if (bWitness == null) return -1;
+          return compareWitnesses(aWitness, bWitness);
+        });
+    }
   }
-  if (preferred.isEmpty) return baseline;
-  // Walk the traversal backwards so causal prerequisites of a preferred
-  // binding are also eligible before an unwitnessed competing branch.
-  for (final op in dag.ordered.reversed) {
-    if (preferred.contains(op.opId)) preferred.addAll(op.causalParents);
+  while (rankings.isNotEmpty) {
+    final choices = rankings.map(
+      (slot, ranked) => MapEntry(slot, ranked.first),
+    );
+    final preferred = choices.values.toSet();
+    for (final op in dag.ordered.reversed) {
+      if (preferred.contains(op.opId)) preferred.addAll(op.causalParents);
+    }
+    final result = _Membership(dag, created, baseline);
+    dag.visitBindings((op, member) {
+      final choice = choices[initialSlots[op.opId]];
+      // Visiting a structural ancestor of another seat's winner does not
+      // let that ancestor take a seat it lost.
+      if (choice == null || choice == op.opId) result.upsert(op, member);
+    }, preferred: preferred);
+
+    var retry = false;
+    for (final MapEntry(key: slot, value: choice) in choices.entries) {
+      if (result.history[slot]!.any((entry) => entry.$1.opId == choice)) {
+        continue;
+      }
+      // A witnessed candidate still needs to pass membership validation
+      // (for example, its proposed key may already belong to another slot).
+      final ranked = rankings[slot]!..removeAt(0);
+      if (ranked.isEmpty) rankings.remove(slot);
+      retry = true;
+    }
+    if (!retry) return result;
   }
-  final result = _Membership(dag, created, baseline);
-  dag.visitBindings(result.upsert, preferred: preferred);
-  return result;
+  return baseline;
 }
 
 /// Binding changes must be seen causally before they can authorize an action.
