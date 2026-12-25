@@ -24,7 +24,7 @@ final class BagatelleBackupCodec {
   static const _maxBackupBytes = 32 * 1024 * 1024;
 
   Future<BagatelleBackupSnapshot> export(
-    LedgerRepository ledger,
+    GroupLedgerStore ledger,
     GroupId groupId,
   ) async {
     final local = await ledger.readLocalGroup(groupId);
@@ -67,7 +67,7 @@ final class BagatelleBackupCodec {
   Future<void> importAndMerge(
     Uint8List bytes, {
     required GroupId groupId,
-    required LedgerRepository ledger,
+    required GroupLedgerStore ledger,
   }) async {
     final decoded = await _decode(bytes, groupId);
     await ledger.merge(decoded.entries);

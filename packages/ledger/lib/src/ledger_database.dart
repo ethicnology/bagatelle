@@ -11,6 +11,8 @@ import 'native_ledger_stub.dart'
     if (dart.library.io) 'native_ledger_io.dart'
     as native;
 
+part 'memory_ledger_store.dart';
+
 /// Caller owns the path and key on native, or acquires its persistent Web
 /// writer lock before handing off a Web executor. This owns the executor.
 final class LedgerDatabase {
@@ -103,11 +105,37 @@ final class StoredLedgerOp {
   Map<CommitmentFieldId, FieldOpening> get openings => entry.openings;
 }
 
-final class LedgerRepository {
+abstract interface class GroupLedgerStore {
+  String get instanceUuid;
+  Future<void> close();
+  Future<void> saveLocalGroup(LocalLedgerGroup group);
+  Future<LocalLedgerGroup?> readLocalGroup(GroupId id);
+  Future<List<LocalLedgerGroup>> listGroups();
+  Future<void> append(
+    SignedLedgerOp op, {
+    Map<CommitmentFieldId, FieldOpening> openings,
+  });
+  Future<void> merge(Iterable<LedgerOpEntry> entries);
+  Future<List<StoredLedgerOp>> readOps(
+    GroupId groupId, {
+    int afterLocalSeq,
+    int? limit,
+  });
+  Future<GroupProjection> project(GroupId id);
+}
+
+final class LedgerRepository implements GroupLedgerStore {
   LedgerRepository(this.database);
   final LedgerDatabase database;
   _LedgerSql get _sql => database._sql;
 
+  @override
+  String get instanceUuid => database.ledgerInstanceUuid;
+
+  @override
+  Future<void> close() => database.close();
+
+  @override
   Future<void> saveLocalGroup(LocalLedgerGroup group) => _sql.customStatement(
     '''INSERT INTO groups
         (group_id, local_title, charter_json, local_private_refs_json, created_at_utc_min)
@@ -124,6 +152,7 @@ final class LedgerRepository {
     ],
   );
 
+  @override
   Future<LocalLedgerGroup?> readLocalGroup(GroupId id) async {
     final row = await _sql
         .customSelect(
@@ -131,21 +160,34 @@ final class LedgerRepository {
           variables: [Variable(id.toHex())],
         )
         .getSingleOrNull();
-    if (row == null) return null;
-    return LocalLedgerGroup(
-      groupId: id,
-      localTitle: row.read<String>('local_title'),
-      charterJson: row.read<String>('charter_json'),
-      localPrivateRefsJson: row.read<String>('local_private_refs_json'),
-      createdAtUtcMinute: row.read<int>('created_at_utc_min'),
-    );
+    return row == null ? null : _decodeGroup(row);
   }
 
+  @override
+  Future<List<LocalLedgerGroup>> listGroups() async => List.unmodifiable(
+    (await _sql
+            .customSelect(
+              'SELECT * FROM groups ORDER BY created_at_utc_min, group_id',
+            )
+            .get())
+        .map(_decodeGroup),
+  );
+
+  LocalLedgerGroup _decodeGroup(QueryRow row) => LocalLedgerGroup(
+    groupId: GroupId.fromHex(row.read<String>('group_id')),
+    localTitle: row.read<String>('local_title'),
+    charterJson: row.read<String>('charter_json'),
+    localPrivateRefsJson: row.read<String>('local_private_refs_json'),
+    createdAtUtcMinute: row.read<int>('created_at_utc_min'),
+  );
+
+  @override
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
   }) => merge([LedgerOpEntry(op, openings: openings)]);
 
+  @override
   Future<void> merge(Iterable<LedgerOpEntry> entries) async {
     final byGroup = <GroupId, List<LedgerOpEntry>>{};
     for (final entry in entries.toList()) {
@@ -222,6 +264,7 @@ final class LedgerRepository {
 
   /// Read/export in journal order. Storage masks are always enforced even if
   /// a caller reads a page without the corresponding redaction core in it.
+  @override
   Future<List<StoredLedgerOp>> readOps(
     GroupId groupId, {
     int afterLocalSeq = 0,
@@ -267,6 +310,7 @@ final class LedgerRepository {
     );
   }
 
+  @override
   Future<GroupProjection> project(GroupId id) async =>
       GroupProjector.project((await readOps(id)).map((stored) => stored.op));
 }

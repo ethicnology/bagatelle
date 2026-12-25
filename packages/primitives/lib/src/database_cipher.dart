@@ -14,6 +14,12 @@ final class DatabaseKey32 {
   DatabaseKey32._(this._hex);
 
   final String _hex;
+
+  /// Returns an independent copy for adapters importing raw database keys.
+  Uint8List copyBytes() => Uint8List.fromList([
+    for (var i = 0; i < _hex.length; i += 2)
+      int.parse(_hex.substring(i, i + 2), radix: 16),
+  ]);
 }
 
 /// Keys a freshly opened native handle before any schema access or migration.
