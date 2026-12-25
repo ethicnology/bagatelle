@@ -65,13 +65,15 @@ class GroupIo {
       mimeType: 'application/octet-stream',
       name: name,
     );
-    try {
-      final location = await getSaveLocation(suggestedName: name);
-      if (location == null) return false;
-      await file.saveTo(location.path);
-      return true;
-    } on UnsupportedError {
-      // Mobile file selectors can delegate export to the system share sheet.
+    if (!platformIsAndroid) {
+      try {
+        final location = await getSaveLocation(suggestedName: name);
+        if (location == null) return false;
+        await file.saveTo(location.path);
+        return true;
+      } on UnsupportedError {
+        // Mobile file selectors can delegate export to the system share sheet.
+      }
     }
     final result = await SharePlus.instance.share(
       ShareParams(
@@ -80,7 +82,9 @@ class GroupIo {
         sharePositionOrigin: origin,
       ),
     );
-    return result.status == ShareResultStatus.success;
+    return platformIsAndroid
+        ? result.status != ShareResultStatus.dismissed
+        : result.status == ShareResultStatus.success;
   }
 
   Future<Uint8List?> openBackup() async {
@@ -89,16 +93,29 @@ class GroupIo {
         XTypeGroup(
           label: 'Bagatelle',
           extensions: ['bagatelle'],
+          mimeTypes: ['application/octet-stream'],
           uniformTypeIdentifiers: ['public.data'],
           webWildCards: ['.bagatelle'],
         ),
       ],
     );
     if (file == null) return null;
-    if (await file.length() > 64 * 1024 * 1024) {
-      throw const FormatException('Backup is larger than its size budget');
+    try {
+      const maxBackupBytes = 64 * 1024 * 1024;
+      final length = await file.length();
+      if (length <= 0 || length > maxBackupBytes) {
+        throw const FormatException('Invalid backup size');
+      }
+      // The backup codec authenticates and validates the actual file contents.
+      // Android content providers may change the filename extension.
+      final bytes = await file.readAsBytes();
+      if (bytes.length != length) {
+        throw const FormatException('Backup changed while reading');
+      }
+      return bytes;
+    } finally {
+      if (platformIsAndroid) await platformRemovePickedBackupCopy(file.path);
     }
-    return file.readAsBytes();
   }
 }
 
@@ -156,6 +173,7 @@ class _GroupScreenState extends State<GroupScreen> {
   Currency? _spotCurrency;
   Timer? _maintenance;
   bool _backfilling = false;
+  bool _backfillAgain = false;
   int _refreshSerial = 0;
 
   @override
@@ -291,24 +309,45 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _backfill() async {
-    final data = _data;
     final id = _group;
-    if (data == null || id == null || data.me == null || _backfilling) return;
+    if (id == null || !_canWrite) return;
+    if (_backfilling) {
+      _backfillAgain = true;
+      return;
+    }
     _backfilling = true;
     try {
-      for (final row in data.projection.provisionalExpenses) {
+      final projection = await workspace.ledger.project(id);
+      if (!mounted || _group != id) return;
+      // Two-pocket expenses can use T0 for savings analytics even though
+      // missing rates never make their fiat balances provisional.
+      final pending = {
+        for (final expense in projection.provisionalExpenses) expense.opId,
+        for (final line in projection.timeTravelSummary(null))
+          if (line.pocket != Pocket.sats &&
+              line.t0Rate?.finality != RateFinality.finalized)
+            line.opId,
+      };
+      for (final row in projection.orderedOps) {
+        if (!pending.contains(row.opId)) continue;
         final expense = row.payload as ExpenseAdded;
+        if (expense.pocket == Pocket.sats ||
+            expense.t0Rate?.finality == RateFinality.finalized ||
+            projection.finalizedExpenseRates.containsKey(row.opId)) {
+          continue;
+        }
         final quote = await historicalRate(
           workspace,
           expense.pocket.currency,
           expense.occurredAtUtcMinute,
+          timeout: const Duration(seconds: 12),
         );
         if (!mounted || _group != id) return;
         if (quote?.finality == RateFinality.finalized) {
           final latest = await workspace.ledger.project(id);
-          if (!latest.provisionalExpenses.any(
-            (item) => item.opId == row.opId,
-          )) {
+          if (!mounted || _group != id) return;
+          if (latest.voidedOpIds.contains(row.opId) ||
+              latest.finalizedExpenseRates.containsKey(row.opId)) {
             continue;
           }
           await workspace.append(
@@ -321,6 +360,10 @@ class _GroupScreenState extends State<GroupScreen> {
       // Retained provisional expenses are retried on the next maintenance tick.
     } finally {
       _backfilling = false;
+      if (_backfillAgain) {
+        _backfillAgain = false;
+        if (mounted) unawaited(_backfill());
+      }
     }
   }
 
@@ -397,9 +440,12 @@ class _GroupScreenState extends State<GroupScreen> {
                   color: type.colors.field,
                   border: Border(top: BorderSide(color: type.colors.hairline)),
                 ),
-                child: DefaultTextStyle(
-                  style: type.body,
-                  child: content(context),
+                child: SafeArea(
+                  top: false,
+                  child: DefaultTextStyle(
+                    style: type.body,
+                    child: Builder(builder: content),
+                  ),
                 ),
               );
             },

@@ -228,34 +228,36 @@ class _RelayFormState extends State<_RelayForm> {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        KitSheetHeader(
-          title: 'Relais Nostr',
-          onDismiss: () => Navigator.pop(context),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: KitTextInput(
-            controller: _controller,
-            label: 'Adresses wss:// séparées par des virgules',
-            onChanged: (_) {
-              if (_error != null) setState(() => _error = null);
-            },
+    child: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          KitSheetHeader(
+            title: 'Relais Nostr',
+            onDismiss: () => Navigator.pop(context),
           ),
-        ),
-        if (_error case final error?)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Semantics(liveRegion: true, child: Text(error)),
+            padding: const EdgeInsets.all(16),
+            child: KitTextInput(
+              controller: _controller,
+              label: 'Adresses wss:// séparées par des virgules',
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
+            ),
           ),
-        KitTextControl(
-          'Enregistrer les relais',
-          primary: true,
-          onTap: _saving ? null : () => unawaited(_submit()),
-        ),
-      ],
+          if (_error case final error?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Semantics(liveRegion: true, child: Text(error)),
+            ),
+          KitTextControl(
+            'Enregistrer les relais',
+            primary: true,
+            onTap: _saving ? null : () => unawaited(_submit()),
+          ),
+        ],
+      ),
     ),
   );
 }

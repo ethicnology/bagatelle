@@ -1,5 +1,34 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+
+bool get platformIsAndroid => Platform.isAndroid;
+
+Future<void> platformRemovePickedBackupCopy(String path) async {
+  try {
+    final file = File(path);
+    final parent = file.parent;
+    final cache = await getTemporaryDirectory();
+    // file_selector_android owns only these app-cache copies. Never delete
+    // the original or a file from another cache location.
+    if (await parent.parent.resolveSymbolicLinks() !=
+            await cache.resolveSymbolicLinks() ||
+        !RegExp(r'[/\\][0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
+            .hasMatch(parent.path) ||
+        await FileSystemEntity.type(parent.path, followLinks: false) !=
+            FileSystemEntityType.directory ||
+        await FileSystemEntity.type(path, followLinks: false) !=
+            FileSystemEntityType.file) {
+      return;
+    }
+    await file.delete();
+    await parent.delete();
+  } on Exception {
+    // Best effort: a cache cleanup error must not hide the import result.
+  }
+}
 
 bool get platformCanShareSummary => switch (defaultTargetPlatform) {
   TargetPlatform.android || TargetPlatform.iOS || TargetPlatform.macOS => true,

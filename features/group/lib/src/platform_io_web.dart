@@ -12,6 +12,10 @@ external void _downloadBackup(JSUint8Array bytes, JSString name);
 
 bool get platformCanShareSummary => _navigatorShare != null;
 
+const platformIsAndroid = false;
+
+Future<void> platformRemovePickedBackupCopy(String path) async {}
+
 Future<void> platformCopy(String text) async {
   await _copy(text.toJS).toDart;
 }
