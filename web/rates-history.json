@@ -1,0 +1,31 @@
+{
+  "generatedAtUtc": "2000-01-01T12:00:00Z",
+  "provisional": true,
+  "fixture": true,
+  "hourly": [
+    {
+      "observedAtUtc": "2000-01-01T11:00:00Z",
+      "btcUsd": "49500.00",
+      "rates": {
+        "EUR": "0.90",
+        "CAD": "1.35",
+        "CHF": "0.88",
+        "GBP": "0.76",
+        "CRC": "510.00",
+        "JPY": "150.00"
+      }
+    },
+    {
+      "observedAtUtc": "2000-01-01T12:00:00Z",
+      "btcUsd": "50000.00",
+      "rates": {
+        "EUR": "0.90",
+        "CAD": "1.35",
+        "CHF": "0.88",
+        "GBP": "0.76",
+        "CRC": "510.00",
+        "JPY": "150.00"
+      }
+    }
+  ]
+}

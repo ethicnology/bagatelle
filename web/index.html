@@ -1,6 +1,46 @@
 <!DOCTYPE html>
 <html>
 <head>
+  <script>
+    (() => {
+      let initialFragment = window.location.hash.slice(1) || null;
+      if (initialFragment !== null) {
+        window.history.replaceState(
+          window.history.state, '', window.location.pathname + window.location.search
+        );
+      }
+
+      window.__bagatelleConsumeInitialFragment = function() {
+        const fragment = initialFragment;
+        initialFragment = null;
+        return fragment;
+      };
+
+      // A present API is not proof that it works in this browser session.
+      const available = (probe) => {
+        try {
+          return Boolean(probe());
+        } catch {
+          return false;
+        }
+      };
+      window.__bagatelleProbeWebCapabilities = function() {
+        return {
+          secureContext: window.isSecureContext === true,
+          subtleCrypto: available(() => window.crypto?.subtle),
+          indexedDb: available(() => window.indexedDB?.open),
+          webLocks: available(() => window.navigator.locks?.request),
+          opfs: available(() => window.navigator.storage?.getDirectory)
+        };
+      };
+    })();
+  </script>
+  <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#000000">
+  <style>
+    html, body { background: #000000; }
+  </style>
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
@@ -16,9 +56,8 @@
   -->
   <base href="$FLUTTER_BASE_HREF">
 
-  <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Split expenses with Bagatelle.">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -35,13 +74,13 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="bagatelle">
+  <meta name="apple-mobile-web-app-title" content="Bagatelle">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>bagatelle</title>
+  <title>Bagatelle</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
