@@ -69,7 +69,29 @@ void securityCases(void Function(String, void Function()) check) {
     final change = sign(root, _member(bob, 5), author: 4, minute: 102);
     final stale = sign(root, _member(bob, 6), author: 4, minute: 103);
     final view = GroupProjector.project([stale, root, change]);
-    same(view.members[bob]?.authorXOnlyPubkeyHex, pubkey(5));
+    final winner = change.opId.compareTo(stale.opId) < 0 ? change : stale;
+    same(
+      view.members[bob]?.authorXOnlyPubkeyHex,
+      (winner.payload as MemberUpserted).member.authorXOnlyPubkeyHex,
+    );
+  });
+
+  check('competing same-state claims use op ID, not HLC', () {
+    final root = genesis(inviteeBound: false);
+    final early = sign(root, _member(bob, 4), author: 4, minute: 0);
+    final later = [
+      for (var minute = 101; minute < 117; minute++)
+        sign(root, _member(bob, 5), author: 5, minute: minute),
+    ].firstWhere((op) => op.opId.compareTo(early.opId) < 0);
+    for (final ops in [
+      [early, later, root],
+      [root, later, early],
+    ]) {
+      same(
+        GroupProjector.project(ops).members[bob]?.authorXOnlyPubkeyHex,
+        pubkey(5),
+      );
+    }
   });
 
   check('only the creator’s causally current key can add member slots', () {
