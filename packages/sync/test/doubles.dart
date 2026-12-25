@@ -19,7 +19,7 @@ String pubkey(int value) => encodeLowerHex(
   const Secp256k1Adapter().deriveXOnlyPubkey(fixtureScalar(value)),
 );
 
-SignedLedgerOp genesis() {
+SignedLedgerOp genesis({bool inviteeReserved = false}) {
   final hlc = CoarseHlc(100, 0);
   return LedgerOpCodec.sign(
     hlc: hlc,
@@ -32,7 +32,8 @@ SignedLedgerOp genesis() {
         LedgerMemberSpec(
           id: bob,
           defaultWeight: 2,
-          authorXOnlyPubkeyHex: pubkey(4),
+          authorXOnlyPubkeyHex: inviteeReserved ? null : pubkey(4),
+          claimXOnlyPubkeyHex: inviteeReserved ? pubkey(4) : null,
         ),
       ],
       hlc: hlc,

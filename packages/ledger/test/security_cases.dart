@@ -15,6 +15,151 @@ MemberUpserted _member(MemberId id, [int? key, int weight = 1]) =>
     );
 
 void securityCases(void Function(String, void Function()) check) {
+  check('claim-only keys cannot post or alter financial operations', () {
+    final root = genesis(inviteeReserved: true);
+    final tab = sign(root, expense(payer: bob, amount: BigInt.from(100)));
+    final record = sign(root, settlement(1, reverse: true));
+    final byReservation = [
+      sign(root, expense(payer: bob, amount: BigInt.one), author: 4),
+      sign(root, settlement(2), author: 4),
+      sign(root, SettlementConfirmed(settlementOpId: record.opId), author: 4),
+      sign(root, OpVoided(targetOpId: tab.opId), author: 4),
+      sign(
+        root,
+        SettlementConfirmed(settlementOpId: record.opId),
+        author: 4,
+        parents: [record],
+      ),
+      sign(root, OpVoided(targetOpId: tab.opId), author: 4, parents: [tab]),
+    ];
+    final before = GroupProjector.project([root, tab, record]);
+    final after = GroupProjector.project([root, ...byReservation, tab, record]);
+    same(after.settlements.length, 1);
+    same(
+      after.settlements.values.single.verificationStatus,
+      before.settlements.values.single.verificationStatus,
+    );
+    same(after.voidedOpIds.isEmpty, true);
+    same(
+      balance(after, alice, Pocket.sats),
+      balance(before, alice, Pocket.sats),
+    );
+    same(after.members[bob]?.authorXOnlyPubkeyHex, null);
+    final claim = sign(root, _member(bob, 5, 2), author: 4);
+    final bill = sign(
+      root,
+      expense(payer: bob, amount: BigInt.two),
+      author: 5,
+      parents: [claim],
+    );
+    final rotated = GroupProjector.project([bill, root, claim]);
+    same(rotated.members[bob]?.authorXOnlyPubkeyHex, pubkey(5));
+    same(rotated.members[bob]?.claimXOnlyPubkeyHex, null);
+    final reuse = sign(root, _member(carol, 4));
+    final self = sign(root, _member(bob, 4, 2), author: 4);
+    final noReuse = GroupProjector.project([reuse, self, root]);
+    same(noReuse.members[carol], null);
+    same(noReuse.members[bob]?.authorXOnlyPubkeyHex, null);
+  });
+
+  check('genesis encodes only one key role per member', () {
+    final root = genesis(inviteeReserved: true);
+    final decoded = LedgerOpCodec.decode(
+      root.unsignedCoreBytes,
+      declaredOpId: root.opId,
+      signatureHex: root.signatureHex,
+    );
+    final slot = (decoded.payload as GroupCreated).members.last;
+    same(decoded.opId, root.opId);
+    same(slot.authorXOnlyPubkeyHex, null);
+    same(slot.claimXOnlyPubkeyHex, pubkey(4));
+    invalid(
+      () => LedgerMemberSpec(
+        id: bob,
+        authorXOnlyPubkeyHex: pubkey(5),
+        claimXOnlyPubkeyHex: pubkey(4),
+      ),
+    );
+    invalid(
+      () => LedgerMemberSpec(
+        id: bob,
+        claimXOnlyPubkeyHex: pubkey(4).toUpperCase(),
+      ),
+    );
+  });
+
+  check('transitive creator witness wins over a smaller sibling claim', () {
+    final root = genesis(inviteeReserved: true);
+    final joined = sign(root, _member(bob, 5, 2), author: 4);
+    final sibling = [
+      for (var minute = 102; minute < 134; minute++)
+        sign(root, _member(bob, 6, 2), author: 4, minute: minute),
+    ].firstWhere((op) => op.opId.compareTo(joined.opId) < 0);
+    final bridge = sign(
+      root,
+      expense(payer: bob, amount: BigInt.two),
+      author: 5,
+      parents: [joined],
+    );
+    final witness = sign(root, expense(amount: BigInt.one), parents: [bridge]);
+    final rivalView = GroupProjector.project([root, joined, sibling]);
+    same(rivalView.members[bob]?.authorXOnlyPubkeyHex, pubkey(6));
+    final view = GroupProjector.project([
+      sibling,
+      bridge,
+      witness,
+      joined,
+      root,
+    ]);
+    same(view.members[bob]?.authorXOnlyPubkeyHex, pubkey(5));
+    final secondWitness = sign(
+      root,
+      expense(amount: BigInt.one),
+      parents: [sibling],
+    );
+    same(
+      GroupProjector.project([
+        root,
+        joined,
+        sibling,
+        bridge,
+        witness,
+        secondWitness,
+      ]).members[bob]?.authorXOnlyPubkeyHex,
+      pubkey(6),
+    );
+    final rotatedCreator = sign(root, _member(alice, 7));
+    final staleWitness = sign(
+      root,
+      expense(amount: BigInt.one),
+      parents: [rotatedCreator, bridge],
+    );
+    final afterRotation = [
+      root,
+      joined,
+      sibling,
+      bridge,
+      rotatedCreator,
+      staleWitness,
+    ];
+    same(
+      GroupProjector.project(afterRotation).members[bob]?.authorXOnlyPubkeyHex,
+      pubkey(6),
+    );
+    final liveWitness = sign(
+      root,
+      expense(amount: BigInt.one),
+      author: 7,
+      parents: [rotatedCreator, bridge],
+    );
+    same(
+      GroupProjector.project([...afterRotation, liveWitness])
+          .members[bob]
+          ?.authorXOnlyPubkeyHex,
+      pubkey(5),
+    );
+  });
+
   check('genesis invitee can bind and author dependent expenses', () {
     final root = genesis(inviteeBound: false);
     final claim = sign(root, _member(bob, 4), author: 4);

@@ -23,6 +23,7 @@ SignedLedgerOp genesis({
   AccountingPolicy policy = AccountingPolicy.twoPocketFiatPreserved,
   bool bound = true,
   bool? inviteeBound,
+  bool inviteeReserved = false,
 }) {
   final hlc = CoarseHlc(100, 0);
   return LedgerOpCodec.sign(
@@ -35,7 +36,10 @@ SignedLedgerOp genesis({
         LedgerMemberSpec(
           id: bob,
           defaultWeight: 2,
-          authorXOnlyPubkeyHex: (inviteeBound ?? bound) ? pubkey(4) : null,
+          authorXOnlyPubkeyHex: !inviteeReserved && (inviteeBound ?? bound)
+              ? pubkey(4)
+              : null,
+          claimXOnlyPubkeyHex: inviteeReserved ? pubkey(4) : null,
         ),
         LedgerMemberSpec(
           id: alice,

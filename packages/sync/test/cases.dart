@@ -59,7 +59,7 @@ final List<Case> syncCases = [
 ];
 
 Future<void> _inviteClaims() async {
-  final root = genesis();
+  final root = genesis(inviteeReserved: true);
   final claim = fixtureScalar(4);
   final invite = GroupInvite(
     groupSecret32: seed,

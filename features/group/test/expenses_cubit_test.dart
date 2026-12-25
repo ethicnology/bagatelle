@@ -101,6 +101,64 @@ void main() {
     workspace.secrets.close();
   });
 
+  test(
+    'reserved claim signer cannot record a transfer before rotation',
+    () async {
+      final slot = MemberId('m1');
+      final link = await workspace.inviteLink(group, targetMemberId: slot);
+      final invite = InviteFragmentCodec.decode(link.fragment);
+      final claim = invite.takeSlotClaimSecret32()!;
+      try {
+        final transfer = LedgerOpCodec.sign(
+          groupId: group,
+          causalParents: [invite.genesis.opId],
+          hlc: CoarseHlc(workspace.nowMinute, 1),
+          secretKey32: claim,
+          payload: SettlementRecorded(
+            settlementId: 'c' * 32,
+            payerId: slot,
+            payeeId: MemberId('m0'),
+            pocket: Pocket.sats,
+            amountDischarged: BigInt.one,
+          ),
+        );
+        await workspace.ledger.append(transfer);
+        expect((await workspace.ledger.project(group)).settlements, isEmpty);
+      } finally {
+        claim.fillRange(0, claim.length, 0);
+      }
+    },
+  );
+
+  test(
+    'creator discards the stored reservation after observing a claim',
+    () async {
+      final slot = MemberId('m1');
+      final key = 'workspace.v1/${group.toHex()}/slotClaim/${slot.value}';
+      final stored = await workspace.secrets.read(key);
+      expect(stored != null, isTrue);
+      stored?.fillRange(0, stored.length, 0);
+      final joiner = _peer(InMemorySecretsStore());
+      addTearDown(() => _closePeer(joiner));
+      final invitation = await workspace.inviteLink(
+        group,
+        targetMemberId: slot,
+      );
+      await joiner.join(invitation.fragment);
+      final rows = await joiner.ledger.readOps(group);
+      await workspace.ledger.merge(rows.map((row) => row.entry));
+      await workspace.synchronize(group);
+      final remainder = await workspace.secrets.read(key);
+      remainder?.fillRange(0, remainder.length, 0);
+      expect(remainder == null, isTrue);
+      expect(await workspace.inviteTargets(group), isNot(contains(slot)));
+      await expectLater(
+        workspace.inviteLink(group, targetMemberId: slot),
+        throwsStateError,
+      );
+    },
+  );
+
   blocTest<ExpensesCubit, ExpenseDraft>(
     'advance mode never includes the payer as beneficiary',
     build: () => cubit,
@@ -161,7 +219,7 @@ void main() {
           claim.authorXOnlyPubkeyHex,
           (projection.genesis!.payload as GroupCreated).members
               .singleWhere((slot) => slot.id == member)
-              .authorXOnlyPubkeyHex,
+              .claimXOnlyPubkeyHex,
         );
         expect(
           projection.members[member]?.authorXOnlyPubkeyHex,
@@ -193,10 +251,11 @@ void main() {
   test('ordinary genesis reserves distinct invite seats', () async {
     final projection = await workspace.ledger.project(group);
     final members = projection.members;
-    final inviteeKey = members[MemberId('m1')]?.authorXOnlyPubkeyHex;
+    final inviteeKey = members[MemberId('m1')]?.claimXOnlyPubkeyHex;
+    expect(members[MemberId('m1')]?.authorXOnlyPubkeyHex, isNull);
     expect(inviteeKey, isNotNull);
     expect(inviteeKey, isNot(members[MemberId('m0')]?.authorXOnlyPubkeyHex));
-    expect(inviteeKey, isNot(members[MemberId('m2')]?.authorXOnlyPubkeyHex));
+    expect(inviteeKey, isNot(members[MemberId('m2')]?.claimXOnlyPubkeyHex));
     expect(
       inviteeKey,
       isNot(await workspace.memberPublicKey(group, MemberId('m1'))),
@@ -234,10 +293,10 @@ void main() {
       signer.fillRange(0, signer.length, 0);
     }
     expect(
-      (await sibling.ledger.project(group)).members[m1]?.authorXOnlyPubkeyHex,
+      (await sibling.ledger.project(group)).members[m1]?.claimXOnlyPubkeyHex,
       (genesis.payload as GroupCreated).members
           .singleWhere((member) => member.id == m1)
-          .authorXOnlyPubkeyHex,
+          .claimXOnlyPubkeyHex,
     );
   });
 
