@@ -178,6 +178,9 @@ abstract final class GroupProjector {
     final genesis = dag.genesis;
     final created = genesis?.payload as GroupCreated?;
     final membership = _Membership(dag, created);
+    for (final op in dag.bindingOrder) {
+      membership.upsert(op, (op.payload as MemberUpserted).member);
+    }
     final validExpenses = <OpId, SignedLedgerOp>{};
     final expenseAuthors = <OpId, MemberId>{};
     final requests = <String, SignedLedgerOp>{};
@@ -187,8 +190,6 @@ abstract final class GroupProjector {
     final finalizations = <OpId, List<SignedLedgerOp>>{};
     for (final op in dag.ordered) {
       switch (op.payload) {
-        case MemberUpserted(:final member):
-          membership.upsert(op, member);
         case ExpenseAdded(:final payerId, :final participants):
           final author = membership.authorAt(op);
           if (author != null &&
@@ -505,6 +506,14 @@ final class _Dag {
     final ready = SplayTreeSet<SignedLedgerOp>(
       (a, b) => a.hlc.compareOp(a.opId, b.hlc, b.opId),
     );
+    final bindingReady = SplayTreeSet<SignedLedgerOp>((a, b) {
+      final aBinds = a.payload is MemberUpserted;
+      final bBinds = b.payload is MemberUpserted;
+      // Drain ordinary causal parents first so they cannot make a claim
+      // appear later than its siblings. Compare eligible bindings by ID.
+      if (aBinds != bBinds) return aBinds ? 1 : -1;
+      return a.opId.compareTo(b.opId);
+    });
     for (final op in ops) {
       groupId ??= op.groupId;
       if (op.groupId != groupId) {
@@ -520,28 +529,43 @@ final class _Dag {
         genesis = op;
       }
       indegree[op.opId] = op.causalParents.length;
-      if (op.causalParents.isEmpty) ready.add(op);
+      if (op.causalParents.isEmpty) {
+        ready.add(op);
+        bindingReady.add(op);
+      }
       for (final parent in op.causalParents) {
         children.putIfAbsent(parent, () => []).add(op);
       }
     }
-    while (ready.isNotEmpty) {
-      final op = ready.first;
-      ready.remove(op);
-      ordered.add(op);
-      indegree.remove(op.opId);
-      for (final child in children[op.opId] ?? const <SignedLedgerOp>[]) {
-        final remaining = indegree[child.opId]! - 1;
-        indegree[child.opId] = remaining;
-        if (remaining == 0) ready.add(child);
+    void visit(
+      SplayTreeSet<SignedLedgerOp> queue,
+      Map<OpId, int> remainingParents,
+      void Function(SignedLedgerOp) emit,
+    ) {
+      while (queue.isNotEmpty) {
+        final op = queue.first;
+        queue.remove(op);
+        emit(op);
+        remainingParents.remove(op.opId);
+        for (final child in children[op.opId] ?? const <SignedLedgerOp>[]) {
+          final remaining = remainingParents[child.opId]! - 1;
+          remainingParents[child.opId] = remaining;
+          if (remaining == 0) queue.add(child);
+        }
       }
     }
+
+    visit(bindingReady, Map.of(indegree), (op) {
+      if (op.payload is MemberUpserted) bindingOrder.add(op);
+    });
+    visit(ready, indegree, ordered.add);
     pending.addAll(indegree.keys);
   }
 
   SignedLedgerOp? genesis;
   final byId = <OpId, SignedLedgerOp>{};
   final ordered = <SignedLedgerOp>[];
+  final bindingOrder = <SignedLedgerOp>[];
   final pending = <OpId>{};
 
   bool precedes(OpId ancestor, SignedLedgerOp op) {
@@ -609,8 +633,8 @@ final class _Membership {
         return;
       }
     } else {
-      // Among competing binding edits, the first in deterministic DAG order
-      // wins. A writer cannot omit that edit to reopen a slot or rekey it.
+      // Competing edits from the same causal state are ordered by op ID, not
+      // by the client clock. Omitting the winner cannot reopen its old key.
       if (current[member.id]?.authorXOnlyPubkeyHex != priorKey) return;
       if (priorKey != null) {
         if (op.authorXOnlyPubkeyHex != priorKey || key == null) return;
