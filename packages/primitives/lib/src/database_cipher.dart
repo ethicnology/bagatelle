@@ -24,6 +24,11 @@ final class DatabaseKey32 {
 
 /// Keys a freshly opened native handle before any schema access or migration.
 ///
+/// The native SQLite3MC release gate requires `SELECT sqlite3mc_version()`
+/// to return a version starting with `SQLite3 Multiple Ciphers`, verified
+/// selection via `PRAGMA cipher = 'chacha20'`, and a forced schema read that
+/// fails with `SQLITE_NOTADB` when given the wrong key to an encrypted file.
+///
 /// [probeScalar] runs the version query on a disposable in-memory connection
 /// from the same SQLite build. Even a table-free `SELECT` on an existing
 /// encrypted file attempts to read its schema before the key is installed.

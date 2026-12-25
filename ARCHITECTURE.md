@@ -55,7 +55,7 @@ Primary Web pricing requires Bull to allow the production origin via CORS. The f
 
 ## Database isolation and replication
 
-Native `ledger.sqlite`, `sync.sqlite`, and `pricer.sqlite` each have one module-owned `DriftIsolate`, a separate key and independent WAL with `busy_timeout = 5000`. `tool/native_database.dart` documents the guarded opener: use the shared `DatabaseKey32`/`configureSqlite3Mc` contract from `primitives`, close on failure, delete only a newly created empty file, and pass only a successfully keyed handle to foreground-only, idempotent migrations. No worker may race startup migrations. See the cipher-gate discrepancy in [Security](SECURITY.md#platform-storage).
+Native `ledger.sqlite`, `sync.sqlite`, and `pricer.sqlite` each have one module-owned `DriftIsolate`, a separate key and independent WAL with `busy_timeout = 5000`. `tool/native_database.dart` documents the guarded opener: use the shared `DatabaseKey32`/`configureSqlite3Mc` contract from `primitives`, close on failure, delete only a newly created empty file, and pass only a successfully keyed handle to foreground-only, idempotent migrations. No worker may race startup migrations. See the SQLite3MC release gate in [Security](SECURITY.md#platform-storage).
 
 | Writer | Durability and ownership |
 | --- | --- |
