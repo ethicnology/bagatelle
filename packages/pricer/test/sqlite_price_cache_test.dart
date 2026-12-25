@@ -5,6 +5,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:decimal/decimal.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:pricer/pricer.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -48,6 +50,109 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     path = '${dir.path}/pricer.sqlite';
   });
+
+  test(
+    'upgrades an encrypted v1 store and honors Retry-After across reopens',
+    () async {
+      final key = _key(0x5a);
+      final old = openNativePricerCache(path, key);
+      final quote = _quote('42');
+      old.writeSpot(Currency.jpy, (snapshot: quote, expiresAtUtc: _observed));
+      old.writeHistorical(Currency.jpy, _minute, quote);
+      old.close();
+      final legacy = sqlite3.open(path);
+      final probe = sqlite3.openInMemory();
+      try {
+        configureSqlite3Mc(
+          key,
+          probeScalar: (sql) => _scalar(probe, sql),
+          queryScalar: (sql) => _scalar(legacy, sql),
+        );
+        legacy.execute('DROP TABLE IF EXISTS source_cooldowns;');
+        legacy.execute('UPDATE pricer_meta SET schema_version = 1;');
+      } finally {
+        probe.close();
+        legacy.close();
+      }
+
+      var now = _observed;
+      var requests = 0;
+      var failure = true;
+      final client = MockClient((request) async {
+        requests++;
+        if (failure) {
+          return http.Response('', 429, headers: {'retry-after': '120'});
+        }
+        if (request.method == 'POST') {
+          return http.Response(
+            '{"jsonrpc":"2.0","id":"getRate","result":{"indexPrice":4200,"precision":2}}',
+            200,
+          );
+        }
+        return http.Response(
+          '{"base":"USD","date":"2026-12-21","rates":{"JPY":151}}',
+          200,
+        );
+      });
+      addTearDown(client.close);
+
+      Future<void> withCache(
+        Future<void> Function(PricerRepository, NativePriceCache) test,
+      ) async {
+        final cache = openNativePricerCache(path, key);
+        try {
+          await test(
+            PricerRepository(
+              bull: BullBitcoinPriceClient(client, now: () => now),
+              forex: ForexCascadeClient(client, now: () => now),
+              cache: cache,
+              now: () => now,
+            ),
+            cache,
+          );
+        } finally {
+          cache.close();
+        }
+      }
+
+      await withCache((repo, cache) async {
+        expect(
+          (await repo.resolveHistoricalAtT0(
+            Currency.jpy,
+            utcMinute: _minute,
+          ))?.btcToFiat,
+          quote.btcToFiat,
+        );
+        expect(
+          (await repo.resolveSpot(Currency.jpy))?.finality,
+          RateFinality.provisional,
+        );
+        expect(
+          (await repo.resolveSpot(Currency.jpy))?.finality,
+          RateFinality.provisional,
+        );
+        expect(requests, 1);
+      });
+      now = now.add(const Duration(seconds: 119));
+      await withCache((repo, cache) async {
+        expect(
+          (await repo.resolveSpot(Currency.jpy))?.finality,
+          RateFinality.provisional,
+        );
+        expect(requests, 1);
+      });
+      now = now.add(const Duration(seconds: 1));
+      failure = false;
+      await withCache((repo, cache) async {
+        expect(
+          (await repo.resolveSpot(Currency.jpy))?.finality,
+          RateFinality.finalized,
+        );
+        expect(requests, 3);
+        expect(cache.readCooldown('spot:JPY'), isNull);
+      });
+    },
+  );
 
   test('reopens exact encrypted quotes, and fails before migrations with another key', () {
     final key = _key(0x5a);

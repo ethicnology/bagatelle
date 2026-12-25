@@ -376,6 +376,7 @@ void main() {
           isNull,
         );
         offline = false;
+        now = now.add(const Duration(seconds: 30));
         final finalRate = await repo.resolveHistoricalAtT0(
           Currency.usd,
           utcMinute: _minute(_sunday),
@@ -390,6 +391,64 @@ void main() {
           ),
           same(finalRate),
         );
+      },
+    );
+
+    test(
+      'Forex Retry-After and consecutive failures gate a historical scope',
+      () async {
+        var requests = 0;
+        var now = _sunday;
+        var retryHeader = '45';
+        final client = MockClient((request) async {
+          requests++;
+          if (request.method == 'POST') return _rpc(request, _history);
+          return http.Response('', 503, headers: {'retry-after': retryHeader});
+        });
+        addTearDown(client.close);
+        String? snapshot;
+        final cache = SnapshotPriceCache(
+          initial: '[1,[],[]]',
+          persist: (value) async => snapshot = value,
+        );
+        PricerRepository repo(PriceCache prices) => PricerRepository(
+          bull: BullBitcoinPriceClient(client, now: () => now),
+          forex: ForexCascadeClient(client, now: () => now),
+          cache: prices,
+          now: () => now,
+        );
+        final minute = _minute(_sunday);
+        Future<RateSnapshot?> lookup(PricerRepository repo) =>
+            repo.resolveHistoricalAtT0(Currency.eur, utcMinute: minute);
+        expect(await lookup(repo(cache)), isNull);
+        expect(requests, 4);
+        await cache.close();
+        final reopened = SnapshotPriceCache(
+          initial: snapshot,
+          persist: (_) async {},
+        );
+        addTearDown(reopened.close);
+        final pricer = repo(reopened);
+        now = now.add(const Duration(seconds: 44));
+        await expectLater(
+          lookup(pricer),
+          throwsA(
+            isA<RateSourceException>().having(
+              (e) => e.retryAfter,
+              'remaining delay',
+              const Duration(seconds: 1),
+            ),
+          ),
+        );
+        expect(requests, 4);
+        now = now.add(const Duration(seconds: 1));
+        retryHeader = '1';
+        expect(await lookup(pricer), isNull);
+        expect(requests, 8);
+        expect(reopened.readCooldown('history:EUR:$minute'), (
+          failureCount: 2,
+          retryAtUtc: now.add(const Duration(minutes: 1)),
+        ));
       },
     );
 
