@@ -179,8 +179,10 @@ abstract final class GroupProjector {
     final created = genesis?.payload as GroupCreated?;
     final membership = _Membership(dag, created);
     final validExpenses = <OpId, SignedLedgerOp>{};
+    final expenseAuthors = <OpId, MemberId>{};
     final requests = <String, SignedLedgerOp>{};
-    final declarations = <OpId, _Settlement>{};
+    final declarations =
+        <OpId, ({_Settlement settlement, MemberId declarer})>{};
     final settlementKeys = <Object, _Settlement>{};
     final finalizations = <OpId, List<SignedLedgerOp>>{};
     for (final op in dag.ordered) {
@@ -188,18 +190,24 @@ abstract final class GroupProjector {
         case MemberUpserted(:final member):
           membership.upsert(op, member);
         case ExpenseAdded(:final payerId, :final participants):
-          if (membership.at(op, payerId) != null &&
+          final author = membership.authorAt(op);
+          if (author != null &&
+              membership.at(op, payerId) != null &&
               participants.every(
                 (share) => membership.at(op, share.memberId) != null,
               )) {
             validExpenses[op.opId] = op;
+            expenseAuthors[op.opId] = author;
           }
         case ExpenseRateFinalized(:final expenseOpId, :final rateSnapshot):
           final target = validExpenses[expenseOpId]?.payload as ExpenseAdded?;
-          if (target != null &&
+          if (membership.authorAt(op) != null &&
+              target != null &&
               target.pocket != Pocket.sats &&
               target.t0Rate?.finality != RateFinality.finalized &&
+              rateSnapshot.finality == RateFinality.finalized &&
               _matchesRate(target.pocket, rateSnapshot) &&
+              _withinFinalizationWindow(target, rateSnapshot) &&
               dag.precedes(expenseOpId, op)) {
             finalizations.putIfAbsent(expenseOpId, () => []).add(op);
           }
@@ -209,14 +217,17 @@ abstract final class GroupProjector {
           :final debtorId,
           :final pocket,
         ):
-          if (membership.at(op, creditorId) != null &&
+          if (membership.signedBy(op, creditorId) &&
               membership.at(op, debtorId) != null &&
               (created?.accountingPolicy != AccountingPolicy.satsStandardAtT0 ||
                   pocket == Pocket.sats)) {
             requests.putIfAbsent(requestId, () => op);
           }
         case final SettlementRecorded record:
-          if (membership.at(op, record.payerId) != null &&
+          final author = membership.authorAt(op);
+          if (author != null &&
+              (author == record.payerId || author == record.payeeId) &&
+              membership.at(op, record.payerId) != null &&
               membership.at(op, record.payeeId) != null &&
               (created?.accountingPolicy != AccountingPolicy.satsStandardAtT0 ||
                   record.pocket == Pocket.sats)) {
@@ -225,7 +236,7 @@ abstract final class GroupProjector {
               () => _Settlement(),
             );
             entry.declarations.add(op);
-            declarations[op.opId] = entry;
+            declarations[op.opId] = (settlement: entry, declarer: author);
           }
         default:
           break;
@@ -248,6 +259,36 @@ abstract final class GroupProjector {
     });
     final redacted = <OpId, Set<CommitmentFieldId>>{};
     final voided = <OpId>{};
+    final requestsByOp = {
+      for (final request in requests.values)
+        request.opId: (request.payload as SettlementRequested).creditorId,
+    };
+    bool canRemove(SignedLedgerOp op, SignedLedgerOp target) {
+      if (!dag.precedes(target.opId, op)) return false;
+      final author = membership.authorAt(op);
+      if (author == null) return false;
+      return switch (target.payload) {
+        ExpenseAdded(:final payerId) =>
+          expenseAuthors.containsKey(target.opId) &&
+              (expenseAuthors[target.opId] == author || payerId == author),
+        SettlementRecorded() => declarations[target.opId]?.declarer == author,
+        SettlementRequested() => requestsByOp[target.opId] == author,
+        _ => false,
+      };
+    }
+
+    bool isCounterparty(
+      SignedLedgerOp op,
+      OpId declarationId,
+      MemberId declarer,
+    ) {
+      final record = _record(dag.byId[declarationId]!);
+      return membership.signedBy(
+        op,
+        declarer == record.payerId ? record.payeeId : record.payerId,
+      );
+    }
+
     for (final op in dag.ordered) {
       switch (op.payload) {
         case SettlementConfirmed(
@@ -256,56 +297,52 @@ abstract final class GroupProjector {
         ):
           final binding = declarations[settlementOpId];
           if (binding == null || !dag.precedes(settlementOpId, op)) continue;
-          final declaration = dag.byId[settlementOpId]!;
-          if (!membership.isCounterparty(op, declaration)) continue;
+          if (!isCounterparty(op, settlementOpId, binding.declarer)) continue;
           final evidenceOp = dag.byId[acceptedEvidenceOpId];
           final acceptsEvidence =
               evidenceOp != null &&
-              declarations[acceptedEvidenceOpId] == binding &&
+              declarations[acceptedEvidenceOpId]?.settlement ==
+                  binding.settlement &&
               dag.precedes(acceptedEvidenceOpId!, op) &&
               _record(evidenceOp).evidence != null;
-          binding.events.add(
-            _SettlementEvent(op, acceptsEvidence: acceptsEvidence),
+          binding.settlement.events.add(
+            _SettlementEvent(
+              op,
+              settlementOpId,
+              acceptsEvidence: acceptsEvidence,
+            ),
           );
         case SettlementContested(:final settlementOpId):
           final binding = declarations[settlementOpId];
           if (binding != null &&
               dag.precedes(settlementOpId, op) &&
-              membership.isCounterparty(op, dag.byId[settlementOpId]!)) {
-            binding.events.add(_SettlementEvent(op));
+              isCounterparty(op, settlementOpId, binding.declarer)) {
+            binding.settlement.events.add(_SettlementEvent(op, settlementOpId));
           }
         case SettlementWithdrawn(:final settlementOpId):
           final binding = declarations[settlementOpId];
           if (binding != null &&
               dag.precedes(settlementOpId, op) &&
-              dag.byId[settlementOpId]!.authorXOnlyPubkeyHex ==
-                  op.authorXOnlyPubkeyHex) {
-            binding.events.add(_SettlementEvent(op));
+              membership.signedBy(op, binding.declarer)) {
+            binding.settlement.removed.add(settlementOpId);
           }
         case OpVoided(:final targetOpId):
           final target = dag.byId[targetOpId];
-          if (!_canRemove(dag, op, target)) continue;
-          final binding = declarations[targetOpId];
-          if (binding != null &&
-              binding
-                  .lifecycle((event) => dag.precedes(event.op.opId, op))
-                  .confirmed) {
-            continue;
+          if (target == null || !canRemove(op, target)) continue;
+          if (declarations[targetOpId] case final binding?) {
+            binding.settlement.removed.add(targetOpId);
+            binding.settlement.voided.add(targetOpId);
+          } else {
+            voided.add(targetOpId);
           }
-          if (target!.payload is! ExpenseAdded &&
-              target.payload is! SettlementRecorded &&
-              target.payload is! SettlementRequested) {
-            continue;
-          }
-          voided.add(targetOpId);
           redacted
               .putIfAbsent(targetOpId, () => {})
               .addAll(target.commitments.keys);
-          if (binding != null) binding.events.add(_SettlementEvent(op));
         case EvidenceRedacted(:final targetOpId, :final fieldId):
           final target = dag.byId[targetOpId];
-          if (_canRemove(dag, op, target) &&
-              target!.commitments.containsKey(fieldId)) {
+          if (target != null &&
+              canRemove(op, target) &&
+              target.commitments.containsKey(fieldId)) {
             redacted.putIfAbsent(targetOpId, () => {}).add(fieldId);
           }
         default:
@@ -379,7 +416,12 @@ abstract final class GroupProjector {
     final postedByRequest = <String, BigInt>{};
     final settlements = <OpId, ProjectedSettlement>{};
     for (final binding in settlementKeys.values) {
-      final settled = binding.result();
+      final confirmed = binding.isConfirmed;
+      final live = binding.declarations
+          .where((alias) => confirmed || !binding.removed.contains(alias.opId))
+          .toList();
+      final settled = binding.result(live, confirmed: confirmed);
+      if (!confirmed) voided.addAll(binding.voided);
       final declaration = settled.op;
       final record = settled.record;
       settlements[declaration.opId] = settled;
@@ -392,7 +434,7 @@ abstract final class GroupProjector {
         -record.amountDischarged,
       );
       final linkedRequests = <String>{};
-      for (final alias in binding.declarations) {
+      for (final alias in live) {
         final requestId = _record(alias).requestId;
         final requestOp = requests[requestId];
         if (requestId == null ||
@@ -520,11 +562,19 @@ final class _Membership {
     for (final member in created?.members ?? const <LedgerMemberSpec>[]) {
       current[member.id] = member;
       history[member.id] = [(dag.genesis!, member)];
+      if (member.authorXOnlyPubkeyHex case final key?) {
+        owners[key] = member.id;
+        if (key == dag.genesis!.authorXOnlyPubkeyHex) creatorId = member.id;
+      }
     }
   }
   final _Dag dag;
+  MemberId? creatorId;
   final current = <MemberId, LedgerMemberSpec>{};
   final history = <MemberId, List<(SignedLedgerOp, LedgerMemberSpec)>>{};
+  // A key cannot cross slots, even after rekeying: concurrent branches may
+  // still rely on its old binding. Causal checks below decide when it is live.
+  final owners = <String, MemberId>{};
 
   LedgerMemberSpec? at(SignedLedgerOp op, MemberId id) {
     final records = history[id];
@@ -535,39 +585,48 @@ final class _Membership {
     return null;
   }
 
+  bool signedBy(SignedLedgerOp op, MemberId id) =>
+      at(op, id)?.authorXOnlyPubkeyHex == op.authorXOnlyPubkeyHex;
+
+  MemberId? authorAt(SignedLedgerOp op) {
+    final member = owners[op.authorXOnlyPubkeyHex];
+    return member != null && signedBy(op, member) ? member : null;
+  }
+
   void upsert(SignedLedgerOp op, LedgerMemberSpec member) {
     final prev = at(op, member.id);
-    if (op.authorXOnlyPubkeyHex != dag.genesis?.authorXOnlyPubkeyHex &&
-        op.authorXOnlyPubkeyHex != prev?.authorXOnlyPubkeyHex) {
+    final priorKey = prev?.authorXOnlyPubkeyHex;
+    final key = member.authorXOnlyPubkeyHex;
+    if (prev == null) {
+      // Only the creator can add a slot. A bearer invite can claim an
+      // existing slot, but cannot create new roles or add arbitrary seats.
+      final creator = creatorId;
+      if (current.containsKey(member.id) ||
+          creator == null ||
+          current[creator]?.authorXOnlyPubkeyHex != op.authorXOnlyPubkeyHex ||
+          !signedBy(op, creator)) {
+        return;
+      }
+    } else {
+      // Among competing binding edits, the first in deterministic DAG order
+      // wins. A writer cannot omit that edit to reopen a slot or rekey it.
+      if (current[member.id]?.authorXOnlyPubkeyHex != priorKey) return;
+      if (priorKey != null) {
+        if (op.authorXOnlyPubkeyHex != priorKey || key == null) return;
+      } else if (key != null) {
+        if (op.authorXOnlyPubkeyHex != key) return;
+      } else if (authorAt(op) == null) {
+        return;
+      }
+    }
+    if (key != null && owners.putIfAbsent(key, () => member.id) != member.id) {
       return;
     }
+
     current[member.id] = member;
     history.putIfAbsent(member.id, () => []).add((op, member));
   }
-
-  bool isCounterparty(SignedLedgerOp op, SignedLedgerOp declaration) {
-    if (op.authorXOnlyPubkeyHex == declaration.authorXOnlyPubkeyHex) {
-      return false;
-    }
-    final record = _record(declaration);
-    final payerKey = at(declaration, record.payerId)?.authorXOnlyPubkeyHex;
-    final payeeKey = at(declaration, record.payeeId)?.authorXOnlyPubkeyHex;
-    if (payerKey == declaration.authorXOnlyPubkeyHex) {
-      return at(op, record.payeeId)?.authorXOnlyPubkeyHex ==
-          op.authorXOnlyPubkeyHex;
-    }
-    if (payeeKey == declaration.authorXOnlyPubkeyHex) {
-      return at(op, record.payerId)?.authorXOnlyPubkeyHex ==
-          op.authorXOnlyPubkeyHex;
-    }
-    return false;
-  }
 }
-
-bool _canRemove(_Dag dag, SignedLedgerOp op, SignedLedgerOp? target) =>
-    target != null &&
-    target.authorXOnlyPubkeyHex == op.authorXOnlyPubkeyHex &&
-    dag.precedes(target.opId, op);
 
 SettlementRecorded _record(SignedLedgerOp op) =>
     op.payload as SettlementRecorded;
@@ -594,50 +653,43 @@ Object _settlementKey(SignedLedgerOp op, SettlementRecorded record) {
 }
 
 final class _SettlementEvent {
-  const _SettlementEvent(this.op, {this.acceptsEvidence = false});
+  const _SettlementEvent(
+    this.op,
+    this.targetId, {
+    this.acceptsEvidence = false,
+  });
   final SignedLedgerOp op;
+  final OpId targetId;
   final bool acceptsEvidence;
 }
 
 final class _Settlement {
   final declarations = <SignedLedgerOp>[];
   final events = <_SettlementEvent>[];
+  final removed = <OpId>{};
+  final voided = <OpId>{};
 
-  ({bool confirmed, bool closed, String? contest}) lifecycle(
-    bool Function(_SettlementEvent) include,
-  ) {
-    var confirmed = false;
-    var closed = false;
-    String? contest;
-    for (final event in events.where(include)) {
-      switch (event.op.payload) {
-        case OpVoided():
-          // An accepted void has no confirmation in its causal past. It wins
-          // against concurrent confirmation and cannot unredact an opening.
-          closed = true;
-          confirmed = false;
-        case SettlementWithdrawn() when !confirmed && !closed:
-          closed = true;
-        case SettlementContested(:final reasonCode) when !confirmed && !closed:
-          contest ??= reasonCode;
-        case SettlementConfirmed() when !closed:
-          if (contest == null || event.acceptsEvidence) {
-            confirmed = true;
-            contest = null;
-          }
-        default:
-          break;
+  // Preserve dispute/evidence ordering, but never let a removal prevent or
+  // reverse a valid confirmation, regardless of its HLC or causal tips.
+  bool get isConfirmed {
+    var disputed = false;
+    for (final event in events) {
+      if (event.op.payload is SettlementContested) disputed = true;
+      if (event.op.payload is SettlementConfirmed &&
+          (!disputed || event.acceptsEvidence)) {
+        return true;
       }
     }
-    return (
-      confirmed: confirmed,
-      closed: closed,
-      contest: closed ? null : contest,
-    );
+    return false;
   }
 
-  ProjectedSettlement result() {
-    final ranked = declarations.toList()
+  ProjectedSettlement result(
+    List<SignedLedgerOp> live, {
+    required bool confirmed,
+  }) {
+    // Keep a representative of a completely removed class for its history,
+    // but do not use removed aliases to choose the live evidence or dispute.
+    final ranked = (live.isEmpty ? declarations.toList() : live.toList())
       ..sort((a, b) => a.opId.compareTo(b.opId));
     final first = ranked.first;
     final original = _record(first).evidence;
@@ -656,17 +708,26 @@ final class _Settlement {
         }
       }
     }
-    final status = lifecycle((_) => true);
+    String? contest;
+    if (!confirmed) {
+      for (final event in events) {
+        if (event.op.payload case SettlementContested(:final reasonCode)
+            when !removed.contains(event.targetId)) {
+          contest = reasonCode;
+          break;
+        }
+      }
+    }
     return ProjectedSettlement._(
       op: first,
       evidence: evidence,
-      verificationStatus: status.confirmed
+      verificationStatus: confirmed
           ? VerificationStatus.payeeConfirmed
-          : status.contest != null
+          : contest != null
           ? VerificationStatus.contested
           : evidence?.verificationStatus ?? VerificationStatus.none,
-      isPosted: !status.closed && status.contest == null,
-      contestReasonCode: status.contest,
+      isPosted: live.isNotEmpty && contest == null,
+      contestReasonCode: contest,
     );
   }
 }
@@ -683,6 +744,13 @@ BigInt _direction(ExpenseKind kind) =>
 
 bool _matchesRate(Pocket pocket, RateSnapshot rate) =>
     rate.forexLeg.pair == 'USD/${pocket.currency.code}';
+
+bool _withinFinalizationWindow(ExpenseAdded expense, RateSnapshot rate) {
+  final delta =
+      CoarseHlc.utcMinute(rate.observedAtUtc) - expense.occurredAtUtcMinute;
+  const day = 24 * 60;
+  return delta >= -14 * day && delta <= 365 * day;
+}
 
 BigInt? _convertExpense(
   ExpenseAdded expense,

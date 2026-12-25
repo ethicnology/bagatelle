@@ -101,6 +101,8 @@ final class TestRelay {
   final liveSubscribed = Completer<void>();
   final _subscriptions = <(_TestChannel, String), Map<String, Object?>>{};
   bool Function(NostrNip01Event) accept = (_) => true;
+  bool disconnectBeforeEose = false;
+  bool ignoreTagFilter = false;
 
   RelayConnection connect() => RelayConnection(
     uri,
@@ -125,6 +127,10 @@ final class TestRelay {
         }
         channel.send(['OK', event.id, ok, ok ? '' : 'rejected']);
       case ['REQ', final String id, final Map<String, Object?> filter]:
+        if (disconnectBeforeEose) {
+          unawaited(channel.close());
+          return;
+        }
         _subscriptions[(channel, id)] = filter;
         if (filter['kinds'] case [liveKind] when !liveSubscribed.isCompleted) {
           liveSubscribed.complete();
@@ -144,6 +150,7 @@ final class TestRelay {
 
   bool _matches(NostrNip01Event event, Map<String, Object?> filter) {
     for (final entry in filter.entries) {
+      if (entry.key == '#t' && ignoreTagFilter) continue;
       final actual = switch (entry.key) {
         'kinds' => event.kind,
         'authors' => event.pubkey,

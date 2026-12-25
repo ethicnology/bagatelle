@@ -84,6 +84,62 @@ void main() {
   });
 
   test(
+    'fragment join binds the selected invitee before posting an expense',
+    () async {
+      final secrets = InMemorySecretsStore();
+      final joiner = GroupWorkspace(
+        ledger: MemoryLedgerStore(),
+        secrets: secrets,
+        keys: BagatelleKeyManager(secrets),
+        syncStore: SyncStore.memory(),
+        historicalQuote: (_, _) async => null,
+        spotQuote: (_) async => null,
+        inviteBase: Uri.https('bagatelle.app'),
+      );
+      try {
+        final link = await workspace.inviteLink(group);
+        expect(await joiner.join('#${link.fragment}'), group);
+        final member = MemberId('m1');
+        await joiner.claim(group, member);
+        final projection = await joiner.ledger.project(group);
+        final claim = projection.orderedOps.last;
+        expect(claim.payload, isA<MemberUpserted>());
+        expect(
+          projection.members[member]?.authorXOnlyPubkeyHex,
+          await joiner.authorPublicKey(group),
+        );
+        final bill = await joiner.append(
+          group,
+          ExpenseAdded(
+            kind: ExpenseKind.expense,
+            pocket: Pocket.sats,
+            amount: BigInt.two,
+            payerId: member,
+            participants: [ExpenseShareSpec(memberId: MemberId('m0'))],
+            occurredAtUtcMinute: joiner.nowMinute,
+          ),
+        );
+        expect(bill.causalParents, contains(claim.opId));
+        final book = await joiner.ledger.project(group);
+        expect(book.netBalancesByPocket[Pocket.sats]?[member], BigInt.two);
+      } finally {
+        await joiner.dispose();
+        await joiner.ledger.close();
+        await joiner.syncStore.close();
+        secrets.close();
+      }
+    },
+  );
+
+  test('pasting a BOLT11 in a title does not publish an expense', () async {
+    cubit.setDigits('14,05');
+    expect(await cubit.save('Invoice: lightning:lnbc25u1qqqqqqqqq'), isNull);
+    expect(cubit.state.saving, isFalse);
+    expect(cubit.state.message, isNotNull);
+    expect(await workspace.ledger.readOps(group), hasLength(1));
+  });
+
+  test(
     'a Lightning hash is verified only with a matching disclosed preimage',
     () {
       final preimage = Uint8List(32);

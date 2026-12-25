@@ -134,6 +134,12 @@ final class GroupCreated extends LedgerOpPayload {
       throw ArgumentError('Expected a default fiat currency');
     }
     _uniqueNonempty(this.members.map((member) => member.id));
+    final keys = <String>{};
+    for (final member in this.members) {
+      if (member.authorXOnlyPubkeyHex case final key? when !keys.add(key)) {
+        throw const FormatException('Duplicate member signing key');
+      }
+    }
   }
 
   final String genesisNonce16;

@@ -156,20 +156,24 @@ abstract final class LedgerWireCodec {
   static List<Object> encodeEntry(
     LedgerOpEntry entry, {
     bool includeOpenings = true,
-  }) => [
-    entry.op.opId.toHex(),
-    encodeBase64Url(LedgerOpCodec.encode(entry.op)),
-    entry.op.signatureHex,
-    if (includeOpenings && entry.openings.isNotEmpty)
-      {
+  }) {
+    final fields = <String, Object>{
+      if (includeOpenings)
         for (final field in CommitmentFieldId.values)
-          if (entry.openings[field] case final opening?)
+          if (entry.openings[field] case final opening?
+              when FieldOpening.isAllowedValue(opening.value))
             field.wireId.toString(): [
               encodeLowerHex(opening.salt32),
               opening.value,
             ],
-      },
-  ];
+    };
+    return [
+      entry.op.opId.toHex(),
+      encodeBase64Url(LedgerOpCodec.encode(entry.op)),
+      entry.op.signatureHex,
+      if (fields.isNotEmpty) fields,
+    ];
+  }
 
   static LedgerOpEntry decodeEntry(
     Object? value,

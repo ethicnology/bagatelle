@@ -145,12 +145,27 @@ final class GroupWorkspace {
     final projection = await ledger.project(group);
     final spec = projection.members[member];
     if (spec == null) throw const FormatException('Unknown member');
-    if (spec.authorXOnlyPubkeyHex case final expected?) {
-      if (expected != await memberPublicKey(group, member)) {
-        throw const FormatException('This slot already has a signing key');
-      }
+    final publicKey = await memberPublicKey(group, member);
+    if (spec.authorXOnlyPubkeyHex == null) {
+      await _append(
+        group,
+        MemberUpserted(
+          member: LedgerMemberSpec(
+            id: member,
+            authorXOnlyPubkeyHex: publicKey,
+            defaultWeight: spec.defaultWeight,
+          ),
+        ),
+        member: member,
+        projection: projection,
+      );
+    } else if (spec.authorXOnlyPubkeyHex != publicKey) {
+      throw const FormatException('This slot already has a signing key');
     }
     await _write(group, 'me', member.value);
+    if (await pendingMember(group) == member) {
+      await secrets.delete(_entry(group, 'pendingMember'));
+    }
     _changes.add(group);
   });
 
@@ -198,33 +213,44 @@ final class GroupWorkspace {
     }
   }
 
-  /// Only the existing charter author can bind a new public key or add a slot.
+  /// Only the current key of the charter creator can authorize a new slot.
   Future<void> authorizeMember(
     GroupId group,
     MemberId member,
     String publicKey,
-  ) async {
+  ) => _serial(() async {
     decodeLowerHex(publicKey, length: 32);
     final projection = await ledger.project(group);
-    if (projection.genesis?.authorXOnlyPubkeyHex !=
-        await authorPublicKey(group)) {
+    final genesis = projection.genesis;
+    final memberId = await currentMember(group);
+    final creator = genesis == null
+        ? null
+        : (genesis.payload as GroupCreated).members
+              .where(
+                (spec) =>
+                    spec.authorXOnlyPubkeyHex == genesis.authorXOnlyPubkeyHex,
+              )
+              .singleOrNull;
+    if (creator == null || memberId != creator.id) {
       throw StateError('Only the charter author can authorize another member');
     }
-    final existing = projection.members[member];
-    if (existing?.authorXOnlyPubkeyHex != null) {
-      throw StateError('Cannot replace a bound member');
+    if (projection.members.containsKey(member)) {
+      throw StateError('An existing slot must claim its own key');
     }
-    await append(
+    if (projection.members.values.any(
+      (spec) => spec.authorXOnlyPubkeyHex == publicKey,
+    )) {
+      throw StateError('This signing key is already bound');
+    }
+    await _append(
       group,
       MemberUpserted(
-        member: LedgerMemberSpec(
-          id: member,
-          authorXOnlyPubkeyHex: publicKey,
-          defaultWeight: existing?.defaultWeight ?? 1,
-        ),
+        member: LedgerMemberSpec(id: member, authorXOnlyPubkeyHex: publicKey),
       ),
+      member: creator.id,
+      projection: projection,
     );
-  }
+  });
 
   Future<SignedLedgerOp> append(
     GroupId group,
@@ -234,7 +260,22 @@ final class GroupWorkspace {
   }) => _serial(() async {
     final member = demoAuthor ?? await currentMember(group);
     if (member == null) throw StateError('Select a member before writing');
-    final projection = await ledger.project(group);
+    return _append(
+      group,
+      payload,
+      member: member,
+      projection: await ledger.project(group),
+      openings: openings,
+    );
+  });
+
+  Future<SignedLedgerOp> _append(
+    GroupId group,
+    LedgerOpPayload payload, {
+    required MemberId member,
+    required GroupProjection projection,
+    Map<CommitmentFieldId, FieldOpening> openings = const {},
+  }) async {
     final parents = {for (final op in projection.orderedOps) op.opId};
     var maxClock = CoarseHlc(nowMinute, 0);
     for (final op in projection.orderedOps) {
@@ -250,13 +291,26 @@ final class GroupWorkspace {
         secretKey32: key,
         payload: payload,
       );
+      final spec = projection.members[member];
+      final firstClaim = switch (payload) {
+        MemberUpserted(member: final claim) =>
+          spec != null &&
+              spec.authorXOnlyPubkeyHex == null &&
+              claim.id == member &&
+              claim.authorXOnlyPubkeyHex == op.authorXOnlyPubkeyHex,
+        _ => false,
+      };
+      if (!firstClaim &&
+          spec?.authorXOnlyPubkeyHex != op.authorXOnlyPubkeyHex) {
+        throw StateError('Select a member bound to this signing key');
+      }
       await ledger.append(op, openings: openings);
       _changes.add(group);
       return op;
     } finally {
       key.fillRange(0, key.length, 0);
     }
-  });
+  }
 
   Future<Map<MemberId, String>> names(GroupId group) async {
     final local = await ledger.readLocalGroup(group);
