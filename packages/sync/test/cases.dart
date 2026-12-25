@@ -26,6 +26,10 @@ final List<Case> syncCases = [
   ),
   ('restored ledger clears cursors and retires the previous writer', _restore),
   (
+    'startup detects a newer authenticated writer reservation',
+    _startupRecovery,
+  ),
+  (
     'offline invite and three partially connected replicas converge',
     _convergence,
   ),
@@ -269,6 +273,7 @@ Future<void> _ordering() async {
       (await peer.store.readWriter(root.groupId))['seq'] == 1,
       'Missing reservation',
     );
+    await peer.restart(root);
     one.accept = (_) => true;
     check(
       await peer.engine.publish() == PublishResult.advertised,
@@ -458,6 +463,39 @@ Future<void> _restore() async {
     }
   } finally {
     await original.close();
+  }
+}
+
+Future<void> _startupRecovery() async {
+  final root = genesis();
+  final relay = TestRelay('resume');
+  final peer = await _Peer.open(root, [relay]);
+  try {
+    await peer.repo.append(root);
+    await peer.engine.publish();
+    final current = relay.accepted.last;
+    final pair = await BagatelleKeyManager(peer.secrets)
+        .getOrCreateOuterNostrKeypair(root.groupId);
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(root)],
+      seq: 4,
+      time: current.createdAt + 1,
+    );
+    await peer.restart(root);
+    await peer.engine.publish();
+    final replacement = relay.accepted.last;
+    check(
+      replacement.pubkey != current.pubkey,
+      'Restored writer overwrote a newer relay manifest',
+    );
+    check(
+      (await peer.store.readWriter(root.groupId))['seq'] == 1,
+      'Retired writer sequence was reused',
+    );
+  } finally {
+    await peer.close();
   }
 }
 
@@ -867,7 +905,7 @@ final class _Peer {
   final List<RelayConnection> connections;
   late final repo = LedgerRepository(db);
   final store = SyncStore.memory();
-  late final GroupSyncEngine engine;
+  late GroupSyncEngine engine;
   int time = 1798171200;
 
   static Future<_Peer> open(
@@ -881,17 +919,26 @@ final class _Peer {
       await openTestLedger(),
       relays.map((relay) => relay.connect()).toList(),
     );
-    peer.engine = GroupSyncEngine(
+    peer._start(root, jitter);
+    return peer;
+  }
+
+  Future<void> restart(SignedLedgerOp root) async {
+    await engine.close();
+    _start(root, 0);
+  }
+
+  void _start(SignedLedgerOp root, int jitter) {
+    engine = GroupSyncEngine(
       groupId: root.groupId,
       groupSecret32: seed,
-      ledger: RepositorySyncLedger(peer.repo),
-      store: peer.store,
-      secretsStore: peer.secrets,
-      relays: peer.connections,
-      nowSec: () => peer.time,
+      ledger: RepositorySyncLedger(repo),
+      store: store,
+      secretsStore: secrets,
+      relays: connections,
+      nowSec: () => time,
       randomBelow: (_) => jitter,
     );
-    return peer;
   }
 
   Future<void> close() async {
