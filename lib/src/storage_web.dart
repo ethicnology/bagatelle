@@ -27,7 +27,7 @@ extension type _Capabilities(JSObject _) implements JSObject {
 }
 
 Future<AppStorage> openStorage(String? directory) async {
-  final fragment = _consumeFragment()?.toDart;
+  final consumeInitialFragment = oneShotFragment(_consumeFragment()?.toDart);
   final probed = _probe();
   final capabilities = BrowserCapabilities(
     secureContext: probed.secureContext,
@@ -39,7 +39,7 @@ Future<AppStorage> openStorage(String? directory) async {
   final lease = capabilities.webLocks ? await _acquireLock() : null;
   final lock = lease?.status ?? WriterLockStatus.unavailable;
   AppStorage memory() => AppStorage.memory(
-    fragment: fragment,
+    consumeInitialFragment: consumeInitialFragment,
     capabilities: capabilities,
     lock: lock,
   );
@@ -83,7 +83,7 @@ Future<AppStorage> openStorage(String? directory) async {
         initial: await pricesBlob.read(),
         persist: pricesBlob.write,
       ),
-      fragment: fragment,
+      consumeInitialFragment: consumeInitialFragment,
       capabilities: capabilities,
       lock: lock,
       release: lease!.release,

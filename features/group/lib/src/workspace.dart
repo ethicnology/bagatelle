@@ -127,8 +127,15 @@ final class GroupWorkspace {
     return invite.groupId;
   });
 
-  Future<GroupId> join(String fragment) => _serial(() async {
-    final invite = InviteFragmentCodec.decode(_fragment(fragment));
+  Future<GroupId> join(String fragment) {
+    try {
+      return _join(InviteFragmentCodec.decode(_fragment(fragment)));
+    } on Object catch (error, stack) {
+      return Future.error(error, stack);
+    }
+  }
+
+  Future<GroupId> _join(GroupInvite invite) => _serial(() async {
     await invite.join(ledger, keys);
     if (await _read(invite.groupId, 'relays') == null) {
       await _write(

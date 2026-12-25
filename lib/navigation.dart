@@ -77,7 +77,7 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
             return GroupScreen(
               workspace: data.deps.workspace,
               initialGroup: data.group,
-              initialFragment: data.deps.initialFragment,
+              consumeInitialFragment: data.deps.consumeInitialFragment,
               readOnly: data.deps.readOnly,
               io: widget.io,
               onPrototype: widget.demo

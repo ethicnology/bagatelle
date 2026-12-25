@@ -21,7 +21,7 @@ final class AppDependencies {
     this.pricer,
     this.workspace,
     this._http,
-    this.initialFragment,
+    this.consumeInitialFragment,
   );
 
   final AppStorage _storage;
@@ -30,7 +30,7 @@ final class AppDependencies {
   final PricerRepository pricer;
   final GroupWorkspace workspace;
   final http.Client _http;
-  final String? initialFragment;
+  final String? Function() consumeInitialFragment;
   final _disposal = <Future<void>>[];
 
   GroupLedgerStore get ledger => _storage.ledger;
@@ -50,9 +50,14 @@ final class AppDependencies {
     SpotQuote? spotQuote,
     DateTime Function()? clock,
   }) async {
+    final override = initialFragment == null
+        ? null
+        : oneShotFragment(initialFragment);
+    initialFragment = null;
     final storage = inMemory || demo
         ? AppStorage.memory()
         : await platform.openStorage(directory);
+    if (override != null) storage.consumeInitialFragment();
     final client = httpClient ?? http.Client();
     final secrets = storage.secrets;
     final keys = BagatelleKeyManager(secrets);
@@ -104,11 +109,12 @@ final class AppDependencies {
       pricer,
       workspace,
       client,
-      initialFragment ?? storage.fragment,
+      override ?? storage.consumeInitialFragment,
     );
   }
 
   Future<void> dispose() {
+    consumeInitialFragment();
     if (_disposal.isEmpty) _disposal.add(_close());
     return _disposal.single;
   }

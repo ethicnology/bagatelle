@@ -5,6 +5,14 @@ import 'package:sync/sync.dart';
 
 enum WriterLockStatus { notApplicable, held, busy, unavailable }
 
+String? Function() oneShotFragment(String? pending) => () {
+  final fragment = pending;
+  pending = null;
+  return fragment;
+};
+
+String? _noFragment() => null;
+
 final class BrowserCapabilities {
   const BrowserCapabilities({
     this.secureContext = false,
@@ -27,14 +35,14 @@ final class AppStorage {
     required this.ledger,
     required this.sync,
     required this.prices,
-    this.fragment,
+    this.consumeInitialFragment = _noFragment,
     this.capabilities,
     this.lock = WriterLockStatus.notApplicable,
     this.release,
   });
 
   factory AppStorage.memory({
-    String? fragment,
+    String? Function() consumeInitialFragment = _noFragment,
     BrowserCapabilities? capabilities,
     WriterLockStatus lock = WriterLockStatus.notApplicable,
   }) => AppStorage(
@@ -42,7 +50,7 @@ final class AppStorage {
     ledger: MemoryLedgerStore(),
     sync: SyncStore.memory(),
     prices: InMemoryPriceCache(),
-    fragment: fragment,
+    consumeInitialFragment: consumeInitialFragment,
     capabilities: capabilities,
     lock: lock,
   );
@@ -51,7 +59,7 @@ final class AppStorage {
   final GroupLedgerStore ledger;
   final SyncStore sync;
   final PriceCache prices;
-  final String? fragment;
+  final String? Function() consumeInitialFragment;
   final BrowserCapabilities? capabilities;
   final WriterLockStatus lock;
   final Future<void> Function()? release;

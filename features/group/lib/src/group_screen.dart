@@ -95,7 +95,7 @@ class GroupScreen extends StatefulWidget {
     super.key,
     required this.workspace,
     this.initialGroup,
-    this.initialFragment,
+    this.consumeInitialFragment,
     this.onPrototype,
     this.readOnly = false,
     this.io,
@@ -103,7 +103,7 @@ class GroupScreen extends StatefulWidget {
 
   final GroupWorkspace workspace;
   final GroupId? initialGroup;
-  final String? initialFragment;
+  final String? Function()? consumeInitialFragment;
   final VoidCallback? onPrototype;
   final bool readOnly;
   final GroupIo? io;
@@ -156,15 +156,23 @@ class _GroupScreenState extends State<GroupScreen> {
     }
   }
 
+  Future<GroupId>? _joinInitialFragment() {
+    final fragment = widget.consumeInitialFragment?.call();
+    if (widget.readOnly || fragment == null || fragment.isEmpty) return null;
+    return workspace.join(fragment);
+  }
+
   Future<void> _start() async {
-    final fragment = widget.initialFragment;
-    if (fragment != null && fragment.isNotEmpty && !widget.readOnly) {
-      try {
-        _group = await workspace.join(fragment);
-        _startSync(_group!);
-      } on Object {
-        _message = 'Invitation invalide ou incompatible avec cet espace.';
+    try {
+      if (_joinInitialFragment() case final joining?) {
+        final group = await joining;
+        if (!mounted) return;
+        _group = group;
+        _startSync(group);
       }
+    } on Object {
+      if (!mounted) return;
+      _message = 'Invitation invalide ou incompatible avec cet espace.';
     }
     await _refresh();
   }
