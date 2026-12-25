@@ -1,0 +1,906 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ledger/ledger.dart';
+import 'package:primitives/primitives.dart';
+import 'package:secrets/secrets.dart';
+import 'package:sync/sync.dart';
+import 'package:webcrypto/webcrypto.dart';
+
+import 'doubles.dart';
+
+typedef Case = (String, Future<void> Function());
+
+final List<Case> syncCases = [
+  ('AEAD and discovery tag known-answer vectors', _vectors),
+  ('ciphertext, key, type, AAD, d and full hash fail closed', _authentication),
+  ('4/16/24 KiB padding and history splitting are exact', _buckets),
+  (
+    'NIP-01 ACK ordering is per relay and failed retries reserve one event',
+    _ordering,
+  ),
+  ('writer clock coalesces bursts and rotates on severe rollback', _clock),
+  (
+    'readers ignore timestamp ordering, sequence regressions and conflicts',
+    _sequence,
+  ),
+  ('restored ledger clears cursors and retires the previous writer', _restore),
+  (
+    'offline invite and three partially connected replicas converge',
+    _convergence,
+  ),
+  ('live events keep cores but never disclose detachable openings', _live),
+  (
+    'backups and republished chunks never resurrect redacted openings',
+    _redaction,
+  ),
+  ('backup frames authenticate order, length and key; imports merge', _backup),
+];
+
+void check(bool valid, String message) {
+  if (!valid) throw StateError(message);
+}
+
+Future<void> _authFailure(Future<Object?> Function() call) async {
+  try {
+    await call();
+  } on SyncAuthException catch (error) {
+    check(error.toString() == 'Sync authentication failed', 'Leaky error');
+    return;
+  }
+  throw StateError('Expected a deterministic authentication failure');
+}
+
+Future<void> _vectors() async {
+  // Independently generated with Node's HKDF-SHA256 and AES-256-GCM.
+  const pub =
+      'a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5';
+  const d = 'chunk:ef86b68a880a895cea3e5317ae913ea0';
+  const expected =
+      'bb5a3e8b5ed36c3eac878ef2ba966c690eb0257ecdde51f23e818ee985fb924f';
+  const wireAad =
+      '000000156261676174656c6c652d656e76656c6f70652d7631'
+      '0000001a686b64662d7368613235362b6165732d3235362d67636d2d7631'
+      '000000086368756e6b2e763100000040'
+      '6135613561356135613561356135613561356135613561356135613561356135'
+      '6135613561356135613561356135613561356135613561356135613561356135'
+      '000000040000757e000000266368756e6b3a6566383662363861383830613839'
+      '35636561336535333137616539313365613000000000';
+  final salt = Uint8List.fromList(List.generate(16, (i) => i + 16));
+  final iv = Uint8List.fromList(List.generate(12, (i) => i + 32));
+  check(chunkDTagFor(salt, iv) == d, 'Wrong non-circular chunk address');
+  final aad = lengthPrefixedAAD(
+    payloadType: SyncPayloadType.chunk,
+    outerPubkeyHex: pub,
+    kind: historyKind,
+    dTag: d,
+  );
+  check(encodeLowerHex(aad) == wireAad, 'Wrong AAD framing');
+  final key = await HkdfSecretKey.importRawKey(seed);
+  final aes = await AesGcmSecretKey.importRawKey(
+    await key.deriveBits(256, Hash.sha256, salt, [
+      ...utf8.encode('bagatelle.aead.v1'),
+      ...aad,
+    ]),
+  );
+  final cipher = await aes.encryptBytes(
+    Uint8List(4096)..setRange(0, 8, [1, 0, 0, 0, 3, 97, 98, 99]),
+    iv,
+    additionalData: aad,
+    tagLength: 128,
+  );
+  final envelope = Uint8List.fromList([
+    ...utf8.encode(envelopeVersion),
+    ...salt,
+    ...iv,
+    ...cipher,
+  ]);
+  check(Bytes32.sha256(envelope).toHex() == expected, 'Wrong AEAD vector');
+  check(
+    utf8.decode(
+          (await EnvelopeCodec(seed).open(
+            envelope,
+            expectedType: SyncPayloadType.chunk,
+            outerPubkeyHex: pub,
+            kind: historyKind,
+            dTag: d,
+            expectedChunkHashHex: expected,
+          )).body,
+        ) ==
+        'abc',
+    'Known vector did not open',
+  );
+
+  final keys = BagatelleKeyManager(InMemorySecretsStore());
+  final context = utf8.encode(discoveryTagMessage);
+  final tag = await keys.computeDiscoveryTag(seed, context);
+  check(
+    encodeLowerHex(tag) ==
+        '6a5068bfbe27c01c740b32c2162d899abda87e781e2d6a63e952c243e54772fb',
+    'Discovery HMAC changed',
+  );
+  check(
+    await keys.verifyDiscoveryTag(seed, context, tag),
+    'Wrong tag verification',
+  );
+  check(
+    !await keys.verifyDiscoveryTag(seed, [...context, 0], tag),
+    'Context collision',
+  );
+}
+
+Future<void> _authentication() async {
+  final codec = EnvelopeCodec(seed);
+  final key = pubkey(3);
+  final chunk = await codec.sealChunk(
+    utf8.encode('private opening'),
+    outerPubkeyHex: key,
+  );
+  Future<OpenedEnvelope> open({
+    EnvelopeCodec? using,
+    Uint8List? data,
+    String? pub,
+    String? d,
+    String? hash,
+  }) => (using ?? codec).open(
+    data ?? chunk.envelope,
+    expectedType: SyncPayloadType.chunk,
+    outerPubkeyHex: pub ?? key,
+    kind: historyKind,
+    dTag: d ?? chunk.dTag,
+    expectedChunkHashHex: hash ?? chunk.envelopeSha256Hex,
+  );
+  final corrupt = Uint8List.fromList(chunk.envelope);
+  corrupt[corrupt.length - 1] ^= 1;
+  await _authFailure(() => open(data: corrupt));
+  await _authFailure(
+    () => open(data: corrupt, hash: Bytes32.sha256(corrupt).toHex()),
+  );
+  await _authFailure(() => open(using: EnvelopeCodec(Uint8List(32))));
+  await _authFailure(() => open(pub: pubkey(4)));
+  await _authFailure(() => open(d: 'chunk:${'0' * 32}'));
+  await _authFailure(
+    () => open(data: Uint8List.fromList(chunk.envelope)..[0] = 1),
+  );
+  await _authFailure(
+    () => codec.open(
+      chunk.envelope,
+      expectedType: SyncPayloadType.live,
+      outerPubkeyHex: key,
+      kind: liveKind,
+    ),
+  );
+  final manifest = await codec.sealManifest(
+    Uint8List(1),
+    outerPubkeyHex: key,
+    manifestSeq: 1,
+  );
+  ByteData.sublistView(manifest).setUint32(envelopeVersion.length + 28, 2);
+  await _authFailure(
+    () => codec.open(
+      manifest,
+      expectedType: SyncPayloadType.manifest,
+      outerPubkeyHex: key,
+      kind: historyKind,
+      dTag: manifestDTag,
+    ),
+  );
+}
+
+Future<void> _buckets() async {
+  final codec = EnvelopeCodec(seed);
+  final key = pubkey(3);
+  for (final (input, tier) in [
+    (0, 4096),
+    (4091, 4096),
+    (4092, 16384),
+    (16379, 16384),
+    (16380, 24576),
+    (24571, 24576),
+  ]) {
+    final chunk = await codec.sealChunk(Uint8List(input), outerPubkeyHex: key);
+    final opened = await codec.open(
+      chunk.envelope,
+      expectedType: SyncPayloadType.chunk,
+      outerPubkeyHex: key,
+      kind: historyKind,
+      dTag: chunk.dTag,
+      expectedChunkHashHex: chunk.envelopeSha256Hex,
+    );
+    check(
+      opened.bucketSize == tier && opened.body.length == input,
+      'Incorrect bucket',
+    );
+    check(
+      chunk.envelope.length == envelopeVersion.length + 28 + 16 + tier,
+      'Wire length mismatch',
+    );
+  }
+  final root = genesis();
+  final entries = List.generate(
+    42,
+    (i) => LedgerOpEntry(sign(root, expense(amount: i + 1))),
+  );
+  final chunks = LedgerWireCodec.splitChunks(entries);
+  check(chunks.length > 1, 'Oversized history was not split');
+  final roundTrip = [
+    for (final chunk in chunks)
+      ...LedgerWireCodec.decodeChunk(
+        chunk.bytes,
+        groupId: root.groupId,
+        opIdsCount: chunk.opIdsCount,
+      ),
+  ];
+  check(
+    roundTrip.length == entries.length &&
+        roundTrip.last.op.opId == entries.last.op.opId,
+    'Lost ops across chunks',
+  );
+  final first = await codec.sealLive(utf8.encode('same'), outerPubkeyHex: key);
+  final second = await codec.sealLive(utf8.encode('same'), outerPubkeyHex: key);
+  check(
+    encodeLowerHex(first.sublist(21, 49)) !=
+        encodeLowerHex(second.sublist(21, 49)),
+    'Nonce reused',
+  );
+}
+
+Future<void> _ordering() async {
+  final root = genesis();
+  final one = TestRelay('one')..accept = (e) => e.tag('d') != manifestDTag;
+  final two = TestRelay('two')..accept = (e) => e.tag('d') == manifestDTag;
+  final peer = await _Peer.open(root, [one, two]);
+  try {
+    await peer.repo.append(root);
+    check(
+      await peer.engine.publish() == PublishResult.noRelayAccepted,
+      'Manifest accepted before all chunks',
+    );
+    check(
+      two.attempts.every((e) => e.tag('d') != manifestDTag),
+      'Leaked manifest to a relay without its chunks',
+    );
+    final first = one.attempts.singleWhere((e) => e.tag('d') == manifestDTag);
+    check(
+      one.attempts.first.tag('d')!.startsWith('chunk:'),
+      'Missing initial chunk',
+    );
+    check(
+      (await peer.store.readWriter(root.groupId))['seq'] == 1,
+      'Missing reservation',
+    );
+    one.accept = (_) => true;
+    check(
+      await peer.engine.publish() == PublishResult.advertised,
+      'Retry failed',
+    );
+    check(one.attempts.last.id == first.id, 'Retry changed reserved manifest');
+    check(
+      await peer.engine.durability() == DurabilityState.savedLocally,
+      'One OK was enough to claim relayed',
+    );
+    two.accept = (_) => true;
+    await peer.engine.publish();
+    check(
+      two.accepted.last.id == first.id,
+      'Second relay did not receive exact reserved manifest',
+    );
+    check(
+      await peer.engine.durability() == DurabilityState.relayed,
+      'Two genuine relay OKs missing',
+    );
+  } finally {
+    await peer.close();
+  }
+}
+
+Future<void> _clock() async {
+  final root = genesis();
+  final relay = TestRelay('clock');
+  final peer = await _Peer.open(root, [relay], jitter: 2);
+  try {
+    await peer.repo.append(root);
+    final base = peer.time;
+    for (var i = 0; i < 3; i++) {
+      if (i > 0) await peer.repo.append(sign(root, expense(amount: i)));
+      await peer.engine.publish();
+    }
+    final sent = relay.accepted
+        .where((e) => e.tag('d') == manifestDTag)
+        .toList();
+    check(
+      sent.map((e) => e.createdAt - base).join(',') == '-2,-1,0',
+      'Clock not monotonic',
+    );
+    final oldPub = sent.last.pubkey;
+    await peer.repo.append(sign(root, expense(amount: 14)));
+    check(
+      await peer.engine.publish() == PublishResult.deferred,
+      'Future time was published',
+    );
+    peer.time -= 60;
+    check(
+      await peer.engine.publish() == PublishResult.deferred,
+      'Rotated at the short rollback boundary',
+    );
+    peer.time--;
+    await peer.engine.publish();
+    final rotated = relay.accepted.last;
+    check(
+      rotated.pubkey != oldPub && rotated.createdAt <= peer.time,
+      'Rotation time or key is invalid',
+    );
+    check(
+      (await peer.store.readWriter(root.groupId))['seq'] == 1,
+      'Rotation did not reset sequence',
+    );
+  } finally {
+    await peer.close();
+  }
+}
+
+Future<void> _sequence() async {
+  final root = genesis();
+  final relay = TestRelay('seq');
+  final reader = await _Peer.open(root, [relay]);
+  final keys = BagatelleKeyManager(InMemorySecretsStore());
+  final pair = await keys.getOrCreateOuterNostrKeypair(root.groupId);
+  final received = sign(root, expense(amount: 31));
+  final rollback = sign(root, expense(amount: 32));
+  try {
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(rollback)],
+      seq: 1,
+      time: 1000,
+    );
+    final high = await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(root), LedgerOpEntry(received)],
+      seq: 2,
+      time: 900,
+    );
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 2,
+      'Used outer timestamps as manifest order',
+    );
+    relay.events.remove(high.id);
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 2,
+      'Applied a regression',
+    );
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(rollback)],
+      seq: 2,
+      time: 1100,
+    );
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 2,
+      'Applied conflicting same-sequence event',
+    );
+    final wrongHash = await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(rollback)],
+      seq: 3,
+      time: 900,
+      wrongHash: true,
+    );
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 2,
+      'Accepted wrong envelope hash',
+    );
+    relay.events.remove(wrongHash.id);
+    await _injectHistory(
+      relay,
+      pair,
+      [LedgerOpEntry(rollback)],
+      seq: 4,
+      time: 800,
+    );
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 3,
+      'Could not recover at higher sequence',
+    );
+  } finally {
+    await reader.close();
+  }
+}
+
+Future<void> _restore() async {
+  final root = genesis();
+  final relay = TestRelay('restore');
+  final original = await _Peer.open(root, [relay]);
+  try {
+    await original.repo.append(root);
+    await original.engine.publish();
+    final pub = relay.accepted.last.pubkey;
+    await original.store.writeCursor(root.groupId, {'backup': 'stale'});
+    await original.engine.close();
+    final newDb = await openTestLedger();
+    final replacement = LedgerRepository(newDb);
+    final engine = GroupSyncEngine(
+      groupId: root.groupId,
+      groupSecret32: seed,
+      ledger: RepositorySyncLedger(replacement),
+      store: original.store,
+      secretsStore: original.secrets,
+      relays: original.connections,
+      nowSec: () => original.time,
+    );
+    try {
+      check(
+        !await engine.backupCoversCurrentLedger(),
+        'Stale backup cursor survived restore',
+      );
+      check(
+        (await original.store.readWriter(root.groupId))['seq'] == 1,
+        'UUID guard reset the original reservation',
+      );
+      await replacement.append(root);
+      await engine.publish();
+      check(
+        relay.accepted.last.pubkey != pub,
+        'Restored ledger reused old writer',
+      );
+    } finally {
+      await engine.close();
+      await newDb.close();
+    }
+  } finally {
+    await original.close();
+  }
+}
+
+Future<void> _convergence() async {
+  final root = genesis();
+  final alpha = TestRelay('alpha');
+  final middle = TestRelay('middle');
+  final omega = TestRelay('omega');
+  final a = await _Peer.open(root, [alpha, middle]);
+  final b = await _Peer.open(root, [middle, omega]);
+  final web = await _Peer.open(root, [alpha, middle, omega], temporary: true);
+  try {
+    final aExpense = sign(root, expense());
+    final bExpense = sign(root, expense(amount: 30, payer: bob), author: 4);
+    await a.repo.merge([LedgerOpEntry(root), LedgerOpEntry(aExpense)]);
+    await b.repo.merge([LedgerOpEntry(root), LedgerOpEntry(bExpense)]);
+    check(
+      await a.engine.durability() == DurabilityState.savedLocally,
+      'Offline state overclaims durability',
+    );
+    await a.engine.publish();
+    check(
+      await a.engine.durability() == DurabilityState.relayed,
+      'Lost the two-relay state',
+    );
+    await b.engine.publish();
+    final fragment = InviteFragmentCodec.encode(
+      GroupInvite(
+        groupSecret32: seed,
+        groupTitle: 'Weekend à Paris',
+        members: [
+          MemberCharterEntry(id: alice, localDisplayName: 'Alice'),
+          MemberCharterEntry(
+            id: bob,
+            localDisplayName: 'Bob',
+            defaultWeight: 2,
+          ),
+        ],
+        genesis: root,
+        relays: [alpha.uri, middle.uri, omega.uri],
+      ),
+    );
+    final invite = InviteFragmentCodec.decode(fragment);
+    await invite.join(web.repo, BagatelleKeyManager(web.secrets));
+    check(
+      (await web.repo.project(root.groupId)).genesis?.opId == root.opId,
+      'Invite lacked offline genesis',
+    );
+    check(
+      (await web.repo.readLocalGroup(root.groupId))?.localTitle ==
+          'Weekend à Paris',
+      'Invite lost local title',
+    );
+    check(
+      await web.engine.durability() == DurabilityState.temporaryBrowserSession,
+      'Browser overclaims persistence',
+    );
+    await web.engine.pull();
+    check(
+      (await web.repo.project(root.groupId))
+              .netBalancesByPocket[Pocket.sats]?[alice] ==
+          BigInt.from(70),
+      'Fresh peer did not recover both offline expenses',
+    );
+    final evidence = WireLightningEvidence(
+      paymentHash: Bytes32.sha256(Uint8List(32)).toHex(),
+      preimage: '00' * 32,
+      amountMsat: BigInt.from(20000),
+    );
+    SignedLedgerOp settlement(String id) => sign(
+      root,
+      SettlementRecorded(
+        settlementId: id * 16,
+        payerId: bob,
+        payeeId: alice,
+        pocket: Pocket.sats,
+        amountDischarged: BigInt.from(20),
+        evidence: evidence,
+      ),
+      minute: 102,
+      author: 4,
+      parents: [aExpense, bExpense],
+    );
+    await web.repo.append(settlement('ab'));
+    await web.repo.append(settlement('cd'));
+    await web.engine.publish();
+    await a.engine.pull();
+    await b.engine.pull();
+    check(
+      await a.engine.durability() == DurabilityState.syncedWithPeers,
+      'Peer ACK did not advance durability',
+    );
+    for (final peer in [a, b, web]) {
+      final projection = await peer.repo.project(root.groupId);
+      check(
+        projection.netBalancesByPocket[Pocket.sats]?[alice] == BigInt.from(50),
+        'Wrong final balance or duplicate posting',
+      );
+      check(
+        (projection.settlements.values.single.record.evidence!
+                as WireLightningEvidence)
+            .hasMatchingPreimage,
+        'Lightning proof was lost',
+      );
+      check(
+        (await peer.repo.readOps(root.groupId)).length == 5,
+        'Operation union did not converge',
+      );
+    }
+  } finally {
+    await a.close();
+    await b.close();
+    await web.close();
+  }
+}
+
+Future<void> _redaction() async {
+  final root = genesis();
+  final relay = TestRelay('redaction');
+  final a = await _Peer.open(root, [relay]);
+  final b = await _Peer.open(root, [relay]);
+  final backup = BagatelleBackupCodec(seed);
+  try {
+    final label = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.label,
+      value: 'private label',
+    );
+    final chain = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.onChainRef,
+      value: '${'ab' * 32}:1',
+    );
+    final target = sign(
+      root,
+      expense(
+        commitment: await CommitmentManager.computeCommitmentHex(label),
+        evidence: CommittedRefEvidence(
+          fieldId: chain.fieldId,
+          commitmentHex: await CommitmentManager.computeCommitmentHex(chain),
+          network: BitcoinNetwork.mainnet,
+          vout: 1,
+        ),
+      ),
+    );
+    final original = LedgerOpEntry(
+      target,
+      openings: {label.fieldId: label, chain.fieldId: chain},
+    );
+    await a.repo.merge([LedgerOpEntry(root), original]);
+    final oldBackup = await backup.export(a.repo, root.groupId);
+    await a.engine.noteBackupExported(oldBackup.frontier);
+    check(
+      await a.engine.durability() == DurabilityState.backupExported,
+      'Backup state missing',
+    );
+    await a.engine.publish();
+    final old = relay.accepted.first;
+    await b.engine.pull();
+    check(
+      (await b.repo.readOps(root.groupId))
+              .singleWhere((row) => row.op.opId == target.opId)
+              .openings
+              .length ==
+          2,
+      'Proof fixture never received openings',
+    );
+    final redact = sign(
+      root,
+      EvidenceRedacted(targetOpId: target.opId, fieldId: label.fieldId),
+      minute: 103,
+      parents: [target],
+    );
+    final voided = sign(
+      root,
+      OpVoided(targetOpId: target.opId),
+      minute: 104,
+      parents: [redact],
+    );
+    await a.repo.merge([LedgerOpEntry(redact), LedgerOpEntry(voided)]);
+    check(
+      await a.engine.publish() == PublishResult.deferred,
+      'Same-second redaction bypassed the clock floor',
+    );
+    a.time++;
+    check(
+      await a.engine.publish() == PublishResult.advertised,
+      'Redaction replacement was not advertised',
+    );
+    final deletion = relay.accepted.last;
+    check(
+      deletion.kind == 5 &&
+          deletion.pubkey == old.pubkey &&
+          deletion.tags.single[1] == old.id,
+      'Cleanup did not target only own superseded chunk',
+    );
+    await b.engine.pull();
+    final other = await BagatelleKeyManager(InMemorySecretsStore())
+        .getOrCreateOuterNostrKeypair(root.groupId);
+    await _injectHistory(relay, other, [original], seq: 1, time: 1000);
+    await b.engine.pull();
+    await backup.importAndMerge(
+      oldBackup.bytes,
+      groupId: root.groupId,
+      ledger: b.repo,
+    );
+    final rows = await b.repo.readOps(root.groupId);
+    check(
+      rows.singleWhere((row) => row.op.opId == target.opId).openings.isEmpty,
+      'Replayed chunk or backup resurrected private bytes',
+    );
+    check(rows.length == 4, 'Import dropped redaction history');
+    check(
+      !await a.engine.backupCoversCurrentLedger(),
+      'Old backup covers changed frontier',
+    );
+  } finally {
+    await a.close();
+    await b.close();
+  }
+}
+
+Future<void> _live() async {
+  final root = genesis();
+  final relay = TestRelay('live');
+  final a = await _Peer.open(root, [relay]);
+  final b = await _Peer.open(root, [relay]);
+  try {
+    final opening = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.label,
+      value: 'local label',
+    );
+    final op = sign(
+      root,
+      expense(
+        commitment: await CommitmentManager.computeCommitmentHex(opening),
+      ),
+    );
+    await a.repo.append(op, openings: {opening.fieldId: opening});
+    final received = b.engine.watchLive(b.connections.single).first;
+    await relay.liveSubscribed.future;
+    await a.engine.broadcastLive(op);
+    await received;
+    final event = relay.accepted.single;
+    check(
+      event.kind == liveKind && event.tags.length == 1,
+      'Live metadata is not minimal',
+    );
+    final openingFree = await EnvelopeCodec(seed).open(
+      event.envelope(),
+      expectedType: SyncPayloadType.live,
+      outerPubkeyHex: event.pubkey,
+      kind: event.kind,
+    );
+    check(
+      openingFree.bucketSize == 4096,
+      'Live payload bypassed 4 KiB padding',
+    );
+    check(
+      (await b.repo.readOps(root.groupId)).single.openings.isEmpty,
+      'Live event leaked an opening',
+    );
+    await b.engine.publish();
+    check(
+      relay.accepted
+          .where((event) => event.tag('d')?.startsWith('chunk:') ?? false)
+          .isEmpty,
+      'Received live operation was echoed',
+    );
+    b.time++;
+    await b.engine.refreshRetention();
+    check(
+      relay.accepted.any(
+        (event) => event.tag('d')?.startsWith('chunk:') ?? false,
+      ),
+      'Explicit retention refresh did not carry the received operation',
+    );
+  } finally {
+    await a.close();
+    await b.close();
+  }
+}
+
+Future<void> _backup() async {
+  final root = genesis();
+  final original = await openTestLedger();
+  final restored = await openTestLedger();
+  try {
+    final a = LedgerRepository(original);
+    final b = LedgerRepository(restored);
+    final backup = BagatelleBackupCodec(seed);
+    await a.saveLocalGroup(
+      LocalLedgerGroup(
+        groupId: root.groupId,
+        localTitle: 'Private trip',
+        charterJson: '{}',
+        localPrivateRefsJson: jsonEncode({'large': 'a' * 26000}),
+        createdAtUtcMinute: root.hlc.physicalUtcMinute,
+      ),
+    );
+    final shared = sign(root, expense(amount: 11));
+    final concurrent = sign(root, expense(amount: 12));
+    await a.merge([LedgerOpEntry(root), LedgerOpEntry(shared)]);
+    await b.merge([LedgerOpEntry(root), LedgerOpEntry(concurrent)]);
+    final snapshot = await backup.export(a, root.groupId);
+    final second = await backup.export(a, root.groupId);
+    check(
+      snapshot.frontier == second.frontier &&
+          encodeLowerHex(snapshot.bytes) != encodeLowerHex(second.bytes),
+      'Backup encryption reused nonce',
+    );
+    Future<void> import(Uint8List bytes) =>
+        backup.importAndMerge(bytes, groupId: root.groupId, ledger: b);
+    await _authFailure(
+      () => import(snapshot.bytes.sublist(0, snapshot.bytes.length - 1)),
+    );
+    await _authFailure(
+      () =>
+          BagatelleBackupCodec(Uint8List(32))
+              .importAndMerge(snapshot.bytes, groupId: root.groupId, ledger: b),
+    );
+    final offset = 'bagatelle-backup-v1'.length + 20;
+    final firstLength = ByteData.sublistView(snapshot.bytes).getUint32(offset);
+    final next = offset + 4 + firstLength;
+    await _authFailure(
+      () => import(
+        Uint8List.fromList([
+          ...snapshot.bytes.take(offset),
+          ...snapshot.bytes.skip(next),
+          ...snapshot.bytes.sublist(offset, next),
+        ]),
+      ),
+    );
+    check(
+      (await b.readOps(root.groupId)).length == 2,
+      'Failed decrypt mutated ledger',
+    );
+    await import(snapshot.bytes);
+    await import(snapshot.bytes);
+    check(
+      (await b.readOps(root.groupId)).length == 3,
+      'Backups did not merge idempotently',
+    );
+    check(
+      (await b.readLocalGroup(root.groupId))?.localTitle == 'Private trip',
+      'Lost private charter',
+    );
+  } finally {
+    await original.close();
+    await restored.close();
+  }
+}
+
+Future<NostrNip01Event> _injectHistory(
+  TestRelay relay,
+  Secp256k1Keypair key,
+  List<LedgerOpEntry> entries, {
+  required int seq,
+  required int time,
+  bool wrongHash = false,
+}) async {
+  final pub = encodeLowerHex(key.xOnlyPubkey32);
+  final codec = EnvelopeCodec(seed);
+  final tag = encodeLowerHex(
+    await BagatelleKeyManager(InMemorySecretsStore())
+        .computeDiscoveryTag(seed, utf8.encode(discoveryTagMessage)),
+  );
+  NostrNip01Event signHistory(String d, Uint8List bytes) =>
+      NostrNip01Event.sign(
+        keypair: key,
+        createdAt: time,
+        kind: historyKind,
+        tags: [
+          ['d', d],
+          ['t', tag],
+        ],
+        content: base64Encode(bytes),
+      );
+  final body = LedgerWireCodec.splitChunks(entries).single;
+  final sealed = await codec.sealChunk(body.bytes, outerPubkeyHex: pub);
+  final chunk = signHistory(sealed.dTag, sealed.envelope);
+  relay.events[chunk.id] = chunk;
+  final manifest = SyncManifest(
+    groupId: entries.first.op.groupId,
+    chunks: [
+      ChunkRef(
+        chunkDTag: sealed.dTag,
+        fullEnvelopeSha256Hex: wrongHash ? '12' * 32 : sealed.envelopeSha256Hex,
+        opIdsCount: body.opIdsCount,
+      ),
+    ],
+  );
+  final event = signHistory(
+    manifestDTag,
+    await codec.sealManifest(
+      manifest.encode(),
+      outerPubkeyHex: pub,
+      manifestSeq: seq,
+    ),
+  );
+  relay.events[event.id] = event;
+  return event;
+}
+
+final class _Peer {
+  _Peer(this.secrets, this.db, this.connections);
+  final SecretsStore secrets;
+  final LedgerDatabase db;
+  final List<RelayConnection> connections;
+  late final repo = LedgerRepository(db);
+  final store = SyncStore.memory();
+  late final GroupSyncEngine engine;
+  int time = 1798171200;
+
+  static Future<_Peer> open(
+    SignedLedgerOp root,
+    List<TestRelay> relays, {
+    bool temporary = false,
+    int jitter = 0,
+  }) async {
+    final peer = _Peer(
+      temporary ? InMemorySecretsStore() : PersistentTestSecrets(),
+      await openTestLedger(),
+      relays.map((relay) => relay.connect()).toList(),
+    );
+    peer.engine = GroupSyncEngine(
+      groupId: root.groupId,
+      groupSecret32: seed,
+      ledger: RepositorySyncLedger(peer.repo),
+      store: peer.store,
+      secretsStore: peer.secrets,
+      relays: peer.connections,
+      nowSec: () => peer.time,
+      randomBelow: (_) => jitter,
+    );
+    return peer;
+  }
+
+  Future<void> close() async {
+    await engine.close();
+    for (final relay in connections) {
+      relay.close();
+    }
+    await store.close();
+    await db.close();
+    secrets.close();
+  }
+}
