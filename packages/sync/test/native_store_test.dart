@@ -1,13 +1,163 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sqlite3/sqlite3.dart';
 import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
+import 'doubles.dart';
+
 void main() {
+  test(
+    'partial manifests skip already merged chunks after SQLite reopen',
+    () async {
+      final dir = await _scratch();
+      addTearDown(() => dir.delete(recursive: true));
+      final root = genesis();
+      final journal = MemoryLedgerStore();
+      addTearDown(journal.close);
+      final secrets = InMemorySecretsStore();
+      addTearDown(secrets.close);
+      final keys = BagatelleKeyManager(secrets);
+      final relay = TestRelay('partial');
+      final connection = relay.connect();
+      addTearDown(connection.close);
+      final writer = await keys.getOrCreateOuterNostrKeypair(
+        GroupId.hash([42]),
+      );
+      final pub = encodeLowerHex(writer.xOnlyPubkey32);
+      final discovery = encodeLowerHex(
+        await keys.computeDiscoveryTag(seed, utf8.encode(discoveryTagMessage)),
+      );
+      final codec = EnvelopeCodec(seed);
+      final refs = <ChunkRef>[];
+      final chunks = <NostrNip01Event>[];
+      NostrNip01Event event(String tag, Uint8List envelope) =>
+          NostrNip01Event.sign(
+            keypair: writer,
+            createdAt: 1798171200,
+            kind: historyKind,
+            tags: [
+              ['d', tag],
+              ['t', discovery],
+            ],
+            content: base64Encode(envelope),
+          );
+      for (final op in [root, sign(root, expense())]) {
+        final wire = LedgerWireCodec.splitChunks([LedgerOpEntry(op)]).single;
+        final chunk = await codec.sealChunk(wire.bytes, outerPubkeyHex: pub);
+        refs.add(
+          ChunkRef(
+            chunkDTag: chunk.dTag,
+            fullEnvelopeSha256Hex: chunk.envelopeSha256Hex,
+            opIdsCount: wire.opIdsCount,
+          ),
+        );
+        chunks.add(event(chunk.dTag, chunk.envelope));
+      }
+
+      Future<void> manifest(int seq) async {
+        final sealed = await codec.sealManifest(
+          SyncManifest(groupId: root.groupId, chunks: refs).encode(),
+          outerPubkeyHex: pub,
+          manifestSeq: seq,
+        );
+        final signed = event(manifestDTag, sealed);
+        relay.events[signed.id] = signed;
+      }
+
+      Future<void> pull() async {
+        final store = await SyncStore.openNative(
+          '${dir.path}/sync.sqlite',
+          keys,
+        );
+        final engine = GroupSyncEngine(
+          groupId: root.groupId,
+          groupSecret32: seed,
+          ledger: RepositorySyncLedger(journal),
+          store: store,
+          secretsStore: secrets,
+          relays: [connection],
+        );
+        try {
+          await engine.pull();
+        } finally {
+          await engine.close();
+          await store.close();
+        }
+      }
+
+      await manifest(1);
+      relay.events[chunks.first.id] = chunks.first;
+      await pull();
+      expect(await journal.readOps(root.groupId), hasLength(1));
+      relay.events
+        ..remove(chunks.first.id)
+        ..[chunks.last.id] = chunks.last;
+      relay.queries.clear();
+      await manifest(2);
+      await pull();
+      expect(await journal.readOps(root.groupId), hasLength(2));
+      expect(relay.queries.map((q) => q['#d']), [
+        [manifestDTag],
+        [refs.last.chunkDTag],
+      ]);
+      relay.queries.clear();
+      await manifest(3);
+      await pull();
+      expect(relay.queries.map((q) => q['#d']), [
+        [manifestDTag],
+      ]);
+    },
+  );
+
+  test('automatic poll coalesces, manual refresh skips cadence but not relay backoff', () async {
+    final root = genesis();
+    final relay = TestRelay('poll')..disconnectBeforeEose = true;
+    final connection = relay.connect();
+    addTearDown(connection.close);
+    final journal = MemoryLedgerStore();
+    addTearDown(journal.close);
+    final secrets = InMemorySecretsStore();
+    addTearDown(secrets.close);
+    final store = await SyncStore.openNativeMemory();
+    addTearDown(store.close);
+    var time = 1798171200;
+    final engine = GroupSyncEngine(
+      groupId: root.groupId,
+      groupSecret32: seed,
+      ledger: RepositorySyncLedger(journal),
+      store: store,
+      secretsStore: secrets,
+      relays: [connection],
+      maxJitterSec: 0,
+      nowSec: () => time,
+    );
+    addTearDown(engine.close);
+    final first = engine.syncOnce();
+    expect(engine.syncOnce(), same(first));
+    expect(await first, PublishResult.deferred);
+    expect(relay.queries, hasLength(1));
+    expect(await engine.syncOnce(), PublishResult.deferred);
+    expect(relay.queries, hasLength(1));
+    time += 29;
+    expect(await engine.synchronize(force: true), PublishResult.deferred);
+    expect(relay.queries, hasLength(1));
+    time++;
+    relay.disconnectBeforeEose = false;
+    await engine.synchronize(force: true);
+    final pollCount = relay.queries.length;
+    expect(pollCount, greaterThan(1));
+    await engine.syncOnce();
+    expect(relay.queries, hasLength(pollCount));
+    await engine.synchronize(force: true);
+    expect(relay.queries, hasLength(pollCount + 1));
+  });
+
   test('SQLite UUID reset preserves the writer reservation', () async {
     final store = await SyncStore.openNativeMemory();
     final group = GroupId.hash([1]);

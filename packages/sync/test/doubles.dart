@@ -99,6 +99,7 @@ final class TestRelay {
   final events = <String, NostrNip01Event>{};
   final attempts = <NostrNip01Event>[];
   final accepted = <NostrNip01Event>[];
+  final queries = <Map<String, Object?>>[];
   final liveSubscribed = Completer<void>();
   final _subscriptions = <(_TestChannel, String), Map<String, Object?>>{};
   bool Function(NostrNip01Event) accept = (_) => true;
@@ -128,6 +129,7 @@ final class TestRelay {
         }
         channel.send(['OK', event.id, ok, ok ? '' : 'rejected']);
       case ['REQ', final String id, final Map<String, Object?> filter]:
+        queries.add(filter);
         if (disconnectBeforeEose) {
           unawaited(channel.close());
           return;
