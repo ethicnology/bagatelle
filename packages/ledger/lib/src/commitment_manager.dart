@@ -7,6 +7,15 @@ import 'package:webcrypto/webcrypto.dart';
 
 import 'ledger_op.dart';
 
+const maxFieldOpeningUtf8Bytes = 256;
+
+// Match an invoice-shaped Bech32 token without relying on its checksum. Even a
+// damaged or mixed-case copy must not leak its raw invoice fields to a relay.
+final _bolt11Token = RegExp(
+  r'ln(?:bcrt|bc|tbs|tb|sb)(?:[0-9]+[munp]?)?1[023456789acdefghjklmnpqrstuvwxyz]{6,}',
+  caseSensitive: false,
+);
+
 final class FieldOpening {
   FieldOpening({
     required this.fieldId,
@@ -14,9 +23,19 @@ final class FieldOpening {
     required this.value,
   }) : salt32 = Uint8List.fromList(salt32).asUnmodifiableView() {
     if (salt32.length != 32) throw ArgumentError('Expected 32 salt bytes');
-    if (utf8.decode(utf8.encode(value)) != value) {
-      throw const FormatException('Expected lossless UTF-8 opening');
+    if (!isAllowedValue(value)) {
+      throw const FormatException('Invalid detachable opening value');
     }
+  }
+
+  static bool isAllowedValue(String value) {
+    if (value.length > maxFieldOpeningUtf8Bytes ||
+        _bolt11Token.hasMatch(value)) {
+      return false;
+    }
+    final bytes = utf8.encode(value);
+    return bytes.length <= maxFieldOpeningUtf8Bytes &&
+        utf8.decode(bytes) == value;
   }
 
   factory FieldOpening.fresh({

@@ -14,6 +14,7 @@ import 'relay.dart';
 import 'sync_store.dart';
 
 const discoveryTagMessage = 'bagatelle-discovery-v1';
+final _discoveryContext = utf8.encode(discoveryTagMessage);
 const _retention = 90 * 24 * 60 * 60;
 const _renewBefore = 7 * 24 * 60 * 60;
 
@@ -62,6 +63,7 @@ final class GroupSyncEngine {
   }) : _secrets = secretsStore,
        _keys = BagatelleKeyManager(secretsStore),
        _codec = EnvelopeCodec(groupSecret32),
+       _discoverySecret = Uint8List.fromList(groupSecret32),
        _relays = {for (final relay in relays) relay.url: relay}.values.toList(),
        _now = nowSec ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
        _randomBelow = randomBelow ?? Random.secure().nextInt {
@@ -69,7 +71,7 @@ final class GroupSyncEngine {
       throw ArgumentError('Invalid manifest jitter window');
     }
     _discoveryTag = _keys
-        .computeDiscoveryTag(groupSecret32, utf8.encode(discoveryTagMessage))
+        .computeDiscoveryTag(_discoverySecret, _discoveryContext)
         .then(encodeLowerHex);
     store.claim(groupId);
   }
@@ -81,6 +83,7 @@ final class GroupSyncEngine {
   final SecretsStore _secrets;
   final BagatelleKeyManager _keys;
   final EnvelopeCodec _codec;
+  final Uint8List _discoverySecret;
   final List<RelayConnection> _relays;
   final int Function() _now;
   final int Function(int) _randomBelow;
@@ -119,7 +122,7 @@ final class GroupSyncEngine {
       '#t': [tag],
       'limit': 0,
     })) {
-      await _serial(() => _receiveLive(event, tag));
+      await _serial(() => _receiveLive(event));
       yield null;
     }
   }
@@ -227,7 +230,7 @@ final class GroupSyncEngine {
       for (final event in matches.expand((events) => events)) event.id: event,
     }.values) {
       if (own.contains(event.pubkey)) continue;
-      final found = await _readManifest(event, tag);
+      final found = await _readManifest(event);
       if (found == null) continue;
       final high = latest[event.pubkey];
       final known =
@@ -268,12 +271,19 @@ final class GroupSyncEngine {
     }
   }
 
-  Future<_PeerManifest?> _readManifest(
-    NostrNip01Event event,
-    String tag,
-  ) async {
+  Future<bool> _verifyDiscoveryTag(NostrNip01Event event) async {
+    final tag = event.tag('t');
+    return tag != null &&
+        await _keys.verifyDiscoveryTag(
+          _discoverySecret,
+          _discoveryContext,
+          decodeLowerHex(tag, length: 32),
+        );
+  }
+
+  Future<_PeerManifest?> _readManifest(NostrNip01Event event) async {
     try {
-      if (event.tag('t') != tag) return null;
+      if (!await _verifyDiscoveryTag(event)) return null;
       final opened = await _codec.open(
         event.envelope(),
         expectedType: SyncPayloadType.manifest,
@@ -314,7 +324,8 @@ final class GroupSyncEngine {
       }.values) {
         if (event.pubkey != pubkey) continue;
         try {
-          if (event.tag('t') != tag || event.tag('d') != ref.chunkDTag) {
+          if (event.tag('d') != ref.chunkDTag ||
+              !await _verifyDiscoveryTag(event)) {
             continue;
           }
           final opened = await _codec.open(
@@ -341,10 +352,10 @@ final class GroupSyncEngine {
     return entries;
   }
 
-  Future<void> _receiveLive(NostrNip01Event event, String tag) async {
+  Future<void> _receiveLive(NostrNip01Event event) async {
     final LedgerOpEntry entry;
     try {
-      if (event.tag('t') != tag) return;
+      if (!await _verifyDiscoveryTag(event)) return;
       final opened = await _codec.open(
         event.envelope(),
         expectedType: SyncPayloadType.live,
@@ -395,33 +406,34 @@ final class GroupSyncEngine {
         pendingAtStartup.expires > checkedAt + _renewBefore;
     final safeIdentity =
         writer.ledgerUuid == ledger.instanceUuid && writer.pubkey == pubkey;
-    final stale =
-        safeIdentity &&
-        writer.seq > 0 &&
-        _checkedWriter != pubkey &&
-        await _unreconciledWriter(
-          writer,
-          pubkey,
-          tag,
-          canRetryUnadvertised: canRetryUnadvertised,
-        );
-    final now = _now();
-    if (!safeIdentity ||
-        stale ||
-        writer.time > now + 60 ||
-        writer.seq == 0xffffffff) {
-      // No trustworthy reservation: retire this key rather than guess a
-      // sequence from an incomplete (or maliciously withheld) relay view.
-      writer.previousKeys.addAll([
+    final mustRotate =
+        !safeIdentity ||
+        writer.time > checkedAt + 60 ||
+        writer.seq == 0xffffffff;
+    if (mustRotate || (writer.seq > 0 && _checkedWriter != pubkey)) {
+      final status = await _reconcileWriter(
+        writer,
         pubkey,
-        if (writer.pubkey != null) writer.pubkey!,
-      ]);
-      pair = await _keys.rotateOuterNostrKeypair(groupId);
-      pubkey = encodeLowerHex(pair.xOnlyPubkey32);
-      writer.reset(pubkey, ledger.instanceUuid);
-      await _saveWriter(writer, reserve: true);
+        tag,
+        canRetryUnadvertised: canRetryUnadvertised,
+      );
+      if (status == _WriterStatus.unreachable) return PublishResult.deferred;
+      if (mustRotate || status == _WriterStatus.unreconciled) {
+        // No trustworthy reservation: retire this key rather than guess a
+        // sequence from an incomplete (or maliciously withheld) relay view.
+        await _deleteRetiredEvents(writer, pair, pubkey);
+        writer.previousKeys.addAll([
+          pubkey,
+          if (writer.pubkey != null) writer.pubkey!,
+        ]);
+        pair = await _keys.rotateOuterNostrKeypair(groupId);
+        pubkey = encodeLowerHex(pair.xOnlyPubkey32);
+        writer.reset(pubkey, ledger.instanceUuid);
+        await _saveWriter(writer, reserve: true);
+      }
     }
     _checkedWriter = pubkey;
+    final now = _now();
     final acks = <String, String>{
       for (final entry in cursor.peers.entries)
         entry.key: ?entry.value.frontier,
@@ -524,7 +536,7 @@ final class GroupSyncEngine {
     return _advertise(writer, pair, bundle);
   }
 
-  Future<bool> _unreconciledWriter(
+  Future<_WriterStatus> _reconcileWriter(
     _Writer writer,
     String pubkey,
     String tag, {
@@ -532,7 +544,7 @@ final class GroupSyncEngine {
   }) async {
     final views = await Future.wait(
       _relays.map(
-        (relay) => relay.query({
+        (relay) => relay.queryWithStatus({
           'kinds': [historyKind],
           'authors': [pubkey],
           '#t': [tag],
@@ -541,26 +553,60 @@ final class GroupSyncEngine {
         }),
       ),
     );
+    if (!views.any((view) => view.completedEose)) {
+      return _WriterStatus.unreachable;
+    }
     final currentId = (writer.pending ?? writer.advertised)?.event.id;
     final advertisedId = writer.advertised?.event.id;
     var sawKnown = false;
     for (final event in {
-      for (final candidate in views.expand((view) => view))
+      for (final candidate in views.expand((view) => view.events))
         if (candidate.pubkey == pubkey) candidate.id: candidate,
     }.values) {
-      final revealed = await _readManifest(event, tag);
+      final revealed = await _readManifest(event);
       if (revealed == null) continue;
       if (revealed.seq > writer.seq ||
           event.createdAt > writer.time ||
           (revealed.seq == writer.seq && event.id != currentId)) {
-        return true;
+        return _WriterStatus.unreconciled;
       }
       if (event.id == currentId || event.id == advertisedId) sawKnown = true;
     }
     // If previous publication was recorded but cannot be reconciled with a
     // relay, retire the writer. An unadvertised reservation may be retried
     // verbatim: it has never been used for a different payload locally.
-    return !sawKnown && (advertisedId != null || !canRetryUnadvertised);
+    return !sawKnown && (advertisedId != null || !canRetryUnadvertised)
+        ? _WriterStatus.unreconciled
+        : _WriterStatus.reconciled;
+  }
+
+  Future<void> _deleteRetiredEvents(
+    _Writer writer,
+    Secp256k1Keypair pair,
+    String pubkey,
+  ) async {
+    final ids = {
+      if (writer.pubkey == pubkey) ...writer.obsolete.keys,
+      for (final bundle in [
+        writer.pending,
+        writer.advertised,
+      ].whereType<_Bundle>())
+        for (final event in [bundle.event, ...bundle.chunks])
+          if (event.pubkey == pubkey) event.id,
+    }.toList();
+    for (var offset = 0; offset < ids.length; offset += 128) {
+      final deletion = NostrNip01Event.sign(
+        keypair: pair,
+        createdAt: _now(),
+        kind: 5,
+        tags: [
+          for (final id in ids.skip(offset).take(128)) ['e', id],
+        ],
+      );
+      // publish reports transport failure as false. Deletion is a request,
+      // not a prerequisite for retiring a writer whose reservation is unsafe.
+      await Future.wait(_relays.map((relay) => relay.publish(deletion)));
+    }
   }
 
   Future<void> _saveWriter(_Writer writer, {bool reserve = false}) async {
@@ -648,9 +694,12 @@ final class GroupSyncEngine {
     if (_closed) return;
     _closed = true;
     await _tail;
+    _discoverySecret.fillRange(0, _discoverySecret.length, 0);
     store.release(groupId);
   }
 }
+
+enum _WriterStatus { unreachable, unreconciled, reconciled }
 
 String _relayIdentity(Uri url) =>
     '${url.scheme}://${url.host.toLowerCase()}:${url.hasPort ? url.port : 443}';

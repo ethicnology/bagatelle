@@ -155,6 +155,8 @@ final class NostrNip01Event {
 
 typedef WebSocketFactory = WebSocketChannel Function(Uri url);
 
+typedef RelayQueryResult = ({List<NostrNip01Event> events, bool completedEose});
+
 final class RelayConnection {
   RelayConnection(
     this.url, {
@@ -198,21 +200,34 @@ final class RelayConnection {
     }
   }
 
-  Future<List<NostrNip01Event>> query(JsonObject filter) async {
+  Future<List<NostrNip01Event>> query(JsonObject filter) async =>
+      (await queryWithStatus(filter)).events;
+
+  Future<RelayQueryResult> queryWithStatus(JsonObject filter) async {
     try {
       await _connect();
+      final channel = _channel;
       final id = 'b${_nextId++}';
       final request = _requests[id] = _RelayRequest();
       try {
         _send(['REQ', id, filter]);
         await request.done.future.timeout(timeout, onTimeout: () {});
-        return List.unmodifiable(request.events.values);
+        return (
+          events: List<NostrNip01Event>.unmodifiable(request.events.values),
+          completedEose: request.completedEose,
+        );
       } finally {
         _requests.remove(id);
-        if (_channel != null) _send(['CLOSE', id]);
+        if (channel != null && identical(_channel, channel)) {
+          try {
+            _send(['CLOSE', id]);
+          } on Object {
+            _disconnect();
+          }
+        }
       }
     } on Object {
-      return const [];
+      return (events: const <NostrNip01Event>[], completedEose: false);
     }
   }
 
@@ -285,6 +300,7 @@ final class RelayConnection {
         case ['EOSE', final String id]:
           final req = _requests[id];
           if (req != null && req.live == null && !req.done.isCompleted) {
+            req.completedEose = true;
             req.done.complete();
           }
         case ['CLOSED', final String id, _]:
@@ -322,6 +338,7 @@ final class _RelayRequest {
   final StreamController<NostrNip01Event>? live;
   final done = Completer<void>();
   final events = <String, NostrNip01Event>{};
+  bool completedEose = false;
 
   void close() {
     if (!done.isCompleted) done.complete();
