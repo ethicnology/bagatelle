@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:bloc_test/bloc_test.dart';
@@ -7,6 +8,54 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 import 'package:test/test.dart';
+
+final class _PausedSyncSecrets extends SecretsStore {
+  final _store = InMemorySecretsStore();
+  final started = Completer<void>();
+  final resume = Completer<void>();
+
+  @override
+  bool get isPersistent => false;
+
+  @override
+  Future<Uint8List?> read(String key) async {
+    if (key.startsWith('outer.v1/')) {
+      if (!started.isCompleted) started.complete();
+      await resume.future;
+    }
+    return _store.read(key);
+  }
+
+  @override
+  Future<void> write(String key, Uint8List value) => _store.write(key, value);
+
+  @override
+  Future<bool> writeIfAbsent(String key, Uint8List value) =>
+      _store.writeIfAbsent(key, value);
+
+  @override
+  Future<void> delete(String key) => _store.delete(key);
+
+  @override
+  void close() => _store.close();
+}
+
+GroupWorkspace _peer(SecretsStore secrets) => GroupWorkspace(
+  ledger: MemoryLedgerStore(),
+  secrets: secrets,
+  keys: BagatelleKeyManager(secrets),
+  syncStore: SyncStore.memory(),
+  historicalQuote: (_, _) async => null,
+  spotQuote: (_) async => null,
+  inviteBase: Uri.https('bagatelle.app'),
+);
+
+Future<void> _closePeer(GroupWorkspace peer) async {
+  await peer.dispose();
+  await peer.ledger.close();
+  await peer.syncStore.close();
+  peer.secrets.close();
+}
 
 void main() {
   late GroupWorkspace workspace;
@@ -26,7 +75,11 @@ void main() {
     );
     group = await workspace.create(
       title: 'Test',
-      members: [(name: 'Alix', weight: 1), (name: 'Dom', weight: 2)],
+      members: [
+        (name: 'Alix', weight: 1),
+        (name: 'Dom', weight: 2),
+        (name: 'Bao', weight: 1),
+      ],
       currency: Currency.eur,
       policy: AccountingPolicy.twoPocketFiatPreserved,
     );
@@ -97,13 +150,19 @@ void main() {
         inviteBase: Uri.https('bagatelle.app'),
       );
       try {
-        final link = await workspace.inviteLink(group);
-        expect(await joiner.join('#${link.fragment}'), group);
         final member = MemberId('m1');
-        await joiner.claim(group, member);
+        final link = await workspace.inviteLink(group, targetMemberId: member);
+        expect(await joiner.join('#${link.fragment}'), group);
         final projection = await joiner.ledger.project(group);
         final claim = projection.orderedOps.last;
         expect(claim.payload, isA<MemberUpserted>());
+        expect(await joiner.currentMember(group), member);
+        expect(
+          claim.authorXOnlyPubkeyHex,
+          (projection.genesis!.payload as GroupCreated).members
+              .singleWhere((slot) => slot.id == member)
+              .authorXOnlyPubkeyHex,
+        );
         expect(
           projection.members[member]?.authorXOnlyPubkeyHex,
           await joiner.authorPublicKey(group),
@@ -130,6 +189,125 @@ void main() {
       }
     },
   );
+
+  test('ordinary genesis reserves distinct invite seats', () async {
+    final projection = await workspace.ledger.project(group);
+    final members = projection.members;
+    final inviteeKey = members[MemberId('m1')]?.authorXOnlyPubkeyHex;
+    expect(inviteeKey, isNotNull);
+    expect(inviteeKey, isNot(members[MemberId('m0')]?.authorXOnlyPubkeyHex));
+    expect(inviteeKey, isNot(members[MemberId('m2')]?.authorXOnlyPubkeyHex));
+    expect(
+      inviteeKey,
+      isNot(await workspace.memberPublicKey(group, MemberId('m1'))),
+    );
+  });
+
+  test('another invitation cannot bind a reserved member slot', () async {
+    final m1 = MemberId('m1');
+    final m2 = MemberId('m2');
+    final sibling = _peer(InMemorySecretsStore());
+    addTearDown(() => _closePeer(sibling));
+    final link = await workspace.inviteLink(group, targetMemberId: m2);
+    await sibling.join(link.fragment);
+    expect(await sibling.currentMember(group), m2);
+    await expectLater(sibling.claim(group, m1), throwsFormatException);
+    final genesis = (await sibling.ledger.project(group)).genesis!;
+    final authors = sibling.keys;
+    final pair = await authors.getOrCreateMemberAuthorKeypair(group, m2);
+    final signer = pair.secretKey32;
+    try {
+      final siblingClaim = LedgerOpCodec.sign(
+        groupId: group,
+        causalParents: [genesis.opId],
+        hlc: CoarseHlc(0, 0),
+        secretKey32: signer,
+        payload: MemberUpserted(
+          member: LedgerMemberSpec(
+            id: m1,
+            authorXOnlyPubkeyHex: encodeLowerHex(pair.xOnlyPubkey32),
+          ),
+        ),
+      );
+      await sibling.ledger.append(siblingClaim);
+    } finally {
+      signer.fillRange(0, signer.length, 0);
+    }
+    expect(
+      (await sibling.ledger.project(group)).members[m1]?.authorXOnlyPubkeyHex,
+      (genesis.payload as GroupCreated).members
+          .singleWhere((member) => member.id == m1)
+          .authorXOnlyPubkeyHex,
+    );
+  });
+
+  test('generic invite uses creator authorization for a new place', () async {
+    final peer = _peer(InMemorySecretsStore());
+    addTearDown(() => _closePeer(peer));
+    final link = await workspace.inviteLink(group);
+    final decoded = InviteFragmentCodec.decode(link.fragment);
+    expect(decoded.targetMemberId, isNull);
+    expect(decoded.slotClaimSecret32, isNull);
+    await peer.join(link.fragment);
+    expect(await peer.currentMember(group), isNull);
+    final newMember = MemberId('m3');
+    final request = (await peer.requestNewSlot(group, newMember)).split(' ');
+    await workspace.authorizeMember(group, newMember, request.last);
+    final rows = await workspace.ledger.readOps(group);
+    await peer.ledger.merge(rows.map((row) => row.entry));
+    await peer.claim(group, newMember);
+    expect(await peer.currentMember(group), newMember);
+    expect(await peer.pendingMember(group), isNull);
+  });
+
+  test(
+    'join sees a claim received during initial sync before rotating',
+    () async {
+      final slot = MemberId('m1');
+      final link = await workspace.inviteLink(group, targetMemberId: slot);
+      final winner = _peer(InMemorySecretsStore());
+      addTearDown(() => _closePeer(winner));
+      await winner.join(link.fragment);
+      final entries = await winner.ledger.readOps(group);
+      final paused = _PausedSyncSecrets();
+      final arriving = _peer(paused);
+      addTearDown(() async {
+        if (!paused.resume.isCompleted) paused.resume.complete();
+        await _closePeer(arriving);
+      });
+      final joining = arriving.join(link.fragment);
+      await paused.started.future;
+      expect(await arriving.currentMember(group), isNull);
+      await arriving.ledger.merge(entries.map((row) => row.entry));
+      paused.resume.complete();
+      expect(await joining, group);
+      expect(await arriving.currentMember(group), isNull);
+      expect(await arriving.ledger.readOps(group), hasLength(2));
+      expect(
+        (await arriving.ledger.project(group))
+            .members[slot]
+            ?.authorXOnlyPubkeyHex,
+        await winner.authorPublicKey(group),
+      );
+    },
+  );
+
+  test('offline pre-claim deadline does not block local writes', () async {
+    final paused = _PausedSyncSecrets();
+    final arriving = _peer(paused);
+    addTearDown(() async {
+      if (!paused.resume.isCompleted) paused.resume.complete();
+      await _closePeer(arriving);
+    });
+    final slot = MemberId('m1');
+    final link = await workspace.inviteLink(group, targetMemberId: slot);
+    final joining = arriving.join(link.fragment);
+    await paused.started.future;
+    expect(await arriving.currentMember(group), isNull);
+    expect(await joining.timeout(const Duration(seconds: 6)), group);
+    expect(paused.resume.isCompleted, isFalse);
+    expect(await arriving.currentMember(group), slot);
+  });
 
   test('pasting a BOLT11 in a title does not publish an expense', () async {
     cubit.setDigits('14,05');

@@ -8,6 +8,7 @@ import 'package:group/group.dart';
 import 'package:kit/kit.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
+import 'package:sync/sync.dart';
 
 // Public BOLT #11 coffee receipt (CC BY 4.0, lightning/bolts #11 examples).
 const _invoice =
@@ -109,7 +110,7 @@ void main() {
     },
   );
 
-  testWidgets('zero-account fragment joins and exposes the member picker', (
+  testWidgets('targeted zero-account fragment binds once across remounts', (
     tester,
   ) async {
     final creator = (await tester.runAsync(
@@ -124,7 +125,7 @@ void main() {
       ),
     ))!;
     final link = (await tester.runAsync(
-      () => creator.workspace.inviteLink(group),
+      () => creator.workspace.inviteLink(group, targetMemberId: MemberId('m1')),
     ))!;
     final joined = (await tester.runAsync(
       () => AppDependencies.open(
@@ -137,12 +138,9 @@ void main() {
       () async => tester.pumpWidget(BagatelleApp(dependencies: joined)),
     );
     try {
-      await _awaitWidget(tester, find.text('Choisir ma place'));
-      expect((await joined.ledger.listGroups()).single.groupId, group);
-      await _tap(tester, find.text('Choisir ma place'));
-      expect(find.text('Alice'), findsNothing);
-      await _tap(tester, find.text('Bob'));
       await _awaitWidget(tester, find.text('+ Première dépense'));
+      expect((await joined.ledger.listGroups()).single.groupId, group);
+      expect(find.text('Choisir ma place'), findsNothing);
       expect(await joined.workspace.currentMember(group), MemberId('m1'));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(
@@ -158,6 +156,7 @@ void main() {
       );
       expect(find.text('+ Créer un groupe'), findsOneWidget);
       expect(find.text('+ Première dépense'), findsNothing);
+      expect(joined.consumeInitialFragment(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, joined);
@@ -182,9 +181,146 @@ void main() {
       await tester.pumpWidget(BagatelleApp(dependencies: deps));
       await _awaitWidget(tester, find.text('+ Créer un groupe'));
       expect(find.text(invalid), findsNothing);
+      expect(deps.consumeInitialFragment(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
+    }
+  });
+
+  testWidgets('invite pass switches exactly one reservation or none', (
+    tester,
+  ) async {
+    final deps = (await tester.runAsync(
+      () => AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
+    ))!;
+    try {
+      await tester.runAsync(
+        () => deps.workspace.create(
+          title: 'Chalet',
+          members: [
+            (name: 'Alix', weight: 1),
+            (name: 'Bao', weight: 1),
+            (name: 'Cam', weight: 1),
+          ],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        ),
+      );
+      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await _tap(tester, find.text('Chalet'));
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      await _tap(tester, find.text('Inviter des amis').last);
+      await _awaitWidget(tester, find.byType(KitInvitePass));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsNothing);
+
+      GroupInvite shown() => InviteFragmentCodec.decode(
+        tester
+            .widget<KitInvitePass>(find.byType(KitInvitePass))
+            .invite
+            .link
+            .fragment,
+      );
+      await _awaitWidget(tester, find.byType(KitInvitePass));
+      final first = shown();
+      expect(first.targetMemberId, MemberId('m1'));
+      final firstKey = first.takeSlotClaimSecret32()!;
+      await _tap(tester, find.text('Cam'));
+      await _awaitWidget(tester, find.byType(KitInvitePass));
+      final second = shown();
+      expect(second.targetMemberId, MemberId('m2'));
+      final secondKey = second.takeSlotClaimSecret32()!;
+      expect(Bytes32(firstKey), isNot(Bytes32(secondKey)));
+      firstKey.fillRange(0, firstKey.length, 0);
+      secondKey.fillRange(0, secondKey.length, 0);
+      await _tap(tester, find.text('Nouveau membre'));
+      await _awaitWidget(tester, find.byType(KitInvitePass));
+      final generic = shown();
+      expect(generic.targetMemberId, isNull);
+      expect(generic.slotClaimSecret32, isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
+    }
+  });
+
+  testWidgets('a lost local binding disables writes and opens recovery', (
+    tester,
+  ) async {
+    final creator = (await tester.runAsync(
+      () => AppDependencies.open(inMemory: true),
+    ))!;
+    final slot = MemberId('m1');
+    final group = (await tester.runAsync(
+      () => creator.workspace.create(
+        title: 'Chalet',
+        members: [(name: 'Alix', weight: 1), (name: 'Bao', weight: 1)],
+        currency: Currency.eur,
+        policy: AccountingPolicy.twoPocketFiatPreserved,
+      ),
+    ))!;
+    final deps = (await tester.runAsync(() async {
+      final invitation = await creator.workspace.inviteLink(
+        group,
+        targetMemberId: slot,
+      );
+      final arriving = await AppDependencies.open(
+        inMemory: true,
+        spotQuote: (_) async => null,
+      );
+      await arriving.workspace.join(invitation.fragment);
+      return arriving;
+    }))!;
+    try {
+      await tester.runAsync(
+        () async => tester.pumpWidget(BagatelleApp(dependencies: deps)),
+      );
+      await _tap(tester, find.text('Chalet'));
+      await _awaitWidget(tester, find.text('+ Première dépense'));
+      await tester.runAsync(() async {
+        final last = (await deps.ledger.project(group)).orderedOps.last;
+        final key = (await deps.keyManager.getOrCreateMemberAuthorKeypair(
+          group,
+          slot,
+        )).secretKey32;
+        try {
+          final rotated = LedgerOpCodec.sign(
+            groupId: group,
+            causalParents: [last.opId],
+            hlc: last.hlc.tick(last.hlc.physicalUtcMinute),
+            secretKey32: key,
+            payload: MemberUpserted(
+              member: LedgerMemberSpec(
+                id: slot,
+                authorXOnlyPubkeyHex: await deps.workspace.memberPublicKey(
+                  group,
+                  MemberId('m3'),
+                ),
+              ),
+            ),
+          );
+          await deps.ledger.append(rotated);
+        } finally {
+          key.fillRange(0, key.length, 0);
+        }
+        await deps.workspace
+            .synchronize(group)
+            .timeout(const Duration(seconds: 4));
+      });
+      await _tap(
+        tester,
+        find.text('Place déjà réclamée — choisir ou demander une place'),
+      );
+      await _awaitWidget(tester, find.text('Qui es-tu ?'));
+      expect(find.byType(KitKineticKeypadSheet), findsNothing);
+      expect(find.text('Qui es-tu ?'), findsOneWidget);
+      expect(find.text('Bao'), findsNothing);
+      expect(find.text('Demander une nouvelle place'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
+      await _close(tester, creator);
     }
   });
 
@@ -205,6 +341,8 @@ void main() {
         () async => tester.pumpWidget(BagatelleApp(dependencies: deps, io: io)),
       );
       await _tap(tester, find.text('+ Créer un groupe'));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsNothing);
       await tester.enterText(find.byType(EditableText), 'Auberge');
       await _tap(tester, find.text('Continuer'));
       await tester.enterText(find.byType(EditableText).at(0), 'Alex');
@@ -268,6 +406,8 @@ void main() {
           find.descendant(of: fiatTransfer, matching: find.text(label));
       expect(fiatAction("J'ai payé"), findsNothing);
       await _tap(tester, fiatAction("J'ai reçu"));
+      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
+      expect(find.bySemanticsLabel('Retour'), findsNothing);
       final recordSheet = find.byType(KitSettlementRecordSheet);
       Finder recordAction(String label) =>
           find.descendant(of: recordSheet, matching: find.text(label));
@@ -275,7 +415,26 @@ void main() {
       expect(recordAction("J'ai payé"), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.runAsync(() => deps.workspace.claim(group, MemberId('m1')));
+      final counterparty = (await tester.runAsync(() async {
+        final link = await deps.workspace.inviteLink(
+          group,
+          targetMemberId: MemberId('m1'),
+        );
+        final peer = await AppDependencies.open(
+          inMemory: true,
+          initialFragment: link.fragment,
+          spotQuote: (_) async => null,
+        );
+        final entries = await deps.ledger.readOps(group);
+        await peer.ledger.merge(entries.map((row) => row.entry));
+        return peer;
+      }))!;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(
+        () async =>
+            tester.pumpWidget(BagatelleApp(dependencies: counterparty, io: io)),
+      );
+      await _tap(tester, find.text('Soldes'));
       await _tap(tester, fiatAction("J'ai payé"));
       expect(recordAction("J'ai payé"), findsNWidgets(2));
       expect(recordAction("J'ai reçu"), findsNothing);
@@ -299,12 +458,19 @@ void main() {
         tester,
         find.textContaining('Preimage correspond à la facture ✓'),
       );
-      final after = await deps.ledger.project(group);
+      final after = await counterparty.ledger.project(group);
       expect(
         after.settlements.values.single.verificationStatus,
         VerificationStatus.preimageVerified,
       );
-      await tester.runAsync(() => deps.workspace.claim(group, MemberId('m0')));
+      final rows = await counterparty.ledger.readOps(group);
+      await tester.runAsync(
+        () => deps.ledger.merge(rows.map((row) => row.entry)),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, counterparty);
+      await tester.pumpWidget(BagatelleApp(dependencies: deps, io: io));
+      await _tap(tester, find.text('Auberge'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Exporter .bagatelle'));
       await _awaitWidget(tester, find.text('Sauvegarde .bagatelle exportée.'));
