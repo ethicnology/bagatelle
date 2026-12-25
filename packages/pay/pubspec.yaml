@@ -1,0 +1,14 @@
+name: pay
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  primitives: any
+  crypto: ^3.0.8
+
+dev_dependencies:
+  test: ^1.32.0

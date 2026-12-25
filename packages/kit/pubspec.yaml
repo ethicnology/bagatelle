@@ -1,0 +1,27 @@
+name: kit
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  primitives: any
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  qr: ^4.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  test: ^1.32.0
+
+flutter:
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: GolosText
+      fonts:
+        - asset: assets/fonts/GolosText.ttf

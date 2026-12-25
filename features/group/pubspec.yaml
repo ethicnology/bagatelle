@@ -1,0 +1,30 @@
+name: group
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  kit: any
+  ledger: any
+  pay: any
+  pricer: any
+  secrets: any
+  sync: any
+  primitives: any
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.4
+  bloc: ^9.2.3
+  intl: ^0.20.3
+  path_provider: ^2.1.7
+  share_plus: ^13.3.1
+  file_selector: ^1.1.0
+
+dev_dependencies:
+  bloc_test: ^10.0.2
+  flutter_test:
+    sdk: flutter
+  test: ^1.32.0

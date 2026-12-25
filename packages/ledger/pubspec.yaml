@@ -1,0 +1,20 @@
+name: ledger
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  pay: any
+  primitives: any
+  crypto: ^3.0.8
+  drift: ^2.36.0
+  sqlite3: ^3.9.4
+  drift_flutter: ^0.3.1
+
+dev_dependencies:
+  build_runner: ^2.17.2
+  drift_dev: ^2.36.0
+  test: ^1.32.0
