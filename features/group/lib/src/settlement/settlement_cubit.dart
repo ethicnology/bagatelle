@@ -12,11 +12,18 @@ typedef SettlementDraft = ({
   bool bitcoin,
   bool busy,
   String? status,
+  String? expectedPaymentHashHex,
 });
 
 final class SettlementCubit extends Cubit<SettlementDraft> {
   SettlementCubit(this.workspace, this.group)
-    : super((rate: null, bitcoin: false, busy: false, status: null));
+    : super((
+        rate: null,
+        bitcoin: false,
+        busy: false,
+        status: null,
+        expectedPaymentHashHex: null,
+      ));
 
   final GroupWorkspace workspace;
   final GroupId group;
@@ -26,6 +33,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     bool? bitcoin,
     bool? busy,
     String? status,
+    String? expectedPaymentHashHex,
+    bool clearPaymentHash = false,
   }) {
     if (!isClosed) {
       emit((
@@ -33,6 +42,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         bitcoin: bitcoin ?? state.bitcoin,
         busy: busy ?? state.busy,
         status: status,
+        expectedPaymentHashHex: clearPaymentHash
+            ? null
+            : expectedPaymentHashHex ?? state.expectedPaymentHashHex,
       ));
     }
   }
@@ -59,10 +71,15 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       _update();
       return;
     }
-    if (input.kind != KitEvidenceKind.lightning) return;
+    if (input.kind != KitEvidenceKind.lightning) {
+      _update(clearPaymentHash: true);
+      return;
+    }
     try {
       final evidence = lightning(input.text, workspace.clock());
       _update(
+        // Only a reference entered on this sheet belongs to this settlement.
+        expectedPaymentHashHex: evidence.paymentHash,
         status: evidence.hasMatchingPreimage
             ? verificationLabel(VerificationStatus.preimageVerified)
             : 'Hash de paiement : référence non vérifiée.',

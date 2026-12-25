@@ -386,7 +386,6 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             kind: draft.kind,
             onKindChanged: cubit.setKind,
             onDigitsChanged: cubit.setDigits,
-            onBack: () => Navigator.pop(context),
             onDismiss: () => Navigator.pop(context),
             onPocket: () {
               cubit.togglePocket();
@@ -446,7 +445,6 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                     : draft.checkedQuote
                     ? null
                     : 'Recherche du cours T0…'),
-            submitLabel: draft.saving ? 'Enregistrement…' : 'Enregistrer',
             onSubmit: cubit.canSave
                 ? () async {
                     final result = await cubit.save(_label.text);

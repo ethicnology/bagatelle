@@ -13,6 +13,7 @@ extension _SettlementView on _GroupScreenState {
       from: _name(transfer.debtorId),
       to: _name(transfer.creditorId),
       amount: kitAmount(transfer.amount, transfer.pocket),
+      viewerIsPayer: party ? data.me == transfer.debtorId : null,
       requestStatus: request == null
           ? null
           : 'Demande ouverte · ${kitAmount(request.remainingAmount, transfer.pocket).plainText}',
@@ -58,6 +59,7 @@ extension _SettlementView on _GroupScreenState {
           cubit: cubit,
           transfer: transfer,
           title: '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)}',
+          viewerIsPayer: data.me == transfer.debtorId,
           canConvert:
               transfer.pocket != Pocket.sats &&
               data.created.accountingPolicy ==
@@ -146,11 +148,13 @@ class _SettlementForm extends StatefulWidget {
     required this.cubit,
     required this.transfer,
     required this.title,
+    required this.viewerIsPayer,
     required this.canConvert,
   });
   final SettlementCubit cubit;
   final SuggestedTransfer transfer;
   final String title;
+  final bool viewerIsPayer;
   final bool canConvert;
 
   @override
@@ -186,6 +190,8 @@ class _SettlementFormState extends State<_SettlementForm> {
             child: KitSettlementRecordSheet(
               transfer: widget.title,
               amount: kitAmount(amount ?? BigInt.zero, pocket),
+              viewerIsPayer: widget.viewerIsPayer,
+              expectedPaymentHashHex: state.expectedPaymentHashHex,
               onDismiss: () => Navigator.pop(context),
               onBack: () => Navigator.pop(context),
               onRecord: (evidence) async {
