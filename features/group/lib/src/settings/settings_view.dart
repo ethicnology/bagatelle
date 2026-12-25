@@ -195,7 +195,6 @@ class _RelayFormState extends State<_RelayForm> {
         KitSheetHeader(
           title: 'Relais Nostr',
           onDismiss: () => Navigator.pop(context),
-          onBack: () => Navigator.pop(context),
         ),
         Padding(
           padding: const EdgeInsets.all(16),
