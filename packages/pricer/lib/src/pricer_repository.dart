@@ -112,8 +112,9 @@ final class PricerRepository {
       retryAtUtc: _now().toUtc().add(delay > ceiling ? ceiling : delay),
     ));
     if (rate != null) {
-      if (_provisional.length == 128)
+      if (_provisional.length == 128) {
         _provisional.remove(_provisional.keys.first);
+      }
       _provisional[scope] = rate;
     }
     return rate ?? _asProvisional(stale);
