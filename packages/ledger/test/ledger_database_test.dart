@@ -1,0 +1,269 @@
+@TestOn('vm')
+library;
+
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:ledger/ledger.dart';
+import 'package:primitives/primitives.dart';
+import 'package:sqlite3/sqlite3.dart';
+import 'package:test/test.dart';
+
+import 'fixtures.dart';
+
+void main() {
+  test('HMAC framing agrees with an independent vector and rejects invalid openings', () async {
+    final opening = FieldOpening(
+      fieldId: CommitmentFieldId.label,
+      salt32: fixtureScalar(42),
+      value: 'Café',
+    );
+    final label = await CommitmentManager.computeCommitmentHex(opening);
+    expect(
+      label,
+      '6b2b84b475700cc62a8ebaaff60685b93b988319f827ab3518465ce339df61cb',
+    );
+    expect(await CommitmentManager.verify(label, opening), isTrue);
+    final root = genesis();
+    final op = sign(
+      root,
+      expense(amount: BigInt.one, labelCommitmentHex: label),
+    );
+    final tampered = FieldOpening(
+      fieldId: CommitmentFieldId.label,
+      salt32: opening.salt32,
+      value: 'Changed',
+    );
+    final unrelated = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.onChainRef,
+      value: 'detachable transaction',
+    );
+    expect(
+      await CommitmentManager.verifyAndFilterOpenings(op, {
+        CommitmentFieldId.label: tampered,
+        CommitmentFieldId.onChainRef: unrelated,
+        CommitmentFieldId.externalRef: opening,
+      }),
+      isEmpty,
+    );
+    expect(
+      await CommitmentManager.verifyAndFilterOpenings(op, {
+        CommitmentFieldId.label: opening,
+      }),
+      {CommitmentFieldId.label: opening},
+    );
+    expect(GroupProjector.project([root, op]).orderedOps.last.opId, op.opId);
+  });
+
+  test('late targets cannot resurrect redacted fields, core or sequence are never rebuilt', () async {
+    final native = sqlite3.openInMemory();
+    final database = await LedgerDatabase.open(NativeDatabase.opened(native));
+    var closed = false;
+    addTearDown(() async {
+      if (!closed) await database.close();
+    });
+    final repository = LedgerRepository(database);
+    final root = genesis();
+    final label = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.label,
+      value: 'Local test label',
+    );
+    final onChain = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.onChainRef,
+      value: '${'aa' * 32}:1',
+    );
+    final tab = sign(
+      root,
+      expense(
+        amount: BigInt.parse('9007199254740993'),
+        labelCommitmentHex: await CommitmentManager.computeCommitmentHex(label),
+        evidence: CommittedRefEvidence(
+          fieldId: CommitmentFieldId.onChainRef,
+          network: BitcoinNetwork.mainnet,
+          vout: 1,
+          commitmentHex: await CommitmentManager.computeCommitmentHex(onChain),
+        ),
+      ),
+    );
+    final redact = sign(
+      root,
+      EvidenceRedacted(targetOpId: tab.opId, fieldId: CommitmentFieldId.label),
+      parents: [tab],
+    );
+    final forged = sign(
+      root,
+      EvidenceRedacted(
+        targetOpId: tab.opId,
+        fieldId: CommitmentFieldId.onChainRef,
+      ),
+      parents: [tab],
+      author: 4,
+    );
+    final voidTab = sign(
+      root,
+      OpVoided(targetOpId: tab.opId),
+      parents: [redact],
+    );
+    final backup = LedgerOpEntry(
+      tab,
+      openings: {
+        CommitmentFieldId.label: label,
+        CommitmentFieldId.onChainRef: onChain,
+      },
+    );
+
+    await repository.merge([
+      LedgerOpEntry(root),
+      LedgerOpEntry(redact),
+      LedgerOpEntry(forged),
+    ]);
+    expect(
+      (await repository.project(root.groupId)).pendingMissingParentOpIds,
+      containsAll([redact.opId, forged.opId]),
+    );
+    await repository.merge([backup]);
+    var saved = native.select('SELECT * FROM ops WHERE op_id = ?', [
+      tab.opId.toHex(),
+    ]).single;
+    final sequence = saved['local_seq'];
+    expect(saved['redacted_mask'], 1);
+    expect(saved['openings_json'], isNot(contains('Local test label')));
+    expect(saved['openings_json'], contains(onChain.value));
+    expect(saved['unsigned_core'], tab.unsignedCoreBytes);
+    expect(saved['signature'], decodeLowerHex(tab.signatureHex, length: 64));
+
+    await repository.merge([backup, LedgerOpEntry(voidTab)]);
+    await repository.merge([backup, LedgerOpEntry(redact), backup]);
+    saved = native.select('SELECT * FROM ops WHERE op_id = ?', [
+      tab.opId.toHex(),
+    ]).single;
+    expect(saved['local_seq'], sequence);
+    expect(saved['redacted_mask'], 3);
+    expect(saved['openings_json'], isNull);
+    expect(saved['unsigned_core'], tab.unsignedCoreBytes);
+    expect(saved['signature'], decodeLowerHex(tab.signatureHex, length: 64));
+    final export = await repository.readOps(root.groupId);
+    expect(
+      export.where((row) => row.op.opId == tab.opId).single.openings,
+      isEmpty,
+    );
+    expect(export, hasLength(5));
+    expect(
+      (await repository.project(root.groupId)).voidedOpIds,
+      contains(tab.opId),
+    );
+    await database.close();
+    closed = true;
+
+    final restoredDb = await LedgerDatabase.open(NativeDatabase.memory());
+    addTearDown(restoredDb.close);
+    final restored = LedgerRepository(restoredDb);
+    await restored.merge([backup, ...export.reversed.map((row) => row.entry)]);
+    await restored.merge([backup]);
+    final restoredTab = (await restored.readOps(root.groupId))
+        .singleWhere((row) => row.op.opId == tab.opId);
+    expect(restoredTab.openings, isEmpty);
+    expect(restoredTab.redactedMask, 3);
+  });
+
+  test(
+    'invalid openings never invalidate a core or replace its valid opening',
+    () async {
+      final db = await LedgerDatabase.open(NativeDatabase.memory());
+      addTearDown(db.close);
+      final repository = LedgerRepository(db);
+      final root = genesis();
+      final valid = FieldOpening.fresh(
+        fieldId: CommitmentFieldId.label,
+        value: 'Valid',
+      );
+      final invalid = FieldOpening(
+        fieldId: CommitmentFieldId.label,
+        salt32: valid.salt32,
+        value: 'Invalid',
+      );
+      final label = await CommitmentManager.computeCommitmentHex(valid);
+      final tab = sign(
+        root,
+        expense(amount: BigInt.one, labelCommitmentHex: label),
+      );
+      await repository.append(
+        tab,
+        openings: {CommitmentFieldId.label: invalid},
+      );
+      await repository.append(root);
+      expect((await repository.readOps(root.groupId)).first.openings, isEmpty);
+      await repository.append(tab, openings: {CommitmentFieldId.label: valid});
+      await repository.append(
+        tab,
+        openings: {CommitmentFieldId.label: invalid},
+      );
+      expect(
+        (await repository.readOps(root.groupId))
+            .first
+            .openings
+            .values
+            .single
+            .value,
+        'Valid',
+      );
+    },
+  );
+
+  test('encrypted ledger.sqlite reopens with stable metadata and fails closed on a wrong key', () async {
+    final dir = await Directory.systemTemp.createTemp('ledger-wave1a-');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/ledger.sqlite');
+    final key = fixtureScalar(91);
+    await expectLater(
+      LedgerDatabase.openNative(file.path, key.sublist(0, 31)),
+      throwsArgumentError,
+    );
+    expect(await file.exists(), isFalse);
+    final root = genesis();
+    final db = await LedgerDatabase.openNative(file.path, key);
+    final instance = db.ledgerInstanceUuid;
+    try {
+      final repository = LedgerRepository(db);
+      await repository.saveLocalGroup(
+        LocalLedgerGroup(
+          groupId: root.groupId,
+          localTitle: 'Local test title',
+          charterJson: '{"m0":"Local test name"}',
+          localPrivateRefsJson: '{}',
+          createdAtUtcMinute: 100,
+        ),
+      );
+      await repository.append(root);
+    } finally {
+      await db.close();
+    }
+    final raw = await file.readAsBytes();
+    expect(raw.take(16), isNot(orderedEquals('SQLite format 3\x00'.codeUnits)));
+    expect(String.fromCharCodes(raw), isNot(contains('Local test title')));
+    await expectLater(
+      LedgerDatabase.openNative(file.path, fixtureScalar(92)),
+      throwsA(
+        isA<SqliteException>().having(
+          (error) => error.resultCode,
+          'result code',
+          SqlError.SQLITE_NOTADB,
+        ),
+      ),
+    );
+    final reopened = await LedgerDatabase.openNative(file.path, key);
+    try {
+      final repository = LedgerRepository(reopened);
+      expect(reopened.ledgerInstanceUuid, instance);
+      final local = await repository.readLocalGroup(root.groupId);
+      expect(local?.localTitle, 'Local test title');
+      expect(local?.charterJson, '{"m0":"Local test name"}');
+      expect(
+        (await repository.readOps(root.groupId)).single.op.opId,
+        root.opId,
+      );
+    } finally {
+      await reopened.close();
+    }
+  });
+}
