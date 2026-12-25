@@ -144,10 +144,47 @@ void main() {
       await _tap(tester, find.text('Bob'));
       await _awaitWidget(tester, find.text('+ Première dépense'));
       expect(await joined.workspace.currentMember(group), MemberId('m1'));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(
+        () async => tester.pumpWidget(BagatelleApp(dependencies: joined)),
+      );
+      await _awaitWidget(
+        tester,
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              {'+ Créer un groupe', '+ Première dépense'}.contains(widget.data),
+        ),
+      );
+      expect(find.text('+ Créer un groupe'), findsOneWidget);
+      expect(find.text('+ Première dépense'), findsNothing);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, joined);
       await _close(tester, creator);
+    }
+  });
+
+  testWidgets('invalid initial fragment is not retried on remount', (
+    tester,
+  ) async {
+    const invalid = 'Invitation invalide ou incompatible avec cet espace.';
+    final deps = (await tester.runAsync(
+      () => AppDependencies.open(
+        inMemory: true,
+        initialFragment: '#bagatelle=v1.invalid',
+      ),
+    ))!;
+    try {
+      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await _awaitWidget(tester, find.text(invalid));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await _awaitWidget(tester, find.text('+ Créer un groupe'));
+      expect(find.text(invalid), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
     }
   });
 
