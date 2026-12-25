@@ -35,20 +35,59 @@ final class BullBitcoinPriceClient {
     );
   }
 
+  static const Duration _fifteenMinuteMaxAge = Duration(minutes: 90);
+  static const Duration _fifteenMinuteLookback = Duration(hours: 1);
+  static const Duration _dayLookback = Duration(hours: 72);
+  static const Duration _dayLookahead = Duration(hours: 24);
+
   /// Selects the nearest canonical point at or before T0, never after it.
   ///
   /// Bull labels its fifteen-minute points with a period start and records
   /// when the rate became observable. In particular a rate recorded seconds
   /// after a bucket opened cannot finalize an expense at that bucket's start.
+  ///
+  /// Bull's `fifteen` interval only serves roughly the last 75 minutes, so
+  /// older timestamps (or a `fifteen` miss) fall back to `interval: 'day'`.
   Future<RateLeg?> getIndexRateHistory({required int utcMinute}) async {
     final target = utcAtMinute(utcMinute);
+    final nowUtc = _now().toUtc();
+
+    if (nowUtc.difference(target) <= _fifteenMinuteMaxAge) {
+      final recent = await _fetchHistoryWindow(
+        target: target,
+        from: target.subtract(_fifteenMinuteLookback),
+        to: target.add(const Duration(minutes: 1)),
+        interval: 'fifteen',
+        source: 'bull-bitcoin-index',
+      );
+      if (recent != null) return recent;
+    }
+
+    final dayFrom = target.subtract(_dayLookback);
+    final rawDayTo = target.add(_dayLookahead);
+    final clampedDayTo = rawDayTo.isAfter(nowUtc) ? nowUtc : rawDayTo;
+    final dayTo = clampedDayTo.isBefore(dayFrom) ? dayFrom : clampedDayTo;
+    return _fetchHistoryWindow(
+      target: target,
+      from: dayFrom,
+      to: dayTo,
+      interval: 'day',
+      source: 'bullbitcoin:day',
+    );
+  }
+
+  Future<RateLeg?> _fetchHistoryWindow({
+    required DateTime target,
+    required DateTime from,
+    required DateTime to,
+    required String interval,
+    required String source,
+  }) async {
     final response = object(
       await _rpc('getIndexRateHistory', {
-        'fromDate':
-            '${target.subtract(const Duration(hours: 1)).millisecondsSinceEpoch}',
-        'toDate':
-            '${target.add(const Duration(minutes: 1)).millisecondsSinceEpoch}',
-        'interval': 'fifteen',
+        'fromDate': '${from.millisecondsSinceEpoch}',
+        'toDate': '${to.millisecondsSinceEpoch}',
+        'interval': interval,
       }),
     );
     _checkPair(response);
@@ -67,7 +106,7 @@ final class BullBitcoinPriceClient {
         );
         if (period.isAfter(target) ||
             published.isAfter(target) ||
-            period.isBefore(target.subtract(const Duration(hours: 1)))) {
+            period.isBefore(from)) {
           continue;
         }
         final rate = _price(point, inheritedPrecision: response['precision']);
@@ -87,7 +126,11 @@ final class BullBitcoinPriceClient {
     }
     if (conflicting) throw const FormatException('Conflicting Bull rates');
     if (best == null) return null;
-    return _leg(best.rate, utcAtMinute(utcMinuteOf(best.period)));
+    return _leg(
+      best.rate,
+      utcAtMinute(utcMinuteOf(best.period)),
+      source: source,
+    );
   }
 
   Future<Object?> _rpc(
@@ -142,10 +185,14 @@ final class BullBitcoinPriceClient {
     return Decimal.fromBigInt(raw).shift(-precision.toInt());
   }
 
-  static RateLeg _leg(Decimal rate, DateTime observedAtUtc) => RateLeg(
+  static RateLeg _leg(
+    Decimal rate,
+    DateTime observedAtUtc, {
+    String source = 'bull-bitcoin-index',
+  }) => RateLeg(
     pair: 'BTC/USD',
     rate: rate,
-    source: 'bull-bitcoin-index',
+    source: source,
     observedAtUtc: observedAtUtc,
   );
 }
