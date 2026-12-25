@@ -92,17 +92,12 @@ extension _SettlementView on _GroupScreenState {
     _GroupData data,
     ProjectedSettlement item,
   ) async {
-    final me = await workspace.authorPublicKey(data.local.groupId);
+    final me = data.projection.members[data.me]?.authorXOnlyPubkeyHex;
     final mine = me == item.op.authorXOnlyPubkeyHex;
-    // The projector requires an authorized counterparty binding. A locally
-    // selected but unbound slot cannot claim to confirm another author's op.
-    final meBound =
-        me != null &&
-        data.me != null &&
-        data.projection.members[data.me]?.authorXOnlyPubkeyHex == me;
+    // _GroupData.me was verified against the projected author binding.
     final counterparty =
         !mine &&
-        meBound &&
+        me != null &&
         (data.me == item.record.payerId || data.me == item.record.payeeId);
     final contested = item.contestReasonCode != null;
     final active =
@@ -111,11 +106,9 @@ extension _SettlementView on _GroupScreenState {
     final hasProof =
         item.evidence?.verificationStatus ==
         VerificationStatus.preimageVerified;
-    final ref =
-        await workspace.privateReference(data.local.groupId, item.op.opId) ??
+    final publicRef =
         data.ops[item.op.opId]?.openings[CommitmentFieldId.onChainRef]?.value ??
         data.ops[item.op.opId]?.openings[CommitmentFieldId.externalRef]?.value;
-    if (!context.mounted) return;
     final action = await _listSheet<String>(
       context,
       'Règlement',
@@ -125,7 +118,16 @@ extension _SettlementView on _GroupScreenState {
           const Text(
             'Contesté — le déclarant doit retirer puis recréer avec preuve',
           ),
-        if (ref != null) SelectableText(ref),
+        _SheetLoad<String?>(
+          load: () =>
+              workspace.privateReference(data.local.groupId, item.op.opId),
+          loading: 'Chargement de la référence…',
+          error: 'Impossible de lire la référence locale.',
+          ready: (localRef) => switch (localRef ?? publicRef) {
+            final ref? => SelectableText(ref),
+            null => const SizedBox.shrink(),
+          },
+        ),
         if (_canWrite && active && counterparty && (!contested || hasProof))
           KitTextControl(
             'Confirmer réception',
@@ -245,6 +247,9 @@ class _SettlementFormState extends State<_SettlementForm> {
                   amount != null &&
                   !state.busy &&
                   (!state.bitcoin || (sats != null && sats > BigInt.zero)),
+              recordError: amount == null
+                  ? 'Saisis un montant valide.'
+                  : 'Attends un taux de conversion valide.',
             ),
           );
         },

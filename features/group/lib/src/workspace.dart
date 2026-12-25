@@ -67,6 +67,7 @@ final class GroupWorkspace {
     required Currency currency,
     required AccountingPolicy policy,
     bool bindAllMembers = false,
+    Future<void> Function()? yieldToUi,
   }) => _serial(() async {
     if (title.trim().isEmpty ||
         members.isEmpty ||
@@ -82,16 +83,23 @@ final class GroupWorkspace {
           defaultWeight: member.weight,
         ),
     ];
-    final authors = <MemberId, Secp256k1Keypair>{
-      for (final (index, member) in charter.indexed)
-        if (index == 0 || bindAllMembers)
-          member.id: await keys.getOrCreateMemberAuthorKeypair(seed, member.id),
-    };
+    final authors = <MemberId, Secp256k1Keypair>{};
+    for (final (index, member) in charter.indexed) {
+      if (index != 0 && !bindAllMembers) break;
+      if (yieldToUi != null) await yieldToUi();
+      authors[member.id] = await keys.getOrCreateMemberAuthorKeypair(
+        seed,
+        member.id,
+      );
+    }
     final claims = <MemberId, ({Uint8List secret, String publicKey})>{};
     try {
       for (final member in charter.skip(1)) {
-        if (!bindAllMembers) claims[member.id] = _newSlotClaim();
+        if (bindAllMembers) break;
+        if (yieldToUi != null) await yieldToUi();
+        claims[member.id] = _newSlotClaim();
       }
+      if (yieldToUi != null) await yieldToUi();
       final author = authors[charter.first.id]!;
       final hlc = CoarseHlc(nowMinute, 0);
       final genesis = LedgerOpCodec.sign(

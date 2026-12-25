@@ -271,8 +271,7 @@ extension _ExpensesView on _GroupScreenState {
         ).explorerUri().toString();
       }
     }
-    final myKey = await workspace.authorPublicKey(data.local.groupId);
-    if (!context.mounted) return;
+    final myKey = data.projection.members[data.me]?.authorXOnlyPubkeyHex;
     final mayEdit = _canWrite && op.authorXOnlyPubkeyHex == myKey;
     final action = await _listSheet<Object>(
       context,
@@ -444,17 +443,14 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                     : draft.checkedQuote
                     ? null
                     : 'Recherche du cours T0…'),
-            onSubmit: cubit.canSave
-                ? () async {
-                    final result = await cubit.save(_label.text);
-                    if (context.mounted && result != null) {
-                      Navigator.pop(
-                        context,
-                        (result.payload as ExpenseAdded).pocket,
-                      );
-                    }
-                  }
-                : null,
+            busy: draft.saving,
+            submitError: cubit.canSave ? null : 'Vérifie le montant saisi.',
+            onSubmit: () async {
+              final result = await cubit.save(_label.text);
+              if (context.mounted && result != null) {
+                Navigator.pop(context, (result.payload as ExpenseAdded).pocket);
+              }
+            },
           );
         },
       );

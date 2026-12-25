@@ -47,15 +47,17 @@ extension _Onboarding on _GroupScreenState {
             group.localTitle,
             onTap: () => Navigator.pop(sheet, group.groupId),
           ),
-        KitTextControl(
-          '+ Créer un groupe',
-          onTap: () => Navigator.pop(sheet, 'create'),
-        ),
-        KitTextControl(
-          'Rejoindre avec une invitation',
-          onTap: () => Navigator.pop(sheet, 'join'),
-        ),
-        if (_data != null)
+        if (!widget.readOnly) ...[
+          KitTextControl(
+            '+ Créer un groupe',
+            onTap: () => Navigator.pop(sheet, 'create'),
+          ),
+          KitTextControl(
+            'Rejoindre avec une invitation',
+            onTap: () => Navigator.pop(sheet, 'join'),
+          ),
+        ],
+        if (!widget.readOnly && _data != null)
           KitTextControl(
             'Inviter des amis',
             onTap: () => Navigator.pop(sheet, 'invite'),
@@ -109,6 +111,7 @@ extension _Onboarding on _GroupScreenState {
       'Rejoindre sans compte',
       'Lien ou fragment d’invitation',
       'Rejoindre',
+      emptyError: "Colle un lien d'invitation #bagatelle=… avant de continuer.",
     );
     if (fragment == null || !mounted) return;
     try {
@@ -132,47 +135,62 @@ extension _Onboarding on _GroupScreenState {
     bool alreadySynchronized = false,
   }) async {
     final group = data.local.groupId;
-    if (!alreadySynchronized) await workspace.synchronizeForClaim(group);
-    if (!context.mounted || _group != group) return;
-    final projection = await workspace.ledger.project(group);
-    final bound = await workspace.boundMember(group, projection);
-    if (bound != null) {
-      if (mounted) await _refresh();
-      return;
-    }
-    final pending = await workspace.pendingMember(group);
-    final pendingKey = pending == null
-        ? null
-        : await workspace.memberPublicKey(group, pending);
-    if (!context.mounted || _group != group) return;
     final selected = await _listSheet<Object>(
       context,
-      'Qui es-tu ?',
+      'Choisir ma place',
       (sheet) => [
-        const Text('Choisis ta place dans le groupe. Aucun compte nécessaire.'),
-        for (final member in projection.members.entries)
-          if ((member.value.authorXOnlyPubkeyHex == null &&
-                  member.value.claimXOnlyPubkeyHex == null) ||
-              (member.key == pending &&
-                  member.value.authorXOnlyPubkeyHex == pendingKey))
-            KitTextControl(
-              _name(member.key),
-              onTap: () => Navigator.pop(sheet, member.key),
-            ),
-        if (!projection.members.values.any(
-          (member) =>
-              (member.authorXOnlyPubkeyHex == null &&
-                  member.claimXOnlyPubkeyHex == null) ||
-              (member.id == pending &&
-                  member.authorXOnlyPubkeyHex == pendingKey),
-        ))
-          const Text('Aucune place libre. Demande au créateur du groupe.'),
-        KitTextControl(
-          'Demander une nouvelle place',
-          onTap: () => Navigator.pop(sheet, 'new'),
+        _SheetLoad<List<MemberId>?>(
+          loading: 'Synchronisation en cours…',
+          error: 'Impossible de lire les places. Ferme puis réessaie.',
+          load: () async {
+            if (!alreadySynchronized) {
+              await workspace.synchronizeForClaim(group);
+            }
+            final projection = await workspace.ledger.project(group);
+            if (await workspace.boundMember(group, projection) != null) {
+              if (mounted && _group == group) await _refresh();
+              return null;
+            }
+            final pending = await workspace.pendingMember(group);
+            final pendingKey = pending == null
+                ? null
+                : await workspace.memberPublicKey(group, pending);
+            return [
+              for (final member in projection.members.values)
+                if ((member.authorXOnlyPubkeyHex == null &&
+                        member.claimXOnlyPubkeyHex == null) ||
+                    (member.id == pending &&
+                        member.authorXOnlyPubkeyHex == pendingKey))
+                  member.id,
+            ];
+          },
+          ready: (members) => members == null
+              ? const Text('Ta place est déjà confirmée.')
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Choisis ta place dans le groupe. Aucun compte nécessaire.',
+                    ),
+                    for (final member in members)
+                      KitTextControl(
+                        _name(member),
+                        onTap: () => Navigator.pop(sheet, member),
+                      ),
+                    if (members.isEmpty)
+                      const Text(
+                        'Aucune place libre. Demande au créateur du groupe.',
+                      ),
+                    KitTextControl(
+                      'Demander une nouvelle place',
+                      onTap: () => Navigator.pop(sheet, 'new'),
+                    ),
+                  ],
+                ),
         ),
       ],
     );
+    if (!mounted || _group != group) return;
     if (selected case final MemberId member) {
       await _act(() => workspace.claim(group, member));
     } else if (selected == 'new') {
@@ -198,13 +216,15 @@ extension _Onboarding on _GroupScreenState {
     BuildContext context,
     String heading,
     String label,
-    String action,
-  ) => _sheet<String>(
+    String action, {
+    String? emptyError,
+  }) => _sheet<String>(
     context,
     (sheet) => _TextForm(
       heading: heading,
       label: label,
       action: action,
+      emptyError: emptyError,
       paste: () => _pasteOrPrompt(sheet, label),
     ),
   );
@@ -216,12 +236,14 @@ class _TextForm extends StatefulWidget {
     required this.label,
     required this.action,
     this.paste,
+    this.emptyError,
     this.autofocus = false,
   });
   final String heading;
   final String label;
   final String action;
   final Future<String?> Function()? paste;
+  final String? emptyError;
   final bool autofocus;
 
   @override
@@ -230,6 +252,11 @@ class _TextForm extends StatefulWidget {
 
 class _TextFormState extends State<_TextForm> {
   final _text = TextEditingController();
+  String? _error;
+
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
+  }
 
   @override
   void dispose() {
@@ -256,22 +283,34 @@ class _TextFormState extends State<_TextForm> {
                   controller: _text,
                   label: widget.label,
                   autofocus: widget.autofocus,
+                  onChanged: (_) => _clearError(),
                 ),
                 if (widget.paste case final paste?)
                   KitTextControl(
                     'Coller',
                     onTap: () async {
                       final text = await paste();
-                      if (mounted && text != null) _text.text = text;
+                      if (mounted && text != null) {
+                        _text.text = text;
+                        _clearError();
+                      }
                     },
                   ),
+                if (_error case final error?)
+                  Semantics(liveRegion: true, child: Text(error)),
                 KitTextControl(
                   widget.action,
                   primary: true,
                   onTap: () {
-                    if (_text.text.trim().isNotEmpty) {
-                      Navigator.pop(context, _text.text.trim());
+                    final text = _text.text.trim();
+                    if (text.isEmpty) {
+                      setState(
+                        () =>
+                            _error = widget.emptyError ?? 'Saisis une valeur.',
+                      );
+                      return;
                     }
+                    Navigator.pop(context, text);
                   },
                 ),
               ],
@@ -317,6 +356,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
   }
 
   Future<void> _next() async {
+    if (_saving) return;
     if (_step == 0 && _title.text.trim().isEmpty) {
       setState(() => _error = 'Donne un nom au groupe.');
       return;
@@ -332,8 +372,15 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
       });
       return;
     }
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    FocusScope.of(context).unfocus();
     try {
+      await WidgetsBinding.instance.endOfFrame;
+      await Future<void>.delayed(const Duration(milliseconds: 16));
+      if (!mounted) return;
       final group = await widget.workspace.create(
         title: _title.text,
         members: [
@@ -343,6 +390,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
         ],
         currency: _currency,
         policy: _policy,
+        yieldToUi: () => Future<void>.delayed(const Duration(milliseconds: 16)),
       );
       if (mounted) widget.created(group);
     } on Object {
@@ -461,10 +509,13 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
               ],
             ),
           ),
+          if (_saving)
+            Semantics(liveRegion: true, child: const Text('Création…')),
           KitTextControl(
             _step < 2 ? 'Continuer' : 'Créer le groupe',
             primary: true,
-            onTap: _saving ? null : _next,
+            busy: _saving,
+            onTap: _next,
           ),
         ],
       ),

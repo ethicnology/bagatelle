@@ -8,7 +8,10 @@ import 'package:sync/sync.dart';
 
 import 'storage.dart';
 
-Future<AppStorage> openStorage(String? directory) async {
+Future<AppStorage> openStorage(
+  String? directory, {
+  bool waitForWriter = false,
+}) async {
   final secrets = await openSecretsStore();
   if (!secrets.isPersistent) {
     secrets.close();

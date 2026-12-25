@@ -18,6 +18,9 @@ external JSString? _consumeFragment();
 @JS('__bagatelleProbeWebCapabilities')
 external _Capabilities _probe();
 
+@JS('__bagatelleRequestWriterHandoff')
+external web.AbortSignal _requestWriterHandoff();
+
 extension type _Capabilities(JSObject _) implements JSObject {
   external bool get secureContext;
   external bool get subtleCrypto;
@@ -26,7 +29,10 @@ extension type _Capabilities(JSObject _) implements JSObject {
   external bool get opfs;
 }
 
-Future<AppStorage> openStorage(String? directory) async {
+Future<AppStorage> openStorage(
+  String? directory, {
+  bool waitForWriter = false,
+}) async {
   final consumeInitialFragment = oneShotFragment(_consumeFragment()?.toDart);
   final probed = _probe();
   final capabilities = BrowserCapabilities(
@@ -43,12 +49,14 @@ Future<AppStorage> openStorage(String? directory) async {
       lock: WriterLockStatus.unavailable,
     );
   }
-  final lease = capabilities.webLocks ? await _acquireLock() : null;
+  final lease = capabilities.webLocks
+      ? await _acquireLock(waitForWriter: waitForWriter)
+      : null;
   final lock = lease?.status ?? WriterLockStatus.unavailable;
-  AppStorage memory() => AppStorage.memory(
+  AppStorage memory([WriterLockStatus? status]) => AppStorage.memory(
     consumeInitialFragment: consumeInitialFragment,
     capabilities: capabilities,
-    lock: lock,
+    lock: status ?? lock,
   );
   if (lock != WriterLockStatus.held) return memory();
   SecretsStore? secrets;
@@ -57,7 +65,7 @@ Future<AppStorage> openStorage(String? directory) async {
     if (!store.isPersistent) {
       store.close();
       await lease!.release();
-      return memory();
+      return memory(WriterLockStatus.unavailable);
     }
     final keys = BagatelleKeyManager(store);
     final ledgerBlob = await _EncryptedBlob.open(
@@ -103,14 +111,17 @@ Future<AppStorage> openStorage(String? directory) async {
 }
 
 Future<({WriterLockStatus status, Future<void> Function() release})>
-_acquireLock() async {
+_acquireLock({required bool waitForWriter}) async {
   final granted = Completer<WriterLockStatus>();
   final hold = Completer<JSAny?>();
   try {
+    final signal = waitForWriter ? _requestWriterHandoff() : null;
     final request = web.window.navigator.locks
         .request(
           'bagatelle_tab_writer',
-          web.LockOptions(ifAvailable: true),
+          signal == null
+              ? web.LockOptions(ifAvailable: true)
+              : web.LockOptions(signal: signal),
           ((web.Lock? lock) {
             if (lock == null) {
               granted.complete(WriterLockStatus.busy);
@@ -125,7 +136,11 @@ _acquireLock() async {
           (_) {},
           onError: (Object _, StackTrace _) {
             if (!granted.isCompleted) {
-              granted.complete(WriterLockStatus.unavailable);
+              granted.complete(
+                signal?.aborted == true
+                    ? WriterLockStatus.busy
+                    : WriterLockStatus.unavailable,
+              );
             }
           },
         );

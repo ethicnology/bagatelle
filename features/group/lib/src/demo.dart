@@ -24,7 +24,10 @@ RateSnapshot demoRate(Currency currency, DateTime time, {required bool spot}) =>
       finality: RateFinality.finalized,
     );
 
-Future<GroupId> seedLisbon(GroupWorkspace workspace) async {
+Future<GroupId> seedLisbon(
+  GroupWorkspace workspace, {
+  Future<void> Function()? yieldToUi,
+}) async {
   final group = await workspace.create(
     title: 'Séjour Lisbonne',
     members: const [
@@ -36,6 +39,7 @@ Future<GroupId> seedLisbon(GroupWorkspace workspace) async {
     currency: Currency.eur,
     policy: AccountingPolicy.twoPocketFiatPreserved,
     bindAllMembers: true,
+    yieldToUi: yieldToUi,
   );
   final camille = MemberId('m0');
   final jules = MemberId('m1');
@@ -54,6 +58,7 @@ Future<GroupId> seedLisbon(GroupWorkspace workspace) async {
     ('Tram 28', nadia, Pocket.sats, 17500, 40),
     ('Pastéis de Belém', camille, fiat, 2400, 20),
   ]) {
+    if (yieldToUi != null) await yieldToUi();
     final opening = FieldOpening.fresh(
       fieldId: CommitmentFieldId.label,
       value: label,
@@ -78,6 +83,7 @@ Future<GroupId> seedLisbon(GroupWorkspace workspace) async {
       openings: {opening.fieldId: opening},
     );
   }
+  if (yieldToUi != null) await yieldToUi();
   await workspace.append(
     group,
     SettlementRequested(
@@ -89,6 +95,7 @@ Future<GroupId> seedLisbon(GroupWorkspace workspace) async {
     ),
   );
   final preimage = Uint8List.fromList(List.filled(32, 23));
+  if (yieldToUi != null) await yieldToUi();
   await workspace.append(
     group,
     SettlementRecorded(

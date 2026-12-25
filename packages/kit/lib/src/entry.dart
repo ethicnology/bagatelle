@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:primitives/primitives.dart';
@@ -66,6 +68,8 @@ class KitKineticKeypadSheet extends StatefulWidget {
     this.onPayer,
     this.onBeneficiary,
     this.onSubmit,
+    this.busy = false,
+    this.submitError,
     this.payer = 'toi',
     this.beneficiary,
     this.participants = const [],
@@ -90,7 +94,9 @@ class KitKineticKeypadSheet extends StatefulWidget {
   final VoidCallback? onPasteBolt11;
   final VoidCallback? onPayer;
   final VoidCallback? onBeneficiary;
-  final VoidCallback? onSubmit;
+  final FutureOr<void> Function()? onSubmit;
+  final bool busy;
+  final String? submitError;
   final String payer;
   final String? beneficiary;
   final List<KitSplitParticipant> participants;
@@ -114,11 +120,29 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   final _keyboard = FocusNode(debugLabel: 'Expense amount');
   final _description = FocusNode(debugLabel: 'Expense description');
 
-  bool get _canSubmit {
-    if (widget.kind == ExpenseKind.advance) return widget.beneficiary != null;
-    return widget.participants.isEmpty ||
-        widget.onWeightChanged == null ||
-        widget.participants.any((participant) => participant.weight > 0);
+  bool _triedSubmit = false;
+
+  String? get _validation {
+    if (!widget.amount.hasPositiveAmount) {
+      return 'Saisis un montant supérieur à 0';
+    }
+    if (widget.kind == ExpenseKind.advance) {
+      if (widget.beneficiary == null) return 'Choisis un destinataire';
+    } else if (widget.onWeightChanged != null &&
+        !widget.participants.any((participant) => participant.weight > 0)) {
+      return 'Choisis au moins un participant';
+    }
+    return widget.submitError;
+  }
+
+  FutureOr<void> _submit() {
+    if (widget.busy) return null;
+    if (_validation != null) {
+      setState(() => _triedSubmit = true);
+      return null;
+    }
+    if (_triedSubmit) setState(() => _triedSubmit = false);
+    return widget.onSubmit?.call();
   }
 
   @override
@@ -158,7 +182,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     }
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      if (event is KeyDownEvent && _canSubmit) widget.onSubmit?.call();
+      if (event is KeyDownEvent) _submit();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.backspace) {
@@ -389,11 +413,14 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               _keyRow(type, ['7', '8', '9']),
               _keyRow(type, [pocket.decimals == 0 ? '000' : ',', '0', null]),
               const SizedBox(height: 8),
+              if (_triedSubmit && _validation != null)
+                Semantics(liveRegion: true, child: Text(_validation!)),
               SizedBox(
                 height: 54,
                 child: KitTextControl(
                   widget.submitLabel,
-                  onTap: _canSubmit ? widget.onSubmit : null,
+                  onTap: widget.onSubmit == null ? null : _submit,
+                  busy: widget.busy,
                   primary: true,
                   size: 17,
                 ),
@@ -499,7 +526,6 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 _keyboard.requestFocus();
                 _type(key);
               },
-              scaleOnPress: true,
               child: key == null
                   ? const KitBackspaceIcon()
                   : Text(key, style: type.style(28, weight: 600)),

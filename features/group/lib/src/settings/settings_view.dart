@@ -3,8 +3,6 @@ part of '../group_screen.dart';
 extension _SettingsView on _GroupScreenState {
   Future<void> _settingsSheet(BuildContext context, _GroupData data) async {
     final group = data.local.groupId;
-    final relayUrls = await workspace.relays(group);
-    if (!context.mounted) return;
     await _listSheet<void>(
       context,
       'Réglages',
@@ -68,12 +66,17 @@ extension _SettingsView on _GroupScreenState {
             },
           ),
         ],
-        KitTextControl(
-          'Relais',
-          onTap: () {
-            Navigator.pop(sheet);
-            unawaited(_relaySheet(context, group, relayUrls));
-          },
+        _SheetLoad<List<Uri>>(
+          load: () => workspace.relays(group),
+          loading: 'Chargement des relais…',
+          error: 'Impossible de lire les relais.',
+          ready: (relayUrls) => KitTextControl(
+            'Relais',
+            onTap: () {
+              Navigator.pop(sheet);
+              return _relaySheet(context, group, relayUrls);
+            },
+          ),
         ),
         KitTextControl(
           'Synchroniser',
@@ -85,6 +88,7 @@ extension _SettingsView on _GroupScreenState {
             }
             unawaited(
               _act(() async {
+                final relayUrls = await workspace.relays(group);
                 final result = await workspace.synchronize(group, force: true);
                 _feedback(
                   relayUrls.isEmpty

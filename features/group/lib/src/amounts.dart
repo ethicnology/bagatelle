@@ -6,7 +6,11 @@ KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
   Currency.eur => KitPocket.eur,
   final currency => KitPocket(
     code: currency.code,
-    symbol: currency.code,
+    symbol: switch (currency) {
+      Currency.usd => r'$',
+      Currency.crc => '₡',
+      _ => currency.code,
+    },
     spokenUnit: currency.code,
     decimals: currency.decimals,
   ),

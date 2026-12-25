@@ -35,6 +35,28 @@
     };
   };
 
+  // Ask a background writer to close its stores. Never steal a lock: an
+  // interrupted writer could still commit an encrypted snapshot after us.
+  window.__bagatelleRequestWriterHandoff = function() {
+    if (typeof BroadcastChannel === 'function') {
+      const channel = new BroadcastChannel('bagatelle_tab_writer');
+      channel.postMessage('release');
+      channel.close();
+    }
+    return AbortSignal.timeout(2500);
+  };
+
+  window.__bagatelleListenForWriterHandoff = function(release) {
+    if (typeof BroadcastChannel !== 'function') return () => {};
+    const channel = new BroadcastChannel('bagatelle_tab_writer');
+    channel.onmessage = event => {
+      if (event.data === 'release' && document.visibilityState === 'hidden') {
+        release();
+      }
+    };
+    return () => channel.close();
+  };
+
   window.__bagatelleCopyText = async function(text) {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);

@@ -119,6 +119,66 @@ class GroupIo {
   }
 }
 
+/// Owns the load for one sheet instance, without delaying the route push or
+/// restarting its work when the keyboard, theme or surrounding group updates.
+class _SheetLoad<T> extends StatefulWidget {
+  const _SheetLoad({
+    required this.load,
+    required this.ready,
+    required this.loading,
+    required this.error,
+  });
+
+  final Future<T> Function() load;
+  final Widget Function(T) ready;
+  final String loading;
+  final String error;
+
+  @override
+  State<_SheetLoad<T>> createState() => _SheetLoadState<T>();
+}
+
+class _SheetLoadState<T> extends State<_SheetLoad<T>> {
+  late final Future<T> _loading = _load();
+
+  Future<T> _load() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) throw StateError('Sheet dismissed');
+    return widget.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: _loading,
+    builder: (context, snapshot) => switch (snapshot.connectionState) {
+      ConnectionState.done when snapshot.hasError => Semantics(
+        liveRegion: true,
+        child: Text(widget.error),
+      ),
+      ConnectionState.done => widget.ready(snapshot.data as T),
+      _ => _SheetActivity(widget.loading),
+    },
+  );
+}
+
+class _SheetActivity extends StatelessWidget {
+  const _SheetActivity(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Row(
+      children: [
+        const KitActivity(),
+        const SizedBox(width: 12),
+        Flexible(child: Text(text)),
+      ],
+    ),
+  );
+}
+
 class GroupScreen extends StatefulWidget {
   const GroupScreen({
     super.key,
@@ -129,6 +189,8 @@ class GroupScreen extends StatefulWidget {
     this.onExitPrototype,
     this.insecureBrowser = false,
     this.readOnly = false,
+    this.onActivateTab,
+    this.activationError,
     this.io,
   });
 
@@ -139,6 +201,8 @@ class GroupScreen extends StatefulWidget {
   final VoidCallback? onExitPrototype;
   final bool insecureBrowser;
   final bool readOnly;
+  final Future<void> Function()? onActivateTab;
+  final String? activationError;
   final GroupIo? io;
 
   @override
@@ -192,8 +256,9 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<GroupId>? _joinInitialFragment() {
+    if (widget.readOnly) return null;
     final fragment = widget.consumeInitialFragment?.call();
-    if (widget.readOnly || fragment == null || fragment.isEmpty) return null;
+    if (fragment == null || fragment.isEmpty) return null;
     return workspace.join(fragment);
   }
 
@@ -378,6 +443,8 @@ class _GroupScreenState extends State<GroupScreen> {
 
   static const _insecureNotice =
       'Aperçu HTTP non sécurisé : utilisez le lien HTTPS (ou l’APK) pour la persistance, l’export .bagatelle et la synchro.';
+  static const _readOnlyNotice =
+      'Onglet en lecture seule (un autre onglet Bagatelle est ouvert)';
 
   void _feedback(String? text) {
     if (mounted) setState(() => _message = text);
@@ -513,11 +580,13 @@ class _GroupScreenState extends State<GroupScreen> {
                 style: type.body,
                 child: Column(
                   children: [
-                    if (widget.readOnly)
-                      _note(
-                        'Bagatelle est déjà ouvert dans un autre onglet. Fermez-le puis rechargez pour reprendre.',
-                      )
-                    else if (widget.insecureBrowser) ...[
+                    if (widget.readOnly) ...[
+                      _note(_readOnlyNotice),
+                      if (widget.onActivateTab case final activate?)
+                        KitTextControl('Activer cet onglet', onTap: activate),
+                      if (widget.activationError case final error?)
+                        _note(error),
+                    ] else if (widget.insecureBrowser) ...[
                       if (_message != _insecureNotice) _note(_insecureNotice),
                     ] else if (workspace.temporary)
                       _note(
@@ -571,6 +640,10 @@ class _GroupScreenState extends State<GroupScreen> {
               unawaited(_expenseSheet(context, data));
             } else if (!widget.readOnly) {
               unawaited(_claimSheet(context, data));
+            } else {
+              _feedback(
+                '$_readOnlyNotice. Active cet onglet pour ajouter une dépense.',
+              );
             }
           },
           onOpenGroups: () => unawaited(_switcher(context)),

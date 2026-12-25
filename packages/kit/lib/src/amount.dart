@@ -24,7 +24,6 @@ final class KitPocket {
     symbol: '€',
     spokenUnit: 'euros',
     decimals: 2,
-    label: 'Euros',
   );
 
   final String code;
@@ -34,6 +33,7 @@ final class KitPocket {
   final String? label;
 
   bool get isSats => code == sats.code;
+  String get displayLabel => label ?? (symbol == code ? code : '$symbol $code');
 }
 
 String _groupDigits(String digits, String separator) {
@@ -60,6 +60,8 @@ final class KitAmount {
   final String raw;
   final String sign;
   final KitPocket pocket;
+  bool get hasPositiveAmount =>
+      sign != '−' && raw.codeUnits.any((digit) => digit >= 49 && digit <= 57);
 
   static String _formatUnits(BigInt units, int decimals) {
     final digits = units.toString().padLeft(decimals + 1, '0');

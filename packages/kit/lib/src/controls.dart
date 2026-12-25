@@ -1,5 +1,7 @@
-import 'package:flutter/physics.dart';
+import 'dart:async';
+
 import 'package:flutter/semantics.dart' show SemanticsRole;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' as material;
 
@@ -17,20 +19,20 @@ class KitControl extends StatefulWidget {
     this.selected,
     this.toggled,
     this.primary = false,
-    this.scaleOnPress = false,
+    this.busy = false,
     this.alignment = Alignment.center,
     this.padding = EdgeInsets.zero,
   });
 
   final String label;
-  final VoidCallback? onTap;
+  final FutureOr<void> Function()? onTap;
   final VoidCallback? onLongPress;
   final Widget child;
   final SemanticsRole? role;
   final bool? selected;
   final bool? toggled;
   final bool primary;
-  final bool scaleOnPress;
+  final bool busy;
   final Alignment alignment;
   final EdgeInsets padding;
 
@@ -38,29 +40,68 @@ class KitControl extends StatefulWidget {
   State<KitControl> createState() => _KitControlState();
 }
 
-class _KitControlState extends State<KitControl>
-    with SingleTickerProviderStateMixin {
-  late final _press = AnimationController.unbounded(vsync: this);
+class _KitControlState extends State<KitControl> {
   bool _focus = false;
+  bool _pressed = false;
+  bool _hapticPlayed = false;
+  bool _pending = false;
+  bool _showPending = false;
+  Timer? _release;
+  Timer? _pendingDelay;
+
+  bool get _busy => widget.busy || _showPending;
+  bool get _enabled => widget.onTap != null && !widget.busy && !_pending;
 
   @override
   void dispose() {
-    _press.dispose();
+    _release?.cancel();
+    _pendingDelay?.cancel();
     super.dispose();
   }
 
-  void _feedback(bool pressed) {
-    if (KitMotion.reduced(context)) {
-      _press.value = pressed ? 1 : 0;
-    } else if (pressed) {
-      _press.animateTo(
-        1,
-        duration: KitMotion.pressDuration,
-        curve: Curves.easeOut,
-      );
-    } else {
-      _press.animateWith(
-        SpringSimulation(KitMotion.pressSpring, _press.value, 0, 0),
+  void _paintPress() {
+    _release?.cancel();
+    if (!_pressed) setState(() => _pressed = true);
+  }
+
+  void _haptic() {
+    if (_hapticPlayed) return;
+    _hapticPlayed = true;
+    unawaited(HapticFeedback.lightImpact());
+  }
+
+  void _cancelPress() {
+    _release?.cancel();
+    _hapticPlayed = false;
+    if (_pressed) setState(() => _pressed = false);
+  }
+
+  void _releaseSoon() {
+    _release?.cancel();
+    _release = Timer(const Duration(milliseconds: 85), _cancelPress);
+  }
+
+  void _activate() {
+    if (!_enabled) return;
+    _paintPress();
+    _haptic();
+    _releaseSoon();
+    final result = widget.onTap!();
+    if (result case final Future<void> pending) {
+      setState(() => _pending = true);
+      _pendingDelay = Timer(const Duration(milliseconds: 100), () {
+        setState(() => _showPending = true);
+      });
+      unawaited(
+        pending.whenComplete(() {
+          _pendingDelay?.cancel();
+          if (mounted) {
+            setState(() {
+              _pending = false;
+              _showPending = false;
+            });
+          }
+        }),
       );
     }
   }
@@ -68,7 +109,8 @@ class _KitControlState extends State<KitControl>
   @override
   Widget build(BuildContext context) {
     final colors = KitTheme.colorsOf(context);
-    final enabled = widget.onTap != null;
+    final enabled = _enabled;
+    final filled = widget.primary && (widget.onTap != null || _busy);
     final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
     return Semantics(
       container: true,
@@ -78,7 +120,9 @@ class _KitControlState extends State<KitControl>
       selected: widget.selected,
       toggled: widget.toggled,
       label: widget.label,
-      onTap: widget.onTap,
+      liveRegion: _busy,
+      value: _busy ? 'En cours…' : null,
+      onTap: enabled ? _activate : null,
       onLongPress: enabled ? widget.onLongPress : null,
       child: FocusableActionDetector(
         enabled: enabled,
@@ -86,7 +130,7 @@ class _KitControlState extends State<KitControl>
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
-              widget.onTap?.call();
+              _activate();
               return null;
             },
           ),
@@ -94,47 +138,74 @@ class _KitControlState extends State<KitControl>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTap: widget.onTap,
-          onTapDown: enabled ? (_) => _feedback(true) : null,
-          onTapUp: enabled ? (_) => _feedback(false) : null,
-          onTapCancel: enabled ? () => _feedback(false) : null,
+          onTap: enabled ? _activate : null,
+          onTapDown: enabled ? (_) => _haptic() : null,
+          onTapCancel: enabled ? _cancelPress : null,
           onLongPress: enabled ? widget.onLongPress : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: CustomPaint(
-              foregroundPainter: _focus ? _FocusPainter(colors) : null,
-              child: AnimatedBuilder(
-                animation: _press,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: widget.primary && enabled ? colors.ink : null,
-                    border: highContrast || (widget.primary && !enabled)
-                        ? Border.all(color: colors.ink)
-                        : null,
-                  ),
-                  child: Align(
-                    alignment: widget.alignment,
-                    widthFactor: 1,
-                    heightFactor: 1,
-                    child: Padding(
-                      padding: widget.padding,
-                      child: ExcludeSemantics(child: widget.child),
+          child: Listener(
+            onPointerDown: enabled
+                ? (_) {
+                    _hapticPlayed = false;
+                    _paintPress();
+                  }
+                : null,
+            onPointerUp: enabled ? (_) => _releaseSoon() : null,
+            onPointerCancel: enabled ? (_) => _cancelPress() : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: CustomPaint(
+                foregroundPainter: _focus ? _FocusPainter(colors) : null,
+                child: Transform.scale(
+                  scale: _pressed && !KitMotion.reduced(context) ? .98 : 1,
+                  transformHitTests: false,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _pressed
+                          ? Color.lerp(
+                              colors.field,
+                              colors.ink,
+                              filled ? .76 : .22,
+                            )
+                          : filled
+                          ? colors.ink
+                          : null,
+                      border:
+                          _pressed ||
+                              highContrast ||
+                              (widget.primary && !filled)
+                          ? Border.all(
+                              color: _pressed && filled
+                                  ? colors.field
+                                  : colors.ink,
+                              width: _pressed ? 2 : 1,
+                            )
+                          : null,
+                    ),
+                    child: Align(
+                      alignment: widget.alignment,
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Padding(
+                        padding: widget.padding,
+                        child: ExcludeSemantics(
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Opacity(
+                                opacity: _busy ? 0 : 1,
+                                child: widget.child,
+                              ),
+                              if (_busy)
+                                KitActivity(
+                                  color: filled ? colors.field : colors.ink,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                builder: (context, child) {
-                  final value = _press.value.clamp(0.0, 1.0);
-                  if (widget.scaleOnPress) {
-                    return Transform.scale(
-                      scale: 1 - .15 * value,
-                      child: child,
-                    );
-                  }
-                  return Transform.translate(
-                    offset: Offset(0, widget.primary ? 2 * value : 0),
-                    child: child,
-                  );
-                },
               ),
             ),
           ),
@@ -142,6 +213,21 @@ class _KitControlState extends State<KitControl>
       ),
     );
   }
+}
+
+class KitActivity extends StatelessWidget {
+  const KitActivity({super.key, this.color});
+
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 18,
+    child: material.CircularProgressIndicator(
+      strokeWidth: 2,
+      color: color ?? KitTheme.colorsOf(context).ink,
+    ),
+  );
 }
 
 class _FocusPainter extends CustomPainter {
@@ -179,6 +265,7 @@ class KitTextControl extends StatelessWidget {
     required this.onTap,
     this.label,
     this.primary = false,
+    this.busy = false,
     this.selected,
     this.toggled,
     this.role,
@@ -188,9 +275,10 @@ class KitTextControl extends StatelessWidget {
   });
 
   final String text;
-  final VoidCallback? onTap;
+  final FutureOr<void> Function()? onTap;
   final String? label;
   final bool primary;
+  final bool busy;
   final bool? selected;
   final bool? toggled;
   final SemanticsRole? role;
@@ -224,6 +312,7 @@ class KitTextControl extends StatelessWidget {
       label: label ?? text,
       onTap: onTap,
       primary: primary,
+      busy: busy,
       selected: selected,
       toggled: toggled,
       role: role,

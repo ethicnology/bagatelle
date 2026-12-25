@@ -204,6 +204,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.recordStatus,
     this.onEvidenceChanged,
     this.canRecord = true,
+    this.recordError = 'Vérifie le montant et la preuve.',
     this.busy = false,
     this.viewerIsPayer,
     this.expectedPaymentHashHex,
@@ -223,6 +224,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final String? recordStatus;
   final ValueChanged<KitEvidenceInput?>? onEvidenceChanged;
   final bool canRecord;
+  final String recordError;
   final bool busy;
   final bool? viewerIsPayer;
 
@@ -258,6 +260,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
   final _evidence = TextEditingController();
   bool _showEvidence = false;
   bool _shareTxid = false;
+  bool _triedRecord = false;
   _HexEvidence? _hexChoice;
 
   @override
@@ -323,6 +326,13 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final matchingHash = _matchingHash(_text);
     final input = _input(matchingHash);
+    final validation = !widget.amount.hasPositiveAmount
+        ? 'Saisis un montant supérieur à 0'
+        : _text.isNotEmpty && input == null
+        ? 'Choisis un type de preuve valide.'
+        : !widget.canRecord
+        ? widget.recordError
+        : null;
     return ColoredBox(
       color: type.colors.field,
       child: SafeArea(
@@ -474,12 +484,25 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: KitTextControl(
-                  widget.recordLabel,
-                  primary: true,
-                  onTap: widget.canRecord && (_text.isEmpty || input != null)
-                      ? () => widget.onRecord(input)
-                      : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_triedRecord && validation != null && !widget.busy)
+                      Semantics(liveRegion: true, child: Text(validation)),
+                    KitTextControl(
+                      widget.recordLabel,
+                      primary: true,
+                      busy: widget.busy,
+                      onTap: () {
+                        if (validation != null) {
+                          setState(() => _triedRecord = true);
+                          return;
+                        }
+                        if (_triedRecord) setState(() => _triedRecord = false);
+                        widget.onRecord(input);
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],

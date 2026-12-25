@@ -11,7 +11,7 @@ import 'bootstrap.dart';
 import 'src/route_native.dart'
     if (dart.library.js_interop) 'src/route_web.dart';
 
-final class BagatelleApp extends StatelessWidget {
+final class BagatelleApp extends StatefulWidget {
   const BagatelleApp({
     super.key,
     this.dependencies,
@@ -26,17 +26,58 @@ final class BagatelleApp extends StatelessWidget {
   final Future<AppDependencies> Function()? openPersistent;
 
   @override
+  State<BagatelleApp> createState() => _BagatelleAppState();
+}
+
+typedef _OpenWorkspace = ({AppDependencies deps, GroupId? group});
+
+final class _BagatelleAppState extends State<BagatelleApp> {
+  Future<_OpenWorkspace>? _demoOpening;
+  AppDependencies? _demo;
+
+  Future<_OpenWorkspace> _openDemo() => _demoOpening ??= _prepareDemo();
+
+  Future<_OpenWorkspace> _prepareDemo() async {
+    // Let the first route frame paint before any synchronous signing starts.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) throw StateError('App closed');
+    final deps = await AppDependencies.open(demo: true);
+    try {
+      final group = await seedLisbon(
+        deps.workspace,
+        yieldToUi: () async {
+          await Future<void>.delayed(const Duration(milliseconds: 16));
+          if (!mounted) throw StateError('App closed');
+        },
+      );
+      if (!mounted) throw StateError('App closed');
+      _demo = deps;
+      return (deps: deps, group: group);
+    } on Object {
+      _demoOpening = null;
+      await deps.dispose();
+      rethrow;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_demo case final deps?) unawaited(deps.dispose());
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Bagatelle',
     debugShowCheckedModeBanner: false,
-    initialRoute: initialRoute,
+    initialRoute: widget.initialRoute,
     routes: {
       '/': (_) => _WorkspacePage(
-        dependencies: dependencies,
-        io: io,
-        openPersistent: openPersistent,
+        dependencies: widget.dependencies,
+        io: widget.io,
+        openPersistent: widget.openPersistent,
       ),
-      '/prototype': (_) => _WorkspacePage(demo: true, io: io),
+      '/prototype': (_) => _WorkspacePage(openDemo: _openDemo, io: widget.io),
     },
   );
 }
@@ -44,12 +85,12 @@ final class BagatelleApp extends StatelessWidget {
 final class _WorkspacePage extends StatefulWidget {
   const _WorkspacePage({
     this.dependencies,
-    this.demo = false,
+    this.openDemo,
     this.io,
     this.openPersistent,
   });
   final AppDependencies? dependencies;
-  final bool demo;
+  final Future<_OpenWorkspace> Function()? openDemo;
   final GroupIo? io;
   final Future<AppDependencies> Function()? openPersistent;
 
@@ -58,29 +99,87 @@ final class _WorkspacePage extends StatefulWidget {
 }
 
 final class _WorkspacePageState extends State<_WorkspacePage> {
-  late Future<({AppDependencies deps, GroupId? group})> _opening = _open();
+  late Future<_OpenWorkspace> _opening = widget.openDemo?.call() ?? _open();
   AppDependencies? _owned;
+  String? Function()? _initialFragment;
+  VoidCallback? _stopListening;
+  bool _released = false;
+  bool _activating = false;
+  String? _activationError;
+  bool get _isDemo => widget.openDemo != null;
 
-  Future<({AppDependencies deps, GroupId? group})> _open({
-    bool temporary = false,
-  }) async {
+  Future<_OpenWorkspace> _open({bool temporary = false}) async {
     final openPersistent = widget.openPersistent;
     final deps =
         widget.dependencies ??
-        await (!temporary && !widget.demo && openPersistent != null
+        await (!temporary && openPersistent != null
             ? openPersistent()
-            : AppDependencies.open(demo: widget.demo, inMemory: temporary));
+            : AppDependencies.open(inMemory: temporary));
     if (widget.dependencies == null) {
       if (!mounted) {
         await deps.dispose();
         return (deps: deps, group: null);
       }
       _owned = deps;
+      _initialFragment ??= deps.consumeInitialFragment;
+      _watchWriter(deps);
     }
-    return (
-      deps: deps,
-      group: widget.demo ? await seedLisbon(deps.workspace) : null,
-    );
+    return (deps: deps, group: null);
+  }
+
+  void _watchWriter(AppDependencies deps) {
+    _stopListening?.call();
+    _stopListening = deps.writerLock == WriterLockStatus.held
+        ? listenForWriterHandoff(() {
+            if (!mounted ||
+                _released ||
+                ModalRoute.of(context)?.isCurrent != true) {
+              return;
+            }
+            _stopListening?.call();
+            _stopListening = null;
+            setState(() => _released = true);
+            // Do not give up the lock until workspace and storage close has
+            // drained their mutations; the requester only uses fresh stores.
+            unawaited(deps.dispose());
+          })
+        : null;
+  }
+
+  Future<void> _activateTab() async {
+    if (_activating) return;
+    setState(() {
+      _activating = true;
+      _activationError = null;
+    });
+    try {
+      final next = await AppDependencies.open(waitForWriter: true);
+      if (!mounted || next.writerLock != WriterLockStatus.held) {
+        await next.dispose();
+        if (mounted) {
+          setState(() {
+            _activationError = 'Ferme l’autre onglet Bagatelle, puis réessaie.';
+          });
+        }
+        return;
+      }
+      final previous = _owned;
+      _owned = next;
+      _watchWriter(next);
+      setState(() {
+        _released = false;
+        _opening = Future<_OpenWorkspace>.value((deps: next, group: null));
+      });
+      if (previous != null) await previous.dispose();
+    } on Object {
+      if (mounted) {
+        setState(
+          () => _activationError = 'Impossible d’activer cet onglet. Réessaie.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _activating = false);
+    }
   }
 
   void _exitDemo() {
@@ -94,32 +193,45 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
 
   @override
   void dispose() {
+    _stopListening?.call();
     if (_owned case final deps?) unawaited(deps.dispose());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final page = FutureBuilder<({AppDependencies deps, GroupId? group})>(
+    final page = FutureBuilder<_OpenWorkspace>(
       future: _opening,
       builder: (context, snapshot) {
         if (snapshot.data case final data?) {
+          if (_released) {
+            return _storageError(
+              _activateTab,
+              message: _activationError ?? 'Onglet en lecture seule (un autre onglet Bagatelle est ouvert)',
+              action: 'Activer cet onglet',
+              busy: _activating,
+            );
+          }
           return GroupScreen(
+            key: ObjectKey(data.deps),
             workspace: data.deps.workspace,
             initialGroup: data.group,
-            consumeInitialFragment: data.deps.consumeInitialFragment,
+            consumeInitialFragment:
+                _initialFragment ?? data.deps.consumeInitialFragment,
             readOnly: data.deps.readOnly,
+            onActivateTab: data.deps.readOnly ? _activateTab : null,
+            activationError: _activationError,
             insecureBrowser: isInsecureBrowser,
             io: widget.io,
-            onExitPrototype: widget.demo ? _exitDemo : null,
-            onPrototype: widget.demo
+            onExitPrototype: _isDemo ? _exitDemo : null,
+            onPrototype: _isDemo
                 ? null
                 : () => unawaited(
                     Navigator.of(context).pushNamed<void>('/prototype'),
                   ),
           );
         }
-        if (!widget.demo && snapshot.hasError) {
+        if (!_isDemo && snapshot.hasError) {
           return _storageError(() {
             final opening = _open(temporary: true);
             setState(() {
@@ -130,17 +242,33 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
         return ColoredBox(
           color: const Color(0xFF000000),
           child: Center(
-            child: Text(
-              snapshot.hasError
-                  ? 'Impossible d’ouvrir l’espace Bagatelle.'
-                  : 'Ouverture de Bagatelle…',
-              style: const KitTypography(KitColors(KitBrightness.oled)).body,
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_isDemo && !snapshot.hasError)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: KitActivity(color: Color(0xFFEFECE4)),
+                    ),
+                  Text(
+                    snapshot.hasError
+                        ? 'Impossible d’ouvrir l’espace Bagatelle.'
+                        : _isDemo
+                        ? 'Préparation de la démo Lisbonne…'
+                        : 'Ouverture de Bagatelle…',
+                    style: const KitTypography(KitColors(KitBrightness.oled))
+                        .body,
+                  ),
+                ],
+              ),
             ),
           ),
         );
       },
     );
-    if (!widget.demo) return page;
+    if (!_isDemo) return page;
     return PopScope<void>(
       canPop: Navigator.of(context).canPop(),
       onPopInvokedWithResult: (didPop, _) {
@@ -154,7 +282,12 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
   }
 }
 
-Widget _storageError(VoidCallback continueTemporarily) => KitTheme(
+Widget _storageError(
+  FutureOr<void> Function() continueTemporarily, {
+  String message = 'Impossible d’ouvrir l’espace Bagatelle.',
+  String action = 'Continuer en session temporaire',
+  bool busy = false,
+}) => KitTheme(
   brightness: KitBrightness.oled,
   child: Builder(
     builder: (context) {
@@ -168,14 +301,11 @@ Widget _storageError(VoidCallback continueTemporarily) => KitTheme(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Impossible d’ouvrir l’espace Bagatelle.',
-                    style: theme.body,
-                    textAlign: TextAlign.center,
-                  ),
+                  Text(message, style: theme.body, textAlign: TextAlign.center),
                   KitTextControl(
-                    'Continuer en session temporaire',
+                    action,
                     primary: true,
+                    busy: busy,
                     onTap: continueTemporarily,
                   ),
                 ],

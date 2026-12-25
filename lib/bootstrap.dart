@@ -44,6 +44,7 @@ final class AppDependencies {
   static Future<AppDependencies> open({
     bool inMemory = false,
     bool demo = false,
+    bool waitForWriter = false,
     String? directory,
     String? initialFragment,
     http.Client? httpClient,
@@ -57,7 +58,7 @@ final class AppDependencies {
     initialFragment = null;
     final storage = inMemory || demo
         ? AppStorage.memory()
-        : await platform.openStorage(directory);
+        : await platform.openStorage(directory, waitForWriter: waitForWriter);
     if (override != null) storage.consumeInitialFragment();
     final client = httpClient ?? http.Client();
     final secrets = storage.secrets;
@@ -125,7 +126,7 @@ final class AppDependencies {
   }
 
   Future<void> dispose() {
-    consumeInitialFragment();
+    if (!readOnly) consumeInitialFragment();
     if (_disposal.isEmpty) _disposal.add(_close());
     return _disposal.single;
   }
