@@ -471,9 +471,9 @@ class _GroupScreenState extends State<GroupScreen> {
                       _note(
                         'Bagatelle est déjà ouvert dans un autre onglet. Fermez-le puis rechargez pour reprendre.',
                       )
-                    else if (widget.insecureBrowser)
-                      _note(_insecureNotice)
-                    else if (workspace.temporary)
+                    else if (widget.insecureBrowser) ...[
+                      if (_message != _insecureNotice) _note(_insecureNotice),
+                    ] else if (workspace.temporary)
                       _note(
                         'Session temporaire : les données ne seront pas conservées après la fermeture.',
                       ),
