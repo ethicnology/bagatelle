@@ -296,14 +296,16 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           BigInt.zero,
   };
 
-  Map<MemberId, int> get percentages => {
-    for (final id in included) id: _points(state.percentages[id] ?? ''),
+  Map<MemberId, int?> get percentages => {
+    for (final id in _members.keys) id: _points(state.percentages[id] ?? ''),
   };
 
-  static int _points(String raw) {
-    final points =
-        parseAmount(raw, _percentPocket, allowZero: true) ?? BigInt.zero;
-    return points > BigInt.from(10000) ? 10001 : points.toInt();
+  static int? _points(String raw) {
+    if (raw.trim().isEmpty) return 0;
+    final points = parseAmount(raw, _percentPocket, allowZero: true);
+    return points == null || points > BigInt.from(10000)
+        ? null
+        : points.toInt();
   }
 
   BigInt? get remaining {
@@ -325,6 +327,21 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           : [ExpenseShareSpec(memberId: beneficiary!)];
     }
     try {
+      if (state.mode == SplitMode.percentages) {
+        final points = percentages;
+        if (points.containsValue(null)) return null;
+        final nonzero = {
+          for (final entry in points.entries)
+            if (entry.value case final value? when value > 0) entry.key: value,
+        };
+        return SplitCalculator.compileShares(
+          mode: state.mode,
+          totalAmount: amount,
+          orderedMembers: _members.keys.toList(),
+          included: nonzero.keys.toSet(),
+          basisPointsByMember: nonzero,
+        );
+      }
       if (state.mode == SplitMode.exactAmounts &&
           included.any((id) {
             final raw = state.exact[id] ?? '';
@@ -351,7 +368,6 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
         included: included,
         partsByMember: state.weights,
         exactByMember: exactAmounts,
-        basisPointsByMember: percentages,
       );
     } on ArgumentError {
       return null;
@@ -426,13 +442,16 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
 
   ({Pocket pocket, Map<MemberId, BigInt> amounts})? get preview {
     final inputs = shares;
+    if (inputs == null) {
+      return state.mode == SplitMode.percentages &&
+              state.kind != ExpenseKind.advance
+          ? _partialPercentagePreview()
+          : null;
+    }
     final projection = _projection;
     final author = authorPublicKey;
     final clock = _previewClock;
-    if (inputs == null ||
-        projection == null ||
-        author == null ||
-        clock == null) {
+    if (projection == null || author == null || clock == null) {
       return null;
     }
     try {
@@ -464,6 +483,30 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     } on ArgumentError {
       return null;
     }
+  }
+
+  ({Pocket pocket, Map<MemberId, BigInt> amounts})?
+  _partialPercentagePreview() {
+    final pocket = state.pocket;
+    final amount = parseAmount(state.digits, pocket);
+    if (amount == null) return null;
+    final frozen = equivalent;
+    final sats = policy == AccountingPolicy.satsStandardAtT0 && frozen.finalized
+        ? frozen.sats
+        : null;
+    final total = sats ?? amount;
+    // Until the split is complete, show each entered fraction of the total.
+    // A complete split uses the canonical operation and its exact rounding.
+    return (
+      pocket: sats == null ? pocket : Pocket.sats,
+      amounts: {
+        for (final entry in percentages.entries)
+          if (entry.value case final value?)
+            entry.key:
+                (total * BigInt.from(value) + BigInt.from(5000)) ~/
+                BigInt.from(10000),
+      },
+    );
   }
 
   Future<SignedLedgerOp?> save(String label) async {

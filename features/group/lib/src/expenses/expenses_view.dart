@@ -3,6 +3,14 @@ part of '../group_screen.dart';
 KitCategoryKind _kitCategory(ExpenseCategory category) =>
     KitCategoryKind.values.byName(category.name);
 
+String _percentageDigits(int points, {bool trimZeros = false}) {
+  final fraction = points % 100;
+  final whole = points ~/ 100;
+  if (trimZeros && fraction == 0) return '$whole';
+  if (trimZeros && fraction % 10 == 0) return '$whole,${fraction ~/ 10}';
+  return '$whole,${fraction.toString().padLeft(2, '0')}';
+}
+
 extension _ExpensesView on _GroupScreenState {
   Widget _expenses(
     BuildContext context,
@@ -585,9 +593,11 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       final beneficiary = cubit.beneficiary;
       final preview = cubit.preview;
       final remaining = cubit.remaining;
-      final points = cubit.percentages.values.fold(
+      final percentages = cubit.percentages;
+      final percentageMode = draft.mode == SplitMode.percentages;
+      final points = percentages.values.fold(
         0,
-        (sum, value) => sum + value,
+        (sum, value) => sum + (value ?? 0),
       );
       return KitKineticKeypadSheet(
         amount: KitAmount.draft(draft.digits, kitPocket(draft.pocket)),
@@ -639,7 +649,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             KitSplitParticipant(
               id: id,
               name: name(id),
-              weight: draft.weights[id] ?? 0,
+              weight:
+                  (percentageMode ? percentages[id] : draft.weights[id]) ?? 0,
               defaultWeight: cubit.defaults[id]!,
             ),
         ],
@@ -674,9 +685,14 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             ),
         },
         onPercentageChanged: cubit.setPercentage,
-        totalPercentageLabel:
-            'Total : ${points ~/ 100},${(points % 100).toString().padLeft(2, '0')} %',
-        percentageIsComplete: points == 10000,
+        participantPercentageDigits: {
+          for (final entry in percentages.entries)
+            if (entry.value case final value?)
+              entry.key: _percentageDigits(value, trimZeros: true),
+        },
+        totalPercentageLabel: 'Total : ${_percentageDigits(points)} %',
+        percentageIsComplete:
+            points == 10000 && !percentages.containsValue(null),
         onAddParticipant: () async {
           if (_adding) return;
           _adding = true;
@@ -691,8 +707,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             _adding = false;
           }
         },
-        onResetWeights: cubit.resetWeights,
-        onClearWeights: cubit.clearWeights,
+        onResetWeights: percentageMode ? null : cubit.resetWeights,
+        onClearWeights: percentageMode ? null : cubit.clearWeights,
         frozenEquivalent: switch (cubit.equivalent) {
           (sats: final BigInt sats, finalized: true) => kitAmount(
             sats,

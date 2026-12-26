@@ -413,6 +413,7 @@ class KitTextInput extends StatefulWidget {
     super.key,
     required this.controller,
     required this.label,
+    this.placeholder,
     this.onChanged,
     this.keyboardType,
     this.focusNode,
@@ -421,6 +422,7 @@ class KitTextInput extends StatefulWidget {
 
   final TextEditingController controller;
   final String label;
+  final String? placeholder;
   final ValueChanged<String>? onChanged;
   final TextInputType? keyboardType;
   final FocusNode? focusNode;
@@ -493,7 +495,7 @@ class _KitTextInputState extends State<KitTextInput> {
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: ExcludeSemantics(
                             child: Text(
-                              widget.label,
+                              widget.placeholder ?? widget.label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: type.style(

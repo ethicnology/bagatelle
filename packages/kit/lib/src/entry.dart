@@ -105,6 +105,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
     this.remainingAmount,
     this.remainingIsZero,
     this.percentageControllers,
+    this.participantPercentageDigits,
     this.onPercentageChanged,
     this.totalPercentageLabel,
     this.percentageIsComplete,
@@ -149,6 +150,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
   final KitAmount? remainingAmount;
   final bool? remainingIsZero;
   final Map<MemberId, TextEditingController>? percentageControllers;
+  final Map<MemberId, String>? participantPercentageDigits;
   final void Function(MemberId id, String raw)? onPercentageChanged;
   final String? totalPercentageLabel;
   final bool? percentageIsComplete;
@@ -699,6 +701,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   }) {
     final included = participant.weight > 0;
     final share = _shareFor(participant, totalWeight);
+    final percentage = widget.participantPercentageDigits?[participant.id];
     return DecoratedBox(
       key: ValueKey('kit-split-row-${participant.id}'),
       decoration: BoxDecoration(
@@ -846,7 +849,14 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                       style: type.body,
                     ),
                     if (share != null)
-                      KitFormattedAmount(amount: share, style: type.caption),
+                      KitFormattedAmount(
+                        amount: share,
+                        style: type.caption,
+                        prefix: percentage == null ? null : '$percentage % · ',
+                        semanticPrefix: percentage == null
+                            ? null
+                            : '$percentage pour cent,',
+                      ),
                   ],
                 ),
               ),
@@ -857,7 +867,8 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                   flex: 2,
                   child: KitTextInput(
                     controller: ctrl,
-                    label: '0 %',
+                    label: 'Pourcentage de ${participant.name}',
+                    placeholder: '0 %',
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
