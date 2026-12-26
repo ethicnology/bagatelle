@@ -21,7 +21,8 @@ http.Response _rpc(http.Request request, String result) {
 }
 
 const _bullPayload =
-    '{"element":{"price":90071992547409931234567,"precision":18}}';
+    '{"element":{"price":90071992547409931234567,"precision":18,'
+    '"createdAt":"2026-12-20T12:15:00Z"}}';
 const _history = '''
   {"element":{"precision":2,"rates":[
     {"periodStart":"2026-12-20T12:15:00Z","createdAt":"2026-12-20T12:15:02Z","indexPrice":99999},
@@ -41,22 +42,21 @@ final _btc = RateLeg(
 
 void main() {
   group('Bull Bitcoin', () {
-    test(
-      'rejects oversized raw or scaled prices and future observations',
-      () async {
-        var payload = '';
-        final client = MockClient((request) async => _rpc(request, payload));
-        addTearDown(client.close);
-        final bull = BullBitcoinPriceClient(client, now: _now);
-        payload = '{"price":"${'1' * 91}","precision":20}';
-        await expectLater(bull.getRate(), throwsFormatException);
-        payload = '{"price":"1","precision":90}';
-        await expectLater(bull.getRate(), throwsFormatException);
-        payload =
-            '{"price":"5","precision":0,"createdAt":"2026-12-20T12:20:01Z"}';
-        await expectLater(bull.getRate(), throwsA(isA<RateSourceException>()));
-      },
-    );
+    test('rejects oversized raw or scaled prices and future observations', () async {
+      var payload = '';
+      final client = MockClient((request) async => _rpc(request, payload));
+      addTearDown(client.close);
+      final bull = BullBitcoinPriceClient(client, now: _now);
+      payload =
+          '{"price":"${'1' * 91}","precision":20,"createdAt":"2026-12-20T12:15:00Z"}';
+      await expectLater(bull.getRate(), throwsFormatException);
+      payload =
+          '{"price":"1","precision":90,"createdAt":"2026-12-20T12:15:00Z"}';
+      await expectLater(bull.getRate(), throwsFormatException);
+      payload =
+          '{"price":"5","precision":0,"createdAt":"2026-12-20T12:20:01Z"}';
+      await expectLater(bull.getRate(), throwsA(isA<RateSourceException>()));
+    });
 
     test(
       'spot sends JSON-RPC and preserves a wire integer past 2^53',
@@ -87,7 +87,8 @@ void main() {
         expect(body['params'], {'fromCurrency': 'BTC', 'toCurrency': 'USD'});
         return _rpc(
           request,
-          '{"price":"4900000","indexPrice":5000000,"precision":"2"}',
+          '{"price":"4900000","indexPrice":5000000,"precision":"2",'
+          '"createdAt":"2026-12-20T12:15:00Z"}',
         );
       });
       final rate = await BullBitcoinPriceClient(
@@ -197,10 +198,13 @@ void main() {
 
     test('rejects a JSON-RPC error or a noninteger scaled price', () async {
       final client = MockClient(
-        (request) async => _rpc(request, '{"price":900.001,"precision":2}'),
+        (request) async => _rpc(
+          request,
+          '{"price":900.001,"precision":2,"createdAt":"2026-12-20T12:15:00Z"}',
+        ),
       );
       await expectLater(
-        BullBitcoinPriceClient(client).getRate(),
+        BullBitcoinPriceClient(client, now: _now).getRate(),
         throwsFormatException,
       );
       final bad = MockClient(
@@ -394,6 +398,28 @@ void main() {
   });
 
   group('Pricer repository', () {
+    for (final createdAt in ['', ',"createdAt":null']) {
+      test(
+        'spot without a source timestamp is unavailable ($createdAt)',
+        () async {
+          final client = MockClient(
+            (request) async =>
+                _rpc(request, '{"price":50000,"precision":0$createdAt}'),
+          );
+          addTearDown(client.close);
+          final cache = InMemoryPriceCache();
+          final repo = PricerRepository(
+            bull: BullBitcoinPriceClient(client, now: _now),
+            forex: ForexCascadeClient(client, now: _now),
+            cache: cache,
+            now: _now,
+          );
+          expect(await repo.resolveSpot(Currency.usd), isNull);
+          expect(cache.readSpot(Currency.usd), isNull);
+        },
+      );
+    }
+
     test('a replayed spot rate cannot be finalized or stored', () async {
       final client = MockClient(
         (request) async => _rpc(

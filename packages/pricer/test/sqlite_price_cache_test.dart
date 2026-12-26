@@ -85,7 +85,8 @@ void main() {
         }
         if (request.method == 'POST') {
           return http.Response(
-            '{"jsonrpc":"2.0","id":"getRate","result":{"indexPrice":4200,"precision":2}}',
+            '{"jsonrpc":"2.0","id":"getRate","result":{"indexPrice":4200,'
+            '"precision":2,"createdAt":"${now.toIso8601String()}"}}',
             200,
           );
         }
