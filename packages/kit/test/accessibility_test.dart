@@ -317,6 +317,8 @@ void main() {
         ),
       );
       expect(find.byType(KitQrCode), findsNothing);
+      await tester.tap(find.text('Options Bitcoin & Preuve (optionnel)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Joindre une preuve'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '${'a' * 64}:0');

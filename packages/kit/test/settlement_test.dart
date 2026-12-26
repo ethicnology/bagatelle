@@ -19,8 +19,10 @@ void main() {
       ),
       settle: false,
     );
+    await tester.tap(find.text('Options Bitcoin & Preuve (optionnel)'));
+    await tester.pump();
     await tester.tap(find.text('En EUR'));
-    await tester.tap(find.text('En sats · T_now'));
+    await tester.tap(find.text('En sats · Au cours actuel'));
     await tester.pump();
     expect(selections, isEmpty);
   });

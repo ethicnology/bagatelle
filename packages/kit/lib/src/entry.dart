@@ -52,6 +52,17 @@ class KitKineticAmount extends StatelessWidget {
   }
 }
 
+/// Split allocation mode inside [KitKineticKeypadSheet].
+enum KitSplitMode {
+  equal('Équitablement'),
+  parts('En parts'),
+  exactAmounts('Montants'),
+  percentages('%');
+
+  const KitSplitMode(this.label);
+  final String label;
+}
+
 /// One opaque sheet with controlled draft values and in-place sub-views.
 class KitKineticKeypadSheet extends StatefulWidget {
   const KitKineticKeypadSheet({
@@ -81,6 +92,23 @@ class KitKineticKeypadSheet extends StatefulWidget {
     this.provisionalOffline = false,
     this.submitLabel = 'Ajouter',
     this.maxIntegerDigits = 12,
+    this.isEditing = false,
+    this.category,
+    this.onCategoryChanged,
+    this.dateLabel,
+    this.onPickDate,
+    this.splitMode = KitSplitMode.equal,
+    this.onSplitModeChanged,
+    this.participantShares,
+    this.exactAmountControllers,
+    this.onExactAmountChanged,
+    this.remainingAmount,
+    this.remainingIsZero,
+    this.percentageControllers,
+    this.onPercentageChanged,
+    this.totalPercentageLabel,
+    this.percentageIsComplete,
+    this.onAddParticipant,
   }) : assert(maxIntegerDigits > 0);
 
   final KitAmount amount;
@@ -108,6 +136,23 @@ class KitKineticKeypadSheet extends StatefulWidget {
   final bool provisionalOffline;
   final String submitLabel;
   final int maxIntegerDigits;
+  final bool isEditing;
+  final KitCategoryKind? category;
+  final ValueChanged<KitCategoryKind>? onCategoryChanged;
+  final String? dateLabel;
+  final VoidCallback? onPickDate;
+  final KitSplitMode splitMode;
+  final ValueChanged<KitSplitMode>? onSplitModeChanged;
+  final Map<MemberId, KitAmount>? participantShares;
+  final Map<MemberId, TextEditingController>? exactAmountControllers;
+  final void Function(MemberId id, String raw)? onExactAmountChanged;
+  final KitAmount? remainingAmount;
+  final bool? remainingIsZero;
+  final Map<MemberId, TextEditingController>? percentageControllers;
+  final void Function(MemberId id, String raw)? onPercentageChanged;
+  final String? totalPercentageLabel;
+  final bool? percentageIsComplete;
+  final VoidCallback? onAddParticipant;
 
   @override
   State<KitKineticKeypadSheet> createState() => _KitKineticKeypadSheetState();
@@ -119,6 +164,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   _EntryPage _page = _EntryPage.main;
   final _keyboard = FocusNode(debugLabel: 'Expense amount');
   final _description = FocusNode(debugLabel: 'Expense description');
+  final _descriptionKey = const ValueKey('kit-entry-description');
 
   bool _triedSubmit = false;
 
@@ -273,27 +319,28 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                   _EntryPage.main => LayoutBuilder(
                     key: const ValueKey('entry'),
                     builder: (context, constraints) {
-                      final content = _entry(type);
-                      // Fixed three-chunk composition at resting phone sizes.
-                      // When the OS keyboard or large system text takes the
-                      // available space, allow the focused input to scroll.
+                      // Keep SingleChildScrollView permanently mounted so
+                      // Android viewInsets changes never unmount/recreate
+                      // EditableTextState and kill the IME connection.
                       final largeText =
                           MediaQuery.textScalerOf(context).scale(16) > 16 * 1.2;
-                      if (inset > 0 ||
+                      final scroll =
+                          inset > 0 ||
                           largeText ||
-                          MediaQuery.sizeOf(context).height < 640) {
-                        return SingleChildScrollView(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: constraints.hasBoundedHeight
-                                  ? constraints.maxHeight
-                                  : 0,
-                            ),
-                            child: content,
+                          MediaQuery.sizeOf(context).height < 640;
+                      return SingleChildScrollView(
+                        physics: scroll
+                            ? const ClampingScrollPhysics()
+                            : const NeverScrollableScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.hasBoundedHeight
+                                ? constraints.maxHeight
+                                : 0,
                           ),
-                        );
-                      }
-                      return content;
+                          child: _entry(type),
+                        ),
+                      );
                     },
                   ),
                 },
@@ -315,7 +362,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
       _ => 'Pour $included sur ${widget.participants.length}',
     };
     final entryTitle = widget.kind == ExpenseKind.expense
-        ? 'Nouvelle dépense'
+        ? (widget.isEditing ? 'Modifier la dépense' : 'Nouvelle dépense')
         : _kind(widget.kind);
     final optionsLabel = advance
         ? '${_payerLabel()} ›'
@@ -340,6 +387,13 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                   onTap: () => _show(_EntryPage.kind),
                 ),
               ),
+              if (widget.dateLabel != null || widget.onPickDate != null)
+                KitTextControl(
+                  widget.dateLabel ?? "Aujourd'hui",
+                  label: 'Date : ${widget.dateLabel ?? "Aujourd'hui"}',
+                  size: 13,
+                  onTap: widget.onPickDate,
+                ),
               KitControl(
                 label: 'Poche : ${pocket.spokenUnit}',
                 onTap: widget.onPocket,
@@ -370,6 +424,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                   Expanded(
                     flex: 3,
                     child: KitTextInput(
+                      key: _descriptionKey,
                       controller: widget.titleController,
                       label: 'C’était quoi ?',
                       focusNode: _description,
@@ -391,6 +446,11 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                   ),
                 ],
               ),
+              if (widget.onCategoryChanged case final onCategory?)
+                KitCategoryStrip(
+                  selected: widget.category,
+                  onSelected: onCategory,
+                ),
               if (advance)
                 KitTextControl(
                   widget.beneficiary == null
@@ -438,9 +498,40 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     ExpenseKind.advance => 'De ${widget.payer}',
   };
 
+  BigInt _parseDraftUnits(KitAmount amount) {
+    final decimals = amount.pocket.decimals;
+    final clean = amount.raw.replaceAll(RegExp(r'[^0-9,]'), '');
+    if (clean.isEmpty) return BigInt.zero;
+    final parts = clean.split(',');
+    final whole = BigInt.tryParse(parts.first) ?? BigInt.zero;
+    final scale = BigInt.from(10).pow(decimals);
+    if (decimals == 0 || parts.length == 1) return whole * scale;
+    final fracStr = parts[1]
+        .padRight(decimals, '0')
+        .substring(0, decimals);
+    final frac = BigInt.tryParse(fracStr) ?? BigInt.zero;
+    return whole * scale + frac;
+  }
+
+  KitAmount? _shareFor(KitSplitParticipant participant, int totalWeight) {
+    final supplied = widget.participantShares?[participant.id];
+    if (supplied != null) return supplied;
+    if (totalWeight <= 0 || participant.weight <= 0) {
+      return KitAmount(BigInt.zero, widget.amount.pocket);
+    }
+    final total = _parseDraftUnits(widget.amount);
+    if (total == BigInt.zero) {
+      return KitAmount(BigInt.zero, widget.amount.pocket);
+    }
+    final share = (total * BigInt.from(participant.weight)) ~/
+        BigInt.from(totalWeight);
+    return KitAmount(share, widget.amount.pocket);
+  }
+
   Widget _options(KitTypography type) {
     final participants = widget.participants;
     final changeWeight = widget.onWeightChanged;
+    final changeMode = widget.onSplitModeChanged;
     final totalWeight = participants.fold<int>(0, (sum, p) => sum + p.weight);
     return Column(
       key: const ValueKey('options'),
@@ -456,35 +547,125 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               if (widget.kind != ExpenseKind.advance &&
-                  changeWeight != null &&
-                  participants.isNotEmpty) ...[
-                if (totalWeight == 0)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text('Personne ne partage', style: type.caption),
+                  participants.isNotEmpty &&
+                  (changeWeight != null || changeMode != null)) ...[
+                if (changeMode != null) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final mode in KitSplitMode.values)
+                          KitTextControl(
+                            mode.label,
+                            selected: widget.splitMode == mode,
+                            size: 13,
+                            onTap: () => changeMode(mode),
+                          ),
+                      ],
+                    ),
                   ),
-                Wrap(
-                  children: [
-                    for (final participant in participants)
-                      KitParticipantTotemChip(
-                        key: ValueKey(participant.id),
-                        participant: participant,
-                        participantCount: participants.length,
-                        totalWeight: totalWeight,
-                        onWeightChanged: (weight) =>
-                            changeWeight(participant.id, weight),
+                  const SizedBox(height: 8),
+                  if (widget.splitMode == KitSplitMode.exactAmounts &&
+                      widget.remainingAmount != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Row(
+                          children: [
+                            Text(
+                              'Reste à répartir : ',
+                              style: type.style(
+                                13,
+                                weight: 700,
+                                color: widget.remainingIsZero == false
+                                    ? KitColors.coral
+                                    : type.colors.secondary,
+                              ),
+                            ),
+                            Flexible(
+                              child: KitFormattedAmount(
+                                amount: widget.remainingAmount!,
+                                style: type.style(
+                                  13,
+                                  weight: 700,
+                                  color: widget.remainingIsZero == false
+                                      ? KitColors.coral
+                                      : type.colors.ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                  ],
-                ),
+                    ),
+                  if (widget.splitMode == KitSplitMode.percentages)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          widget.totalPercentageLabel ?? 'Total : 100 %',
+                          style: type.style(
+                            13,
+                            weight: 700,
+                            color: widget.percentageIsComplete == false
+                                ? KitColors.coral
+                                : type.colors.secondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (totalWeight == 0 &&
+                      (widget.splitMode == KitSplitMode.equal ||
+                          widget.splitMode == KitSplitMode.parts))
+                    Semantics(
+                      liveRegion: true,
+                      child: Text('Personne ne partage', style: type.caption),
+                    ),
+                  for (final participant in participants)
+                    _splitRow(
+                      type,
+                      participant: participant,
+                      totalWeight: totalWeight,
+                      changeWeight: changeWeight,
+                    ),
+                ] else if (changeWeight != null) ...[
+                  if (totalWeight == 0)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text('Personne ne partage', style: type.caption),
+                    ),
+                  Wrap(
+                    children: [
+                      for (final participant in participants)
+                        KitParticipantTotemChip(
+                          key: ValueKey(participant.id),
+                          participant: participant,
+                          participantCount: participants.length,
+                          totalWeight: totalWeight,
+                          onWeightChanged: (weight) =>
+                              changeWeight(participant.id, weight),
+                        ),
+                    ],
+                  ),
+                ],
                 Wrap(
                   children: [
                     if (widget.onResetWeights case final reset?)
                       KitTextControl('Tous', onTap: reset),
                     if (widget.onClearWeights case final clear?)
                       KitTextControl('Aucun', onTap: clear),
+                    if (widget.onAddParticipant case final add?)
+                      KitTextControl('+ Ajouter un participant', onTap: add),
                   ],
                 ),
-              ],
+              ] else if (widget.onAddParticipant case final add?)
+                KitTextControl(
+                  '+ Ajouter un participant',
+                  alignment: Alignment.centerLeft,
+                  onTap: add,
+                ),
               if (widget.onPayer case final select?)
                 KitTextControl('${_payerLabel()} ›', onTap: select),
               if (widget.onPocket case final choose?)
@@ -507,6 +688,187 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
           child: KitTextControl('Appliquer', primary: true, onTap: _back),
         ),
       ],
+    );
+  }
+
+  Widget _splitRow(
+    KitTypography type, {
+    required KitSplitParticipant participant,
+    required int totalWeight,
+    required void Function(MemberId id, int weight)? changeWeight,
+  }) {
+    final included = participant.weight > 0;
+    final share = _shareFor(participant, totalWeight);
+    return DecoratedBox(
+      key: ValueKey('kit-split-row-${participant.id}'),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: type.colors.hairline)),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: switch (widget.splitMode) {
+          KitSplitMode.equal => KitControl(
+            label:
+                '${participant.name}, ${included ? 'inclus' : 'exclu'}${share == null ? '' : ', ${share.spoken}'}',
+            toggled: included,
+            alignment: Alignment.centerLeft,
+            onTap: changeWeight == null
+                ? null
+                : () => changeWeight(
+                    participant.id,
+                    included ? 0 : participant.defaultWeight,
+                  ),
+            child: Row(
+              children: [
+                KitCheckIcon(boxed: true, checked: included),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    participant.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: type.style(
+                      15,
+                      weight: included ? 600 : 400,
+                      color: included ? type.colors.ink : type.colors.secondary,
+                    ),
+                  ),
+                ),
+                if (share != null)
+                  KitFormattedAmount(
+                    amount: share,
+                    style: type.style(
+                      14,
+                      weight: 600,
+                      color: included ? type.colors.ink : type.colors.secondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          KitSplitMode.parts => Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      participant.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.style(
+                        15,
+                        weight: included ? 600 : 400,
+                        color: included
+                            ? type.colors.ink
+                            : type.colors.secondary,
+                      ),
+                    ),
+                    if (share != null)
+                      KitFormattedAmount(
+                        amount: share,
+                        style: type.caption,
+                      ),
+                  ],
+                ),
+              ),
+              KitTextControl(
+                '−',
+                label: 'Retirer une part à ${participant.name}',
+                onTap: changeWeight != null && participant.weight > 0
+                    ? () => changeWeight(participant.id, participant.weight - 1)
+                    : null,
+              ),
+              SizedBox(
+                width: 36,
+                child: Text(
+                  '${participant.weight}×',
+                  textAlign: TextAlign.center,
+                  style: type.style(
+                    14,
+                    weight: 700,
+                    color: included ? type.colors.ink : type.colors.secondary,
+                  ),
+                ),
+              ),
+              KitTextControl(
+                '+',
+                label: 'Ajouter une part à ${participant.name}',
+                onTap: changeWeight != null
+                    ? () => changeWeight(participant.id, participant.weight + 1)
+                    : null,
+              ),
+            ],
+          ),
+          KitSplitMode.exactAmounts => Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  participant.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: type.body,
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (widget.exactAmountControllers?[participant.id]
+                  case final ctrl?)
+                Expanded(
+                  flex: 2,
+                  child: KitTextInput(
+                    controller: ctrl,
+                    label: '0',
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: widget.amount.pocket.decimals > 0,
+                    ),
+                    onChanged: (v) =>
+                        widget.onExactAmountChanged?.call(participant.id, v),
+                  ),
+                )
+              else if (share != null)
+                KitFormattedAmount(amount: share, style: type.style(14)),
+            ],
+          ),
+          KitSplitMode.percentages => Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      participant.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: type.body,
+                    ),
+                    if (share != null)
+                      KitFormattedAmount(amount: share, style: type.caption),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (widget.percentageControllers?[participant.id]
+                  case final ctrl?)
+                Expanded(
+                  flex: 2,
+                  child: KitTextInput(
+                    controller: ctrl,
+                    label: '0 %',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (v) =>
+                        widget.onPercentageChanged?.call(participant.id, v),
+                  ),
+                ),
+            ],
+          ),
+        },
+      ),
     );
   }
 

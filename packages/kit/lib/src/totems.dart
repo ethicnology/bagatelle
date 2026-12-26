@@ -37,6 +37,7 @@ class KitTotemSculpture extends StatefulWidget {
     this.provisional = false,
     this.awaitingConfirmation = false,
     this.viewerId,
+    this.personalHeadline,
   });
 
   static const stageHeight = 228.0;
@@ -57,6 +58,9 @@ class KitTotemSculpture extends StatefulWidget {
   final bool awaitingConfirmation;
   final MemberId? viewerId;
 
+  /// Optional personal balance headline shown above the sculpture.
+  final String? personalHeadline;
+
   @override
   State<KitTotemSculpture> createState() => _KitTotemSculptureState();
 }
@@ -68,12 +72,13 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
-    final active = widget.balances.where((item) => item.extent != 0).toList();
-    final flat = widget.emptyGroup || active.isEmpty;
-    final ranked = List.generate(active.length, (i) => i)
+    final hasNonZero = widget.balances.any((item) => item.extent != 0);
+    final flat = widget.emptyGroup || !hasNonZero;
+    final candidates = widget.balances;
+    final ranked = List.generate(candidates.length, (i) => i)
       ..sort((a, b) {
-        final left = active[a];
-        final right = active[b];
+        final left = candidates[a];
+        final right = candidates[b];
         if (left.id == widget.viewerId) return a == b ? 0 : -1;
         if (right.id == widget.viewerId) return 1;
         final magnitude = right.extent.abs().compareTo(left.extent.abs());
@@ -81,11 +86,11 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
       });
     final visible = ranked.take(KitTotemSculpture._barLimit).toSet();
     final items = [
-      for (final (i, item) in active.indexed)
+      for (final (i, item) in candidates.indexed)
         if (visible.contains(i)) item,
     ];
     final others = [
-      for (final (i, item) in active.indexed)
+      for (final (i, item) in candidates.indexed)
         if (!visible.contains(i)) item,
     ];
     final statuses = [
@@ -126,6 +131,18 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.personalHeadline case final headline?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      headline,
+                      style: type.style(18, weight: 700),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
               SizedBox(
                 width: width,
                 height: KitTotemSculpture.stageHeight,
@@ -298,12 +315,24 @@ class _TotemColumn extends StatelessWidget {
         value: item.extent,
         builder: (value) {
           final rise = value > 0;
-          final height = value == 0 ? 0.0 : math.max(4.0, value.abs() * 64);
+          final isZero = value == 0;
+          final height = isZero ? 0.0 : math.max(4.0, value.abs() * 64);
           return Stack(
             fit: StackFit.expand,
             alignment: Alignment.center,
             children: [
-              if (height > 0)
+              if (isZero)
+                Positioned(
+                  top: horizon - 2,
+                  height: 6,
+                  width: barWidth,
+                  child: _identityFace(
+                    type.colors,
+                    item.id,
+                    Key('kit-totem-bar-${item.id}'),
+                  ),
+                )
+              else
                 Positioned(
                   top: rise ? horizon - height : belowHorizon,
                   height: height,
@@ -317,7 +346,7 @@ class _TotemColumn extends StatelessWidget {
               Positioned(
                 top: rise
                     ? horizon - height - (showAmount ? 42 : 24)
-                    : belowHorizon + height + 4,
+                    : belowHorizon + (isZero ? 6 : height) + 4,
                 left: 2,
                 right: 2,
                 child: Column(

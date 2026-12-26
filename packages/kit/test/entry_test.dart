@@ -218,4 +218,56 @@ void main() {
       expect(find.text('000'), findsOneWidget);
     });
   }
+
+  testWidgets(
+    'description EditableTextState and IME survive Android viewInsets change',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      var raw = '42';
+      var inset = 0.0;
+      late StateSetter updateInset;
+      await pumpKit(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            updateInset = setState;
+            final data = MediaQuery.of(context);
+            return MediaQuery(
+              data: data.copyWith(viewInsets: EdgeInsets.only(bottom: inset)),
+              child: KitKineticKeypadSheet(
+                amount: KitAmount.draft(raw, KitPocket.eur),
+                titleController: controller,
+                kind: ExpenseKind.expense,
+                onKindChanged: (_) {},
+                onDigitsChanged: (digits) => setState(() => raw = digits),
+                onDismiss: () {},
+              ),
+            );
+          },
+        ),
+      );
+
+      final editableFinder = find.descendant(
+        of: find.byType(KitTextInput),
+        matching: find.byType(EditableText),
+      );
+      await tester.tap(find.byType(KitTextInput));
+      await tester.pump();
+      final stateBefore = tester.state<EditableTextState>(editableFinder);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      updateInset(() => inset = 320);
+      await tester.pump();
+      final stateAfter = tester.state<EditableTextState>(editableFinder);
+      expect(identical(stateBefore, stateAfter), isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      tester.testTextInput.enterText('Cafe');
+      await tester.pump();
+      expect(controller.text, 'Cafe');
+      expect(raw, '42');
+    },
+  );
 }

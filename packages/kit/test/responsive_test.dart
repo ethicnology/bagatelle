@@ -32,13 +32,17 @@ void main() {
         size: size,
       );
       expect(tester.takeException(), isNull);
+      final verticalScrollable = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable &&
+            axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
+      );
+      expect(verticalScrollable, findsOneWidget);
+      final scrollableWidget = tester.widget<Scrollable>(verticalScrollable);
+      expect(scrollableWidget.physics, isA<NeverScrollableScrollPhysics>());
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Scrollable &&
-              axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
-        ),
-        findsNothing,
+        tester.state<ScrollableState>(verticalScrollable).position.maxScrollExtent,
+        0,
       );
       for (final chunk in ['navigation', 'amount', 'keypad']) {
         final rect = tester.getRect(find.byKey(ValueKey('kit-entry-$chunk')));

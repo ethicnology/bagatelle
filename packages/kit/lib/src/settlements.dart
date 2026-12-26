@@ -20,6 +20,8 @@ class KitSettlementActionCard extends StatelessWidget {
     required this.from,
     required this.to,
     required this.amount,
+    this.onQuickMarkPaid,
+    this.quickMarkPaidLabel = 'Marquer comme payé',
     this.onRequest,
     this.onRecord,
     this.onReminder,
@@ -31,6 +33,8 @@ class KitSettlementActionCard extends StatelessWidget {
   final String from;
   final String to;
   final KitAmount amount;
+  final VoidCallback? onQuickMarkPaid;
+  final String quickMarkPaidLabel;
   final VoidCallback? onRequest;
   final VoidCallback? onRecord;
   final VoidCallback? onReminder;
@@ -67,10 +71,19 @@ class KitSettlementActionCard extends StatelessWidget {
             Wrap(
               spacing: 4,
               children: [
+                if (onQuickMarkPaid case final quick?)
+                  KitTextControl(
+                    quickMarkPaidLabel,
+                    primary: true,
+                    onTap: quick,
+                  ),
                 if (onRequest case final request?)
                   KitTextControl('Demander', onTap: request),
                 if (onRecord case final record?)
-                  KitTextControl(recordLabel, onTap: record),
+                  KitTextControl(
+                    onQuickMarkPaid != null ? 'Détails / Bitcoin' : recordLabel,
+                    onTap: record,
+                  ),
                 if (onReminder case final reminder?)
                   KitTextControl(
                     'Copier / partager un rappel',
@@ -258,6 +271,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
   );
 
   final _evidence = TextEditingController();
+  late bool _showBitcoinOptions =
+      widget.amount.pocket.isSats || widget.useBitcoin;
   bool _showEvidence = false;
   bool _shareTxid = false;
   bool _triedRecord = false;
@@ -370,114 +385,125 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         ),
                         onChanged: widget.onAmountChanged,
                       ),
-                    if (widget.onUseBitcoin case final choose?)
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          KitTextControl(
-                            'En ${widget.amount.pocket.code}',
-                            onTap: widget.busy ? null : () => choose(false),
-                            selected: !widget.useBitcoin,
-                          ),
-                          KitTextControl(
-                            'En sats · T_now',
-                            onTap: widget.busy ? null : () => choose(true),
-                            selected: widget.useBitcoin,
-                          ),
-                        ],
-                      ),
-                    if (widget.useBitcoin && widget.nowQuote != null)
-                      Text(
-                        widget.nowQuote!,
-                        style: type.caption,
-                        textAlign: TextAlign.center,
-                      ),
                     if (widget.recordStatus case final status?)
                       Semantics(
                         liveRegion: true,
                         child: Text(status, style: type.body),
                       ),
                     KitTextControl(
-                      !_showEvidence && _text.isNotEmpty && input == null
-                          ? 'Preuve à préciser'
-                          : 'Joindre une preuve',
-                      trailing: KitChevronIcon(up: _showEvidence),
-                      toggled: _showEvidence,
-                      onTap: () =>
-                          setState(() => _showEvidence = !_showEvidence),
-                    ),
-                    if (_showEvidence) ...[
-                      KitTextInput(
-                        controller: _evidence,
-                        label: 'Preuve (optionnelle)',
-                        onChanged: (_) {
-                          setState(() {
-                            _hexChoice = null;
-                            _shareTxid = false;
-                          });
-                          _changed();
-                        },
+                      'Options Bitcoin & Preuve (optionnel)',
+                      trailing: KitChevronIcon(up: _showBitcoinOptions),
+                      toggled: _showBitcoinOptions,
+                      size: 14,
+                      onTap: () => setState(
+                        () => _showBitcoinOptions = !_showBitcoinOptions,
                       ),
-                      if (matchingHash != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  'Préimage vérifiée',
-                                  style: type.caption.copyWith(
-                                    color: type.colors.proven,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              KitCheckIcon(color: type.colors.proven),
-                            ],
-                          ),
-                        )
-                      else if (_hex.hasMatch(_text)) ...[
+                    ),
+                    if (_showBitcoinOptions) ...[
+                      if (widget.onUseBitcoin case final choose?)
                         Wrap(
-                          spacing: 12,
+                          alignment: WrapAlignment.center,
                           children: [
-                            _choice(_HexEvidence.preimage, 'Préimage'),
-                            _choice(
-                              _HexEvidence.paymentHash,
-                              'Hash de paiement',
+                            KitTextControl(
+                              'En ${widget.amount.pocket.code}',
+                              onTap: widget.busy ? null : () => choose(false),
+                              selected: !widget.useBitcoin,
                             ),
-                            _choice(_HexEvidence.txid, 'Txid'),
+                            KitTextControl(
+                              'En sats · Au cours actuel',
+                              onTap: widget.busy ? null : () => choose(true),
+                              selected: widget.useBitcoin,
+                            ),
                           ],
                         ),
-                        if (_hexChoice == _HexEvidence.preimage)
-                          Text(
-                            'Saisissez la facture ou le hash de paiement, puis la préimage.',
-                            style: type.caption,
-                          ),
-                      ],
-                      if (input?.kind == KitEvidenceKind.onChainReference)
-                        KitControl(
-                          label: 'Partager txid avec le groupe',
-                          role: SemanticsRole.none,
-                          toggled: _shareTxid,
-                          onTap: () {
-                            setState(() => _shareTxid = !_shareTxid);
+                      if (widget.useBitcoin && widget.nowQuote != null)
+                        Text(
+                          widget.nowQuote!,
+                          style: type.caption,
+                          textAlign: TextAlign.center,
+                        ),
+                      KitTextControl(
+                        !_showEvidence && _text.isNotEmpty && input == null
+                            ? 'Preuve à préciser'
+                            : 'Joindre une preuve',
+                        trailing: KitChevronIcon(up: _showEvidence),
+                        toggled: _showEvidence,
+                        onTap: () =>
+                            setState(() => _showEvidence = !_showEvidence),
+                      ),
+                      if (_showEvidence) ...[
+                        KitTextInput(
+                          controller: _evidence,
+                          label: 'Preuve (optionnelle)',
+                          onChanged: (_) {
+                            setState(() {
+                              _hexChoice = null;
+                              _shareTxid = false;
+                            });
                             _changed();
                           },
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              KitCheckIcon(boxed: true, checked: _shareTxid),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Partager txid avec le groupe',
-                                  style: type.body,
+                        ),
+                        if (matchingHash != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Préimage vérifiée',
+                                    style: type.caption.copyWith(
+                                      color: type.colors.proven,
+                                    ),
+                                  ),
                                 ),
+                                const SizedBox(width: 4),
+                                KitCheckIcon(color: type.colors.proven),
+                              ],
+                            ),
+                          )
+                        else if (_hex.hasMatch(_text)) ...[
+                          Wrap(
+                            spacing: 12,
+                            children: [
+                              _choice(_HexEvidence.preimage, 'Préimage'),
+                              _choice(
+                                _HexEvidence.paymentHash,
+                                'Hash de paiement',
                               ),
+                              _choice(_HexEvidence.txid, 'Txid'),
                             ],
                           ),
-                        ),
+                          if (_hexChoice == _HexEvidence.preimage)
+                            Text(
+                              'Saisissez la facture ou le hash de paiement, puis la préimage.',
+                              style: type.caption,
+                            ),
+                        ],
+                        if (input?.kind == KitEvidenceKind.onChainReference)
+                          KitControl(
+                            label: 'Partager txid avec le groupe',
+                            role: SemanticsRole.none,
+                            toggled: _shareTxid,
+                            onTap: () {
+                              setState(() => _shareTxid = !_shareTxid);
+                              _changed();
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                KitCheckIcon(boxed: true, checked: _shareTxid),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Partager txid avec le groupe',
+                                    style: type.body,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ],
                   ],
                 ),

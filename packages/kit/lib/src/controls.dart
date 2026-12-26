@@ -471,70 +471,145 @@ class _KitTextInputState extends State<KitTextInput> {
         : const <LocalizationsDelegate<dynamic>>[];
     return Semantics(
       label: widget.label,
-      child: GestureDetector(
-        excludeFromSemantics: true,
-        behavior: HitTestBehavior.opaque,
-        onTap: _focus.requestFocus,
-        child: SizedBox(
-          height: 48,
-          child: CustomPaint(
-            foregroundPainter: _focus.hasFocus
-                ? _FocusPainter(type.colors)
-                : null,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Localizations.override(
-                  context: context,
-                  delegates: materialDelegates,
-                  child: material.Material(
-                    type: material.MaterialType.transparency,
-                    child: ListenableBuilder(
-                      listenable: widget.controller,
-                      builder: (context, child) => Stack(
-                        children: [
-                          if (widget.controller.text.isEmpty)
-                            ExcludeSemantics(
-                              child: Text(
-                                widget.label,
-                                style: type.style(
-                                  15,
-                                  color: type.colors.secondary,
-                                ),
+      child: SizedBox(
+        height: 48,
+        child: CustomPaint(
+          foregroundPainter: _focus.hasFocus
+              ? _FocusPainter(type.colors)
+              : null,
+          child: Localizations.override(
+            context: context,
+            delegates: materialDelegates,
+            child: material.Material(
+              type: material.MaterialType.transparency,
+              child: ListenableBuilder(
+                listenable: widget.controller,
+                builder: (context, child) => Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    if (widget.controller.text.isEmpty)
+                      IgnorePointer(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: ExcludeSemantics(
+                            child: Text(
+                              widget.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: type.style(
+                                15,
+                                color: type.colors.secondary,
                               ),
                             ),
-                          child!,
-                        ],
-                      ),
-                      child: material.TextField(
-                        controller: widget.controller,
-                        focusNode: _focus,
-                        autofocus: widget.autofocus,
-                        style: type.style(15),
-                        cursorColor: type.colors.ink,
-                        keyboardType: widget.keyboardType,
-                        onChanged: widget.onChanged,
-                        contextMenuBuilder: (menuContext, editable) {
-                          if (SystemContextMenu.isSupportedByField(editable)) {
-                            return SystemContextMenu.editableText(
-                              editableTextState: editable,
-                            );
-                          }
-                          return Localizations.override(
-                            context: context,
-                            delegates: materialDelegates,
-                            child:
-                                material
-                                    .AdaptiveTextSelectionToolbar.editableText(
-                                  editableTextState: editable,
-                                ),
-                          );
-                        },
-                        decoration: const material.InputDecoration.collapsed(
-                          hintText: null,
+                          ),
                         ),
                       ),
+                    child!,
+                  ],
+                ),
+                child: material.TextField(
+                  controller: widget.controller,
+                  focusNode: _focus,
+                  autofocus: widget.autofocus,
+                  style: type.style(15),
+                  cursorColor: type.colors.ink,
+                  keyboardType: widget.keyboardType,
+                  onChanged: widget.onChanged,
+                  textAlignVertical: TextAlignVertical.center,
+                  contextMenuBuilder: (menuContext, editable) {
+                    if (SystemContextMenu.isSupportedByField(editable)) {
+                      return SystemContextMenu.editableText(
+                        editableTextState: editable,
+                      );
+                    }
+                    return Localizations.override(
+                      context: context,
+                      delegates: materialDelegates,
+                      child: material.AdaptiveTextSelectionToolbar.editableText(
+                        editableTextState: editable,
+                      ),
+                    );
+                  },
+                  decoration: const material.InputDecoration(
+                    border: material.InputBorder.none,
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 14,
                     ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Non-shifting overlay toast that never pushes interactive controls down.
+class KitFloatingToast extends StatelessWidget {
+  const KitFloatingToast({
+    super.key,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    this.onDismiss,
+  });
+
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return IgnorePointer(
+      ignoring: onAction == null && onDismiss == null,
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 72),
+            child: Semantics(
+              liveRegion: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: type.colors.field,
+                  border: Border.all(color: type.colors.ink, width: 1.5),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          message,
+                          style: type.style(14, weight: 600),
+                        ),
+                      ),
+                      if (actionLabel != null && onAction != null) ...[
+                        const SizedBox(width: 8),
+                        KitTextControl(
+                          actionLabel!,
+                          size: 13,
+                          onTap: onAction,
+                        ),
+                      ],
+                      if (onDismiss != null)
+                        KitTextControl(
+                          '×',
+                          label: 'Fermer la notification',
+                          size: 18,
+                          onTap: onDismiss,
+                        ),
+                    ],
                   ),
                 ),
               ),
