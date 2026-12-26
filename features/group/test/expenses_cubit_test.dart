@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:bloc_test/bloc_test.dart';
 import 'package:group/group.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
@@ -84,6 +83,7 @@ void main() {
       ],
       currency: Currency.eur,
       policy: AccountingPolicy.twoPocketFiatPreserved,
+      reserveSlots: true,
     );
     cubit = ExpensesCubit(
       workspace,
@@ -193,25 +193,17 @@ void main() {
     },
   );
 
-  blocTest<ExpensesCubit, ExpenseDraft>(
-    'advance mode never includes the payer as beneficiary',
-    build: () => cubit,
-    act: (cubit) => cubit
-      ..setKind(ExpenseKind.advance)
-      ..setPayer(MemberId('m1')),
-    expect: () => [
-      isA<ExpenseDraft>().having(
-        (state) => state.weights.keys.single,
-        'beneficiary',
-        MemberId('m1'),
-      ),
-      isA<ExpenseDraft>().having(
-        (state) => state.weights.keys.single,
-        'beneficiary',
-        MemberId('m0'),
-      ),
-    ],
-  );
+  test('advance excludes the payer without resetting the expense split', () {
+    cubit.setDigits('12');
+    cubit.setWeight(MemberId('m1'), 3);
+    final split = cubit.state.weights;
+    cubit.setKind(ExpenseKind.advance);
+    expect(cubit.shares!.single.memberId, MemberId('m1'));
+    cubit.setPayer(MemberId('m1'));
+    expect(cubit.shares!.single.memberId, MemberId('m0'));
+    cubit.setKind(ExpenseKind.expense);
+    expect(cubit.state.weights, split);
+  });
 
   test('saving does not wait for a five-second historical lookup', () async {
     var lookups = 0;
@@ -314,7 +306,7 @@ void main() {
     },
   );
 
-  test('ordinary genesis reserves distinct invite seats', () async {
+  test('opt-in legacy genesis reserves distinct invite seats', () async {
     final projection = await workspace.ledger.project(group);
     final members = projection.members;
     final inviteeKey = members[MemberId('m1')]?.claimXOnlyPubkeyHex;
@@ -467,6 +459,106 @@ void main() {
     expect(identical(updated, initial), isFalse);
     expect(identical(await workspace.project(group), updated), isTrue);
   });
+
+  test(
+    'generic invite claims an open slot and peers verify renamed aliases',
+    () async {
+      final peer = _peer(InMemorySecretsStore());
+      addTearDown(() => _closePeer(peer));
+      final group = await workspace.create(
+        title: 'Open trip',
+        members: [(name: 'Alix', weight: 1), (name: 'Dom', weight: 1)],
+        currency: Currency.eur,
+        policy: AccountingPolicy.twoPocketFiatPreserved,
+      );
+      await workspace.activate(group);
+      expect(await workspace.lastActiveGroup(), group);
+      expect((await workspace.listGroups()).first.groupId, group);
+      final link = await workspace.inviteLink(group);
+      await peer.join(link.fragment);
+      final dom = MemberId('m1');
+      expect(await peer.currentMember(group), isNull);
+      expect(
+        (await peer.project(group)).members[dom]?.claimXOnlyPubkeyHex,
+        isNull,
+      );
+      await peer.claim(group, dom);
+      final lucas = await peer.addOpenMember(group, 'Lucas');
+      await peer.renameMember(group, dom, 'Dominique');
+      final rows = await peer.ledger.readOps(group);
+      await workspace.ledger.merge(rows.map((row) => row.entry));
+      final projected = await workspace.project(group);
+      expect(projected.members[lucas]?.authorXOnlyPubkeyHex, isNull);
+      expect(projected.aliasSourceOpByMember.keys, containsAll([dom, lucas]));
+      expect(await workspace.names(group), containsPair(dom, 'Dominique'));
+      expect(await workspace.names(group), containsPair(lucas, 'Lucas'));
+    },
+  );
+
+  test(
+    'four split modes preview exact posted shares and reject a stale edit',
+    () async {
+      final pocket = Pocket.fiat(Currency.eur);
+      final a = MemberId('m0');
+      final b = MemberId('m1');
+      final c = MemberId('m2');
+      Future<ExpensesCubit> form({ProjectedExpense? edit}) async {
+        final projection = await workspace.project(group);
+        return ExpensesCubit(
+          workspace,
+          group,
+          fiat: Currency.eur,
+          pocket: pocket,
+          payer: a,
+          members: projection.members,
+          projection: projection,
+          authorPublicKey: projection.members[a]?.authorXOnlyPubkeyHex,
+          editing: edit,
+        );
+      }
+
+      for (final mode in SplitMode.values) {
+        final sheet = await form();
+        addTearDown(sheet.close);
+        sheet.setDigits('42,50');
+        sheet.setCategory(ExpenseCategory.food);
+        sheet.setTime(workspace.nowMinute - 1440 * 3);
+        sheet.setWeight(c, 0);
+        sheet.setMode(mode);
+        sheet.setExact(a, '11,25');
+        sheet.setExact(b, '31,25');
+        sheet.setPercentage(a, '32,50');
+        sheet.setPercentage(b, '67,50');
+        sheet.setKind(ExpenseKind.advance);
+        sheet.setKind(ExpenseKind.expense);
+        await sheet.updateLabel('Restaurant');
+        final preview = sheet.preview!.amounts;
+        final op = (await sheet.save('Restaurant'))!;
+        final payload = op.payload as ExpenseAdded;
+        expect(payload.category, ExpenseCategory.food);
+        expect(payload.occurredAtUtcMinute, sheet.state.time);
+        expect(
+          preview,
+          SplitCalculator.previewMemberAmounts(
+            allocationScopeId: op.opId.toHex(),
+            totalAmount: payload.amount,
+            participants: payload.participants,
+          ),
+        );
+      }
+      final item = (await workspace.project(group)).expenses.first;
+      final editor = await form(edit: item);
+      final stale = await form(edit: item);
+      addTearDown(editor.close);
+      addTearDown(stale.close);
+      editor.setMode(SplitMode.equal);
+      editor.setDigits('40');
+      final change = await editor.save('Ticket corrigé');
+      expect(change?.payload, isA<ExpenseUpdated>());
+      expect(await stale.save('Ne doit pas écraser'), isNull);
+      expect(stale.state.message, contains('modifiée'));
+    },
+  );
 
   test('pasting a BOLT11 in a title does not publish an expense', () async {
     cubit.setDigits('14,05');

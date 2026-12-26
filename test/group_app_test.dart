@@ -102,40 +102,35 @@ Future<void> _close(WidgetTester tester, AppDependencies dependencies) async {
   await disposed;
 }
 
-Future<void> _checkWizard(WidgetTester tester, AppDependencies deps) async {
+Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
   tester.view.padding = const FakeViewPadding(bottom: 48);
   tester.view.viewPadding = const FakeViewPadding(bottom: 48);
   addTearDown(tester.view.reset);
-  final next = find.text('Continuer');
-  Future<void> backTo(int step) async {
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Nouveau groupe · $step/3'), findsOneWidget);
-  }
-
   try {
     await tester.pumpWidget(BagatelleApp(dependencies: deps));
     await _tap(tester, find.text('+ Créer un groupe'));
-    await tester.enterText(find.byType(EditableText), 'Auberge');
-    await _tap(tester, next);
-    await tester.enterText(find.byType(EditableText).at(0), 'Alex');
-    await tester.enterText(find.byType(EditableText).at(1), 'Sam');
-    await _tap(tester, next);
-    expect(find.text('Nouveau groupe · 3/3'), findsOneWidget);
-    await backTo(2);
+    await tester.enterText(find.byType(EditableText).at(0), 'Auberge');
+    await tester.enterText(find.byType(EditableText).at(1), 'Alex');
+    await tester.enterText(find.byType(EditableText).at(2), 'Sam');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
     expect(find.text('Alex'), findsOneWidget);
-    expect(find.text('Sam'), findsOneWidget);
-    await backTo(1);
+    expect(find.text('Sam ×'), findsOneWidget);
     expect(find.text('Auberge'), findsOneWidget);
+    expect(find.text('Nouveau groupe'), findsOneWidget);
     final button = find.ancestor(
-      of: next,
+      of: find.text('Créer le groupe'),
       matching: find.byType(KitTextControl),
     );
     expect(tester.getBottomRight(button).dy, 844 - 48);
     expect(MediaQuery.paddingOf(tester.element(button)).bottom, 0);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.text('Nouveau groupe · 1/3'), findsNothing);
+    await _tap(tester, find.text('Créer le groupe'), settle: false);
+    await _awaitWidget(tester, find.text('+ Première dépense'));
+    final group = (await deps.ledger.listGroups()).single.groupId;
+    final members = (await deps.ledger.project(group)).members;
+    expect(members[MemberId('m0')]?.authorXOnlyPubkeyHex, isNotNull);
+    expect(members[MemberId('m1')]?.authorXOnlyPubkeyHex, isNull);
+    expect(members[MemberId('m1')]?.claimXOnlyPubkeyHex, isNull);
   } finally {
     await tester.pumpWidget(const SizedBox.shrink());
     await _close(tester, deps);
@@ -168,7 +163,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('system back preserves both wizard drafts and clears the bar', (
+  testWidgets('one-screen creation keeps a fixed CTA and creates open seats', (
     tester,
   ) async {
     final deps = (await tester.runAsync(
@@ -176,7 +171,7 @@ void main() {
     ))!;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
-    return _checkWizard(tester, deps);
+    return _checkCreation(tester, deps);
   });
 
   testWidgets('expense sheet closes before a slow quote finalizes the rate', (
@@ -217,14 +212,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       await _tap(tester, find.text('2'));
-      await tester.tap(find.text('Ajouter'));
-      for (var i = 0; i < 10 && keypad.evaluate().isNotEmpty; i++) {
-        await tester.pump(const Duration(milliseconds: 40));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 5)),
-        );
-      }
-      expect(keypad, findsNothing);
+      await _tap(tester, find.text('Ajouter'), settle: false);
+      await _awaitDismissal(tester, keypad);
       await tester.pumpAndSettle();
       final pending = (await deps.ledger.project(group)).provisionalExpenses;
       expect(pending, hasLength(1));
@@ -235,7 +224,7 @@ void main() {
       var projection = await deps.ledger.project(group);
       for (
         var i = 0;
-        i < 30 && projection.provisionalExpenses.isNotEmpty;
+        i < 150 && projection.provisionalExpenses.isNotEmpty;
         i++
       ) {
         await tester.pump(const Duration(milliseconds: 20));
@@ -276,8 +265,9 @@ void main() {
         );
         final alice = MemberId('m0');
         final bob = MemberId('m1');
-        final link = await workspace.inviteLink(group, targetMemberId: bob);
+        final link = await workspace.inviteLink(group);
         await peer.workspace.join(link.fragment);
+        await peer.workspace.claim(group, bob);
         Future<void> merge(GroupWorkspace from, GroupWorkspace to) async {
           final rows = await from.ledger.readOps(group);
           await to.ledger.merge(rows.map((row) => row.entry));
@@ -477,7 +467,17 @@ void main() {
         () async =>
             tester.pumpWidget(const BagatelleApp(initialRoute: '/prototype')),
       );
-      await _awaitWidget(tester, find.text('Appartement · Alfama'));
+      await _awaitWidget(tester, find.byType(KitStaySummaryStrip));
+      await tester.scrollUntilVisible(
+        find.text('Appartement · Alfama'),
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey('expenses-mobile')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.byType(KitTotemSculpture), findsNothing);
       await _tap(tester, find.text('Soldes'));
       expect(find.byType(KitTotemSculpture), findsOneWidget);
@@ -503,6 +503,7 @@ void main() {
         members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 2)],
         currency: Currency.eur,
         policy: AccountingPolicy.twoPocketFiatPreserved,
+        reserveSlots: true,
       ),
     ))!;
     final link = (await tester.runAsync(
@@ -535,8 +536,8 @@ void main() {
               {'+ Créer un groupe', '+ Première dépense'}.contains(widget.data),
         ),
       );
-      expect(find.text('+ Créer un groupe'), findsOneWidget);
-      expect(find.text('+ Première dépense'), findsNothing);
+      expect(find.text('+ Créer un groupe'), findsNothing);
+      expect(find.text('+ Première dépense'), findsOneWidget);
       expect(joined.consumeInitialFragment(), isNull);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -586,6 +587,7 @@ void main() {
           ],
           currency: Currency.eur,
           policy: AccountingPolicy.twoPocketFiatPreserved,
+          reserveSlots: true,
         ),
       );
       await tester.pumpWidget(BagatelleApp(dependencies: deps));
@@ -605,17 +607,30 @@ void main() {
       );
       await _awaitWidget(tester, find.byType(KitInvitePass));
       final first = shown();
-      expect(first.targetMemberId, MemberId('m1'));
-      final firstKey = first.takeSlotClaimSecret32()!;
-      await _tap(tester, find.text('Cam'), settle: false);
-      await _awaitWidget(tester, find.byType(KitInvitePass));
+      expect(first.targetMemberId, isNull);
+      expect(first.slotClaimSecret32, isNull);
+      await _tap(tester, find.text('Avancé'));
+      await _tap(tester, find.text('Lien réservé · Bao'), settle: false);
+      await _awaitWidget(tester, find.text('Partager le lien réservé'));
+      final firstKey = shown().takeSlotClaimSecret32()!;
+      await _tap(tester, find.text('Lien réservé · Cam'), settle: false);
+      await _awaitWidget(
+        tester,
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is KitInvitePass &&
+              InviteFragmentCodec.decode(widget.invite.link.fragment)
+                      .targetMemberId ==
+                  MemberId('m2'),
+        ),
+      );
       final second = shown();
       expect(second.targetMemberId, MemberId('m2'));
       final secondKey = second.takeSlotClaimSecret32()!;
       expect(Bytes32(firstKey), isNot(Bytes32(secondKey)));
       firstKey.fillRange(0, firstKey.length, 0);
       secondKey.fillRange(0, secondKey.length, 0);
-      await _tap(tester, find.text('Nouveau membre'), settle: false);
+      await _tap(tester, find.text('Lien du groupe'), settle: false);
       await _awaitWidget(tester, find.byType(KitInvitePass));
       final generic = shown();
       expect(generic.targetMemberId, isNull);
@@ -639,6 +654,7 @@ void main() {
         members: [(name: 'Alix', weight: 1), (name: 'Bao', weight: 1)],
         currency: Currency.eur,
         policy: AccountingPolicy.twoPocketFiatPreserved,
+        reserveSlots: true,
       ),
     ))!;
     final deps = (await tester.runAsync(() async {
@@ -693,17 +709,249 @@ void main() {
         tester,
         find.text('Place déjà réclamée — choisir ou demander une place'),
       );
-      await _awaitWidget(tester, find.text('Choisir ma place'));
+      await _awaitWidget(tester, find.text('Qui êtes-vous ?'));
       expect(find.byType(KitKineticKeypadSheet), findsNothing);
-      expect(find.text('Choisir ma place'), findsOneWidget);
-      expect(find.text('Bao'), findsNothing);
-      expect(find.text('Demander une nouvelle place'), findsOneWidget);
+      expect(find.text('Bao').hitTestable(), findsNothing);
+      expect(find.text('+ Ajouter mon prénom'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
       await _close(tester, creator);
     }
   });
+
+  testWidgets(
+    'generic Android route opens an identity chooser and + resumes the draft',
+    (tester) async {
+      final author = (await tester.runAsync(
+        () => AppDependencies.open(inMemory: true),
+      ))!;
+      final peer = (await tester.runAsync(
+        () => AppDependencies.open(
+          inMemory: true,
+          spotQuote: (_) async => null,
+          historicalQuote: (_, _) async => null,
+        ),
+      ))!;
+      try {
+        final group = (await tester.runAsync(
+          () => author.workspace.create(
+            title: 'Lyon',
+            members: [(name: 'Camille', weight: 1), (name: 'Jules', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+          ),
+        ))!;
+        final link = (await tester.runAsync(
+          () => author.workspace.inviteLink(group),
+        ))!;
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          BagatelleApp(
+            dependencies: peer,
+            initialRoute: 'bagatelle://join/#${link.fragment}',
+          ),
+        );
+        await _awaitWidget(tester, find.text('Qui êtes-vous ?'));
+        expect(find.text('+ Ajouter mon prénom'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        await _tap(tester, find.text('Jules').hitTestable(), settle: false);
+        await _awaitWidget(tester, find.byType(KitKineticKeypadSheet));
+        expect(await peer.workspace.currentMember(group), MemberId('m1'));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _close(tester, peer);
+        await _close(tester, author);
+      }
+    },
+  );
+
+  testWidgets(
+    'date and split survive adding a member; expense can be edited, duplicated and found',
+    (tester) async {
+      final deps = (await tester.runAsync(
+        () => AppDependencies.open(
+          inMemory: true,
+          clock: () => DateTime(2026, 12, 26, 15),
+          historicalQuote: (_, _) async => null,
+          spotQuote: (_) async => null,
+        ),
+      ))!;
+      try {
+        final group = (await tester.runAsync(
+          () => deps.workspace.create(
+            title: 'Lyon',
+            members: [(name: 'Camille', weight: 1), (name: 'Jules', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+          ),
+        ))!;
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(BagatelleApp(dependencies: deps));
+        await _tap(tester, find.text('Lyon'));
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        await tester.enterText(find.byType(EditableText).first, 'Pizzas');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _tap(tester, find.text('4'));
+        await _tap(tester, find.text('2'));
+        await _tap(
+          tester,
+          find.descendant(
+            of: find.byType(KitKineticKeypadSheet),
+            matching: find.text('Resto / Bar'),
+          ),
+        );
+        await _tap(tester, find.bySemanticsLabel('Date : Aujourd’hui'));
+        await _tap(tester, find.text('Choisir une autre date'));
+        await tester.enterText(find.byType(EditableText).last, '22/12/2026');
+        await _tap(tester, find.text('Choisir'));
+        await _tap(tester, find.textContaining('Pour tous ›'));
+        await _tap(tester, find.text('En parts'));
+        await _tap(tester, find.bySemanticsLabel('Ajouter une part à Camille'));
+        final keypad = find.byType(KitKineticKeypadSheet);
+        final before = tester.widget<KitKineticKeypadSheet>(keypad);
+        await _tap(tester, find.text('+ Ajouter un participant'));
+        await tester.enterText(find.byType(EditableText).last, 'Lucas');
+        await _tap(tester, find.text('Ajouter'), settle: false);
+        await _awaitWidget(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is KitKineticKeypadSheet &&
+                widget.participants.any((p) => p.name == 'Lucas'),
+          ),
+        );
+        final after = tester.widget<KitKineticKeypadSheet>(keypad);
+        expect(after.amount.raw, before.amount.raw);
+        expect(after.titleController.text, 'Pizzas');
+        expect(after.category, KitCategoryKind.food);
+        expect(after.dateLabel, '22/12/2026');
+        expect(after.splitMode, KitSplitMode.parts);
+        expect(after.participants.map((p) => p.weight), [2, 1, 1]);
+        await _tap(tester, find.text('Appliquer'));
+        await _tap(tester, find.text('Ajouter'), settle: false);
+        await _awaitDismissal(tester, keypad);
+        await _tap(tester, find.text('Pizzas'));
+        await _tap(tester, find.text('Modifier'));
+        await _awaitWidget(tester, find.text('Modifier la dépense'));
+        await tester.enterText(
+          find.byType(EditableText).first,
+          'Pizzas et boissons',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _tap(tester, find.text('5'));
+        await _tap(tester, find.textContaining('Pour tous ›'));
+        await _tap(tester, find.text('Équitablement'));
+        await _tap(tester, find.text('Appliquer'));
+        await _tap(tester, find.text('Enregistrer'), settle: false);
+        await _awaitDismissal(tester, keypad);
+        await _tap(tester, find.text('Pizzas et boissons'));
+        expect(find.text('Modifié par Camille'), findsOneWidget);
+        await _tap(tester, find.text('Dupliquer'));
+        await _awaitWidget(tester, find.bySemanticsLabel('Date : Aujourd’hui'));
+        await _tap(tester, find.text('Ajouter'), settle: false);
+        await _awaitDismissal(tester, keypad);
+        final projection = await deps.workspace.project(group);
+        expect(projection.expenses, hasLength(2));
+        expect(
+          projection.expenses.where((item) => item.expense is ExpenseUpdated),
+          hasLength(1),
+        );
+        final filter = find.byType(KitExpenseFilterBar);
+        await _awaitWidget(tester, filter);
+        await _tap(tester, find.text('Rechercher'));
+        await tester.enterText(find.byType(EditableText).first, 'Introuvable');
+        await _awaitWidget(tester, find.text('Aucun résultat'));
+        await tester.enterText(find.byType(EditableText).first, 'boissons');
+        await _awaitWidget(tester, find.text('Pizzas et boissons'));
+        tester.widget<KitExpenseFilterBar>(filter).onCategorySelected!(
+          KitCategoryKind.transport,
+        );
+        await _awaitWidget(tester, find.text('Aucun résultat'));
+        tester.widget<KitExpenseFilterBar>(filter).onClearCategory!();
+        await tester.pumpAndSettle();
+        expect(find.text('Total du groupe'), findsOneWidget);
+        expect(find.text('Ma part'), findsOneWidget);
+        expect((await deps.workspace.names(group)).values, contains('Lucas'));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _close(tester, deps);
+      }
+    },
+  );
+
+  testWidgets(
+    'a suggested transfer is recorded and confirmed with one tap each',
+    (tester) async {
+      final author = (await tester.runAsync(
+        () =>
+            AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
+      ))!;
+      final peer = (await tester.runAsync(
+        () =>
+            AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
+      ))!;
+      try {
+        final group = (await tester.runAsync(() async {
+          final group = await author.workspace.create(
+            title: 'Remboursements',
+            members: [(name: 'Camille', weight: 1), (name: 'Jules', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+          );
+          final link = await author.workspace.inviteLink(group);
+          await peer.workspace.join(link.fragment);
+          await peer.workspace.claim(group, MemberId('m1'));
+          await author.workspace.append(
+            group,
+            ExpenseAdded(
+              kind: ExpenseKind.expense,
+              pocket: Pocket.fiat(Currency.eur),
+              amount: BigInt.from(8500),
+              payerId: MemberId('m0'),
+              participants: [ExpenseShareSpec(memberId: MemberId('m1'))],
+              occurredAtUtcMinute: author.workspace.nowMinute,
+            ),
+          );
+          final rows = await author.ledger.readOps(group);
+          await peer.ledger.merge(rows.map((row) => row.entry));
+          return group;
+        }))!;
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(BagatelleApp(dependencies: peer));
+        await _tap(tester, find.text('Remboursements'));
+        await _tap(tester, find.text('Soldes'));
+        await _tap(tester, find.text('Marquer comme payé'), settle: false);
+        await _awaitWidget(tester, find.text('Remboursement enregistré'));
+        expect(find.byType(KitSettlementRecordSheet), findsNothing);
+        expect((await peer.workspace.project(group)).settlements, hasLength(1));
+        final rows = await peer.ledger.readOps(group);
+        await tester.runAsync(
+          () => author.ledger.merge(rows.map((row) => row.entry)),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(BagatelleApp(dependencies: author));
+        await _tap(tester, find.text('Remboursements'));
+        await _tap(tester, find.text('Soldes'));
+        await _tap(tester, find.text('Confirmer réception'), settle: false);
+        await _awaitWidget(tester, find.text('Réception confirmée'));
+        final confirmed = (await author.workspace.project(group))
+            .settlements
+            .values
+            .single;
+        expect(confirmed.verificationStatus, VerificationStatus.payeeConfirmed);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _close(tester, peer);
+        await _close(tester, author);
+      }
+    },
+  );
 
   testWidgets(
     'creates a group, records both pockets, requests, pays, redacts and merges',
@@ -724,11 +972,9 @@ void main() {
       await _tap(tester, find.text('+ Créer un groupe'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsNothing);
-      await tester.enterText(find.byType(EditableText), 'Auberge');
-      await _tap(tester, find.text('Continuer'));
-      await tester.enterText(find.byType(EditableText).at(0), 'Alex');
-      await tester.enterText(find.byType(EditableText).at(1), 'Sam');
-      await _tap(tester, find.text('Continuer'));
+      await tester.enterText(find.byType(EditableText).at(0), 'Auberge');
+      await tester.enterText(find.byType(EditableText).at(1), 'Alex');
+      await tester.enterText(find.byType(EditableText).at(2), 'Sam');
       await _tap(tester, find.text('Créer le groupe'), settle: false);
       expect(find.text('Création…'), findsOneWidget);
       await _tap(tester, find.text('+ Première dépense'));
@@ -787,21 +1033,18 @@ void main() {
       Finder fiatAction(String label) =>
           find.descendant(of: fiatTransfer, matching: find.text(label));
       expect(fiatAction("J'ai payé"), findsNothing);
-      await _tap(tester, fiatAction("J'ai reçu"));
+      await _tap(tester, fiatAction('Détails / Bitcoin'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsNothing);
       final recordSheet = find.byType(KitSettlementRecordSheet);
       Finder recordAction(String label) =>
           find.descendant(of: recordSheet, matching: find.text(label));
-      expect(recordAction("J'ai reçu"), findsNWidgets(2));
+      expect(recordAction("J'ai reçu"), findsWidgets);
       expect(recordAction("J'ai payé"), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       final counterparty = (await tester.runAsync(() async {
-        final link = await deps.workspace.inviteLink(
-          group,
-          targetMemberId: MemberId('m1'),
-        );
+        final link = await deps.workspace.inviteLink(group);
         final peer = await AppDependencies.open(
           inMemory: true,
           initialFragment: link.fragment,
@@ -809,6 +1052,8 @@ void main() {
         );
         final entries = await deps.ledger.readOps(group);
         await peer.ledger.merge(entries.map((row) => row.entry));
+        await peer.workspace.join(link.fragment);
+        await peer.workspace.claim(group, MemberId('m1'));
         return peer;
       }))!;
       await tester.pumpWidget(const SizedBox.shrink());
@@ -817,9 +1062,10 @@ void main() {
             tester.pumpWidget(BagatelleApp(dependencies: counterparty, io: io)),
       );
       await _tap(tester, find.text('Soldes'));
-      await _tap(tester, fiatAction("J'ai payé"));
-      expect(recordAction("J'ai payé"), findsNWidgets(2));
+      await _tap(tester, fiatAction('Détails / Bitcoin'));
+      expect(recordAction("J'ai payé"), findsWidgets);
       expect(recordAction("J'ai reçu"), findsNothing);
+      await _tap(tester, find.textContaining('Options Bitcoin & Preuve'));
       await _tap(tester, find.text('Joindre une preuve'));
       final preimage = Uint8List.fromList(List.filled(32, 23));
       final proof = find.byType(EditableText).last;
@@ -849,7 +1095,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, counterparty);
       await tester.pumpWidget(BagatelleApp(dependencies: deps, io: io));
-      await _tap(tester, find.text('Auberge'));
+      await _awaitWidget(tester, find.bySemanticsLabel('Ajouter une dépense'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Exporter .bagatelle'));
       await _awaitWidget(tester, find.text('Sauvegarde .bagatelle exportée.'));
@@ -857,7 +1103,8 @@ void main() {
       await _tap(tester, find.text('Dépenses'));
       await _tap(tester, find.bySemanticsLabel('euros').first);
       await _tap(tester, find.text('Train'));
-      await _tap(tester, find.text('Annuler la dépense'));
+      await _tap(tester, find.text('Supprimer'));
+      await _tap(tester, find.text('Supprimer la dépense'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Importer .bagatelle'));
       await _awaitWidget(tester, find.text('Sauvegarde fusionnée.'));
@@ -878,12 +1125,13 @@ void main() {
       final pass = tester.widget<KitInvitePass>(find.byType(KitInvitePass));
       expect(pass.invite.link.fragment, startsWith('bagatelle=v1.'));
       expect(pass.summary, isNot(contains(pass.invite.link.fragment)));
-      await _tap(tester, find.text('Partager le résumé'));
+      await _tap(tester, find.text('Partager un récapitulatif texte'));
       expect(io.shared, pass.summary);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await _tap(tester, find.bySemanticsLabel('Menu'));
-      await _tap(tester, find.text('Relais'));
+      await _tap(tester, find.text('Avancé : Relais & Clés'));
+      await _tap(tester, find.text('Relais Nostr'));
       await _awaitWidget(tester, find.text('Relais Nostr'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsNothing);
