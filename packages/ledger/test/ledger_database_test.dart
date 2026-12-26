@@ -2,6 +2,7 @@
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:ledger/ledger.dart';
@@ -12,6 +13,47 @@ import 'package:test/test.dart';
 import 'fixtures.dart';
 
 void main() {
+  test('reuse verified cores, but reject changed stored bytes', () async {
+    final native = sqlite3.openInMemory();
+    final database = await LedgerDatabase.open(NativeDatabase.opened(native));
+    final repo = LedgerRepository(database);
+    addTearDown(repo.close);
+    final root = genesis();
+    await repo.append(root);
+    expect(
+      identical((await repo.readOps(root.groupId)).single.op, root),
+      isTrue,
+    );
+    expect(
+      identical((await repo.readOps(root.groupId)).single.op, root),
+      isTrue,
+    );
+    final cold = LedgerRepository(database);
+    final decoded = (await cold.readOps(root.groupId)).single.op;
+    expect(identical(decoded, root), isFalse);
+    expect(
+      identical((await cold.readOps(root.groupId)).single.op, decoded),
+      isTrue,
+    );
+
+    native.execute('UPDATE ops SET signature = ? WHERE op_id = ?', [
+      Uint8List(64),
+      root.opId.toHex(),
+    ]);
+    await expectLater(repo.readOps(root.groupId), throwsFormatException);
+
+    final corruptCore = root.unsignedCoreBytes.toList()..[0] = 0;
+    native.execute(
+      'UPDATE ops SET signature = ?, unsigned_core = ? WHERE op_id = ?',
+      [
+        decodeLowerHex(root.signatureHex, length: 64),
+        Uint8List.fromList(corruptCore),
+        root.opId.toHex(),
+      ],
+    );
+    await expectLater(repo.readOps(root.groupId), throwsFormatException);
+  });
+
   test(
     'local groups are listed in creation order with charter metadata',
     () async {
