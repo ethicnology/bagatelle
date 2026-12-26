@@ -42,6 +42,23 @@ final _btc = RateLeg(
 void main() {
   group('Bull Bitcoin', () {
     test(
+      'rejects oversized raw or scaled prices and future observations',
+      () async {
+        var payload = '';
+        final client = MockClient((request) async => _rpc(request, payload));
+        addTearDown(client.close);
+        final bull = BullBitcoinPriceClient(client, now: _now);
+        payload = '{"price":"${'1' * 91}","precision":20}';
+        await expectLater(bull.getRate(), throwsFormatException);
+        payload = '{"price":"1","precision":90}';
+        await expectLater(bull.getRate(), throwsFormatException);
+        payload =
+            '{"price":"5","precision":0,"createdAt":"2026-12-20T12:20:01Z"}';
+        await expectLater(bull.getRate(), throwsA(isA<RateSourceException>()));
+      },
+    );
+
+    test(
       'spot sends JSON-RPC and preserves a wire integer past 2^53',
       () async {
         final client = MockClient((request) async {
@@ -97,90 +114,86 @@ void main() {
         });
         return _rpc(request, _history);
       });
-      final rate = await BullBitcoinPriceClient(client, now: _now)
-          .getIndexRateHistory(utcMinute: _minute(_sunday));
+      final rate = await BullBitcoinPriceClient(
+        client,
+        now: _now,
+      ).getIndexRateHistory(utcMinute: _minute(_sunday));
       expect(rate?.rate.toString(), '9007199254740993.23');
       expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 20, 12));
     });
 
-    test(
-      'backdated T0 (>90m) queries interval day directly with exact Decimal precision',
-      () async {
-        final target = _sunday.subtract(const Duration(days: 3));
-        final intervals = <String>[];
-        final client = MockClient((request) async {
-          final body = jsonDecode(request.body) as Map<String, Object?>;
-          final element =
-              (body['params'] as Map<String, Object?>)['element']
-                  as Map<String, Object?>;
-          intervals.add(element['interval'] as String);
-          expect(
-            element['fromDate'],
-            '${target.subtract(const Duration(hours: 72)).millisecondsSinceEpoch}',
-          );
-          expect(
-            element['toDate'],
-            '${target.add(const Duration(hours: 24)).millisecondsSinceEpoch}',
-          );
-          return _rpc(
-            request,
-            '{"element":{"precision":2,"rates":['
-            '{"periodStart":"2026-12-16T00:00:00Z","indexPrice":8800000},'
-            '{"periodStart":"2026-12-17T00:00:00Z","indexPrice":900719925474099345},'
-            '{"periodStart":"2026-12-18T00:00:00Z","indexPrice":9900000}'
-            ']}}',
-          );
-        });
-        final rate = await BullBitcoinPriceClient(
-          client,
-          now: _now,
-        ).getIndexRateHistory(utcMinute: _minute(target));
-        expect(intervals, ['day']);
-        expect(rate?.rate.toString(), '9007199254740993.45');
-        expect(rate?.source, 'bullbitcoin:day');
-        expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 17));
-      },
-    );
+    test('backdated T0 (>90m) queries interval day directly with exact Decimal precision', () async {
+      final target = _sunday.subtract(const Duration(days: 3));
+      final intervals = <String>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        final element =
+            (body['params'] as Map<String, Object?>)['element']
+                as Map<String, Object?>;
+        intervals.add(element['interval'] as String);
+        expect(
+          element['fromDate'],
+          '${target.subtract(const Duration(hours: 72)).millisecondsSinceEpoch}',
+        );
+        expect(
+          element['toDate'],
+          '${target.add(const Duration(hours: 24)).millisecondsSinceEpoch}',
+        );
+        return _rpc(
+          request,
+          '{"element":{"precision":2,"rates":['
+          '{"periodStart":"2026-12-16T00:00:00Z","indexPrice":8800000},'
+          '{"periodStart":"2026-12-17T00:00:00Z","indexPrice":900719925474099345},'
+          '{"periodStart":"2026-12-18T00:00:00Z","indexPrice":9900000}'
+          ']}}',
+        );
+      });
+      final rate = await BullBitcoinPriceClient(
+        client,
+        now: _now,
+      ).getIndexRateHistory(utcMinute: _minute(target));
+      expect(intervals, ['day']);
+      expect(rate?.rate.toString(), '9007199254740993.45');
+      expect(rate?.source, 'bullbitcoin:day');
+      expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 17));
+    });
 
-    test(
-      'recent T0 falls back from fifteen to day when fifteen has no candle <= T0',
-      () async {
-        final target = _sunday.subtract(const Duration(minutes: 60));
-        final intervals = <String>[];
-        final client = MockClient((request) async {
-          final body = jsonDecode(request.body) as Map<String, Object?>;
-          final element =
-              (body['params'] as Map<String, Object?>)['element']
-                  as Map<String, Object?>;
-          final interval = element['interval'] as String;
-          intervals.add(interval);
-          if (interval == 'fifteen') {
-            return _rpc(
-              request,
-              '{"element":{"precision":2,"rates":['
-              '{"periodStart":"2026-12-20T12:00:00Z","indexPrice":9500000}'
-              ']}}',
-            );
-          }
-          // toDate must be clamped <= nowUtc (_sunday).
-          expect(element['toDate'], '${_sunday.millisecondsSinceEpoch}');
+    test('recent T0 falls back from fifteen to day when fifteen has no candle <= T0', () async {
+      final target = _sunday.subtract(const Duration(minutes: 60));
+      final intervals = <String>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        final element =
+            (body['params'] as Map<String, Object?>)['element']
+                as Map<String, Object?>;
+        final interval = element['interval'] as String;
+        intervals.add(interval);
+        if (interval == 'fifteen') {
           return _rpc(
             request,
             '{"element":{"precision":2,"rates":['
-            '{"periodStart":"2026-12-20T00:00:00Z","indexPrice":9123456}'
+            '{"periodStart":"2026-12-20T12:00:00Z","indexPrice":9500000}'
             ']}}',
           );
-        });
-        final rate = await BullBitcoinPriceClient(
-          client,
-          now: _now,
-        ).getIndexRateHistory(utcMinute: _minute(target));
-        expect(intervals, ['fifteen', 'day']);
-        expect(rate?.rate.toString(), '91234.56');
-        expect(rate?.source, 'bullbitcoin:day');
-        expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 20));
-      },
-    );
+        }
+        // toDate must be clamped <= nowUtc (_sunday).
+        expect(element['toDate'], '${_sunday.millisecondsSinceEpoch}');
+        return _rpc(
+          request,
+          '{"element":{"precision":2,"rates":['
+          '{"periodStart":"2026-12-20T00:00:00Z","indexPrice":9123456}'
+          ']}}',
+        );
+      });
+      final rate = await BullBitcoinPriceClient(
+        client,
+        now: _now,
+      ).getIndexRateHistory(utcMinute: _minute(target));
+      expect(intervals, ['fifteen', 'day']);
+      expect(rate?.rate.toString(), '91234.56');
+      expect(rate?.source, 'bullbitcoin:day');
+      expect(rate?.observedAtUtc, DateTime.utc(2026, 12, 20));
+    });
 
     test('rejects a JSON-RPC error or a noninteger scaled price', () async {
       final client = MockClient(
@@ -381,6 +394,129 @@ void main() {
   });
 
   group('Pricer repository', () {
+    test('a replayed spot rate cannot be finalized or stored', () async {
+      final client = MockClient(
+        (request) async => _rpc(
+          request,
+          '{"price":50000,"precision":0,"createdAt":"2026-12-20T11:44:59Z"}',
+        ),
+      );
+      addTearDown(client.close);
+      final cache = InMemoryPriceCache();
+      final repo = PricerRepository(
+        bull: BullBitcoinPriceClient(client, now: _now),
+        forex: ForexCascadeClient(client, now: _now),
+        cache: cache,
+        now: _now,
+      );
+      expect(
+        (await repo.resolveSpot(Currency.usd))?.finality,
+        RateFinality.provisional,
+      );
+      expect(cache.readSpot(Currency.usd), isNull);
+    });
+
+    test('a still-TTL-valid spot quote ages out of finality', () async {
+      var now = _sunday;
+      final client = MockClient(
+        (request) async => _rpc(
+          request,
+          '{"price":50000,"precision":0,"createdAt":"2026-12-20T12:00:00Z"}',
+        ),
+      );
+      addTearDown(client.close);
+      final repo = PricerRepository(
+        bull: BullBitcoinPriceClient(client, now: () => now),
+        forex: ForexCascadeClient(client, now: () => now),
+        now: () => now,
+        spotTtl: const Duration(hours: 1),
+      );
+      expect(
+        (await repo.resolveSpot(Currency.usd))?.finality,
+        RateFinality.finalized,
+      );
+      now = now.add(const Duration(minutes: 16));
+      expect(
+        (await repo.resolveSpot(Currency.usd))?.finality,
+        RateFinality.provisional,
+      );
+    });
+
+    for (final forex in [false, true]) {
+      test(
+        'parallel historical buckets share ${forex ? 'Forex' : 'Bull'} backoff',
+        () async {
+          var bullRequests = 0;
+          var fxRequests = 0;
+          final cache = InMemoryPriceCache();
+          final client = MockClient((request) async {
+            if (request.method == 'POST') {
+              bullRequests++;
+              if (forex) return _rpc(request, _history);
+            } else {
+              fxRequests++;
+            }
+            return http.Response(
+              '',
+              429,
+              headers: {
+                'retry-after': forex ? '120' : 'Sun, 20 Dec 2026 12:50:00 GMT',
+              },
+            );
+          });
+          addTearDown(client.close);
+          final repo = PricerRepository(
+            bull: BullBitcoinPriceClient(client, now: _now),
+            forex: ForexCascadeClient(client, now: _now),
+            cache: cache,
+            now: _now,
+          );
+          final target = _minute(_sunday);
+          await Future.wait(
+            List.generate(10, (i) async {
+              try {
+                await repo.resolveHistoricalAtT0(
+                  Currency.eur,
+                  utcMinute: target - i,
+                );
+              } on RateSourceException {
+                // Followers without a useful fallback report the shared cooldown.
+              }
+            }),
+          );
+          expect(bullRequests, forex ? 10 : 1);
+          expect(fxRequests, forex ? 3 : 0);
+          expect(
+            cache.readCooldown(
+              forex ? 'provider:forex' : 'provider:bullbitcoin',
+            ),
+            (
+              failureCount: 1,
+              retryAtUtc: _sunday.add(Duration(minutes: forex ? 2 : 35)),
+            ),
+          );
+        },
+      );
+    }
+
+    test('only locally computed retry delays cap at fifteen minutes', () async {
+      var now = _sunday;
+      final client = MockClient((_) async => http.Response('', 503));
+      addTearDown(client.close);
+      final cache = InMemoryPriceCache();
+      final repo = PricerRepository(
+        bull: BullBitcoinPriceClient(client, now: () => now),
+        forex: ForexCascadeClient(client, now: () => now),
+        cache: cache,
+        now: () => now,
+      );
+      for (final seconds in [30, 60, 120, 240, 480, 900, 900]) {
+        expect(await repo.resolveSpot(Currency.usd), isNull);
+        now = now.add(Duration(seconds: seconds));
+        expect(cache.readCooldown('provider:bullbitcoin')?.retryAtUtc, now);
+      }
+    });
+
     test(
       'coalesces ten simultaneous identical requests into one HTTP trip',
       () async {
@@ -480,12 +616,9 @@ void main() {
         );
         expect(provisional?.finality, RateFinality.provisional);
         expect(provisional?.btcUsdLeg.rate, spot?.btcUsdLeg.rate);
-        expect(
-          await repo.resolveHistoricalAtT0(
-            Currency.eur,
-            utcMinute: _minute(_sunday),
-          ),
-          isNull,
+        await expectLater(
+          repo.resolveHistoricalAtT0(Currency.eur, utcMinute: _minute(_sunday)),
+          throwsA(isA<RateSourceException>()),
         );
         offline = false;
         now = now.add(const Duration(seconds: 30));
@@ -506,63 +639,60 @@ void main() {
       },
     );
 
-    test(
-      'Forex Retry-After and consecutive failures gate a historical scope',
-      () async {
-        var requests = 0;
-        var now = _sunday;
-        var retryHeader = '45';
-        final client = MockClient((request) async {
-          requests++;
-          if (request.method == 'POST') return _rpc(request, _history);
-          return http.Response('', 503, headers: {'retry-after': retryHeader});
-        });
-        addTearDown(client.close);
-        String? snapshot;
-        final cache = SnapshotPriceCache(
-          initial: '[1,[],[]]',
-          persist: (value) async => snapshot = value,
-        );
-        PricerRepository repo(PriceCache prices) => PricerRepository(
-          bull: BullBitcoinPriceClient(client, now: () => now),
-          forex: ForexCascadeClient(client, now: () => now),
-          cache: prices,
-          now: () => now,
-        );
-        final minute = _minute(_sunday);
-        Future<RateSnapshot?> lookup(PricerRepository repo) =>
-            repo.resolveHistoricalAtT0(Currency.eur, utcMinute: minute);
-        expect(await lookup(repo(cache)), isNull);
-        expect(requests, 4);
-        await cache.close();
-        final reopened = SnapshotPriceCache(
-          initial: snapshot,
-          persist: (_) async {},
-        );
-        addTearDown(reopened.close);
-        final pricer = repo(reopened);
-        now = now.add(const Duration(seconds: 44));
-        await expectLater(
-          lookup(pricer),
-          throwsA(
-            isA<RateSourceException>().having(
-              (e) => e.retryAfter,
-              'remaining delay',
-              const Duration(seconds: 1),
-            ),
+    test('Forex Retry-After survives a cache reopen and takes precedence over backoff', () async {
+      var requests = 0;
+      var now = _sunday;
+      var retryHeader = '45';
+      final client = MockClient((request) async {
+        if (request.method == 'POST') return _rpc(request, _history);
+        requests++;
+        return http.Response('', 503, headers: {'retry-after': retryHeader});
+      });
+      addTearDown(client.close);
+      String? snapshot;
+      final cache = SnapshotPriceCache(
+        initial: '[1,[],[]]',
+        persist: (value) async => snapshot = value,
+      );
+      PricerRepository repo(PriceCache prices) => PricerRepository(
+        bull: BullBitcoinPriceClient(client, now: () => now),
+        forex: ForexCascadeClient(client, now: () => now),
+        cache: prices,
+        now: () => now,
+      );
+      final minute = _minute(_sunday);
+      Future<RateSnapshot?> lookup(PricerRepository repo) =>
+          repo.resolveHistoricalAtT0(Currency.eur, utcMinute: minute);
+      expect(await lookup(repo(cache)), isNull);
+      expect(requests, 3);
+      await cache.close();
+      final reopened = SnapshotPriceCache(
+        initial: snapshot,
+        persist: (_) async {},
+      );
+      addTearDown(reopened.close);
+      final pricer = repo(reopened);
+      now = now.add(const Duration(seconds: 44));
+      await expectLater(
+        lookup(pricer),
+        throwsA(
+          isA<RateSourceException>().having(
+            (e) => e.retryAfter,
+            'remaining delay',
+            const Duration(seconds: 1),
           ),
-        );
-        expect(requests, 4);
-        now = now.add(const Duration(seconds: 1));
-        retryHeader = '1';
-        expect(await lookup(pricer), isNull);
-        expect(requests, 8);
-        expect(reopened.readCooldown('history:EUR:$minute'), (
-          failureCount: 2,
-          retryAtUtc: now.add(const Duration(minutes: 1)),
-        ));
-      },
-    );
+        ),
+      );
+      expect(requests, 3);
+      now = now.add(const Duration(seconds: 1));
+      retryHeader = '1';
+      expect(await lookup(pricer), isNull);
+      expect(requests, 6);
+      expect(reopened.readCooldown('provider:forex'), (
+        failureCount: 2,
+        retryAtUtc: now.add(const Duration(seconds: 1)),
+      ));
+    });
 
     test(
       'can use a complete static cross when Bull is blocked by CORS',

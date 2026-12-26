@@ -132,12 +132,21 @@ void main() {
           RateFinality.provisional,
         );
         expect(requests, 1);
+        expect(cache.readCooldown('provider:bullbitcoin'), (
+          failureCount: 1,
+          retryAtUtc: _observed.add(const Duration(minutes: 2)),
+        ));
       });
       now = now.add(const Duration(seconds: 119));
       await withCache((repo, cache) async {
         expect(
           (await repo.resolveSpot(Currency.jpy))?.finality,
           RateFinality.provisional,
+        );
+        expect(requests, 1);
+        await expectLater(
+          repo.resolveHistoricalAtT0(Currency.eur, utcMinute: _minute - 1),
+          throwsA(isA<RateSourceException>()),
         );
         expect(requests, 1);
       });
@@ -149,7 +158,7 @@ void main() {
           RateFinality.finalized,
         );
         expect(requests, 3);
-        expect(cache.readCooldown('spot:JPY'), isNull);
+        expect(cache.readCooldown('provider:bullbitcoin'), isNull);
       });
     },
   );
