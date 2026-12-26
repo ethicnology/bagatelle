@@ -48,8 +48,8 @@ final class GroupWorkspace {
   final Future<PublishResult> Function(GroupId group, {bool force})?
   synchronizeGroup;
   final _syncTimers = <GroupId, Timer>{};
-  final _syncAgain = <GroupId>{};
-  final _dirtySync = <GroupId>{};
+  final _writeGen = <GroupId, int>{};
+  final _syncedGen = <GroupId, int>{};
   final _activeTimes = <GroupId, int>{};
   final _transfers = Expando<Map<Pocket, List<SuggestedTransfer>>>();
   final _expenseOrder = Expando<List<ProjectedExpense>>();
@@ -120,13 +120,13 @@ final class GroupWorkspace {
   Future<void> activate(GroupId group) async {
     final now = clock().microsecondsSinceEpoch;
     _activeTimes[group] = now;
-    scheduleSync(group);
     await _serial(() async {
       await _write(group, 'activeAt', now);
       await secrets.write(
         'workspace.v1/lastActiveGroupId',
         utf8.encode(group.toHex()),
       );
+      scheduleSync(group);
     });
   }
 
@@ -151,15 +151,19 @@ final class GroupWorkspace {
 
   void scheduleSync(GroupId group, {Duration? delay}) {
     if (_closing || demo) return;
-    _dirtySync.add(group);
+    _writeGen[group] = (_writeGen[group] ?? 0) + 1;
     _syncTimers.remove(group)?.cancel();
-    _syncTimers[group] = Timer(delay ?? syncDebounce, () async {
+    _ensureSyncTimer(group, delay ?? syncDebounce);
+  }
+
+  void _ensureSyncTimer(GroupId group, Duration delay) {
+    if (_closing || demo) return;
+    _syncTimers[group] ??= Timer(delay, () async {
       _syncTimers.remove(group);
       try {
         if ((await relays(group)).isEmpty || _closing) return;
-        if (_syncing.containsKey(group)) {
-          _syncAgain.add(group);
-        } else {
+        if ((_syncedGen[group] ?? 0) < (_writeGen[group] ?? 0) &&
+            !_syncing.containsKey(group)) {
           await synchronize(group);
         }
       } on Object {
@@ -599,22 +603,26 @@ final class GroupWorkspace {
       for (final member in projection.members.keys)
         (member.hueSlot, member.patternSlot),
     };
-    MemberId? distinctPair;
-    for (var i = 1; i <= 64; i++) {
+    int? residue;
+    for (var i = 0; i < 64; i++) {
       final candidate = MemberId('m$i');
-      if (projection.members.containsKey(candidate)) continue;
-      if (!usedHues.contains(candidate.hueSlot)) return candidate;
-      distinctPair ??=
-          !usedPairs.contains((candidate.hueSlot, candidate.patternSlot))
-          ? candidate
-          : null;
+      if (usedPairs.contains((candidate.hueSlot, candidate.patternSlot))) {
+        continue;
+      }
+      residue ??= i;
+      if (!usedHues.contains(candidate.hueSlot)) {
+        residue = i;
+        break;
+      }
     }
-    if (distinctPair != null) return distinctPair;
+    final modulus = BigInt.from(64);
     MemberId id;
     do {
-      id = MemberId(
-        'm${BigInt.parse(encodeLowerHex(randomBytes(16)), radix: 16)}',
-      );
+      final random = BigInt.parse(encodeLowerHex(randomBytes(16)), radix: 16);
+      final index = residue == null
+          ? random
+          : random - (random % modulus) + BigInt.from(residue);
+      id = MemberId('m$index');
     } while (projection.members.containsKey(id));
     return id;
   }
@@ -899,41 +907,45 @@ final class GroupWorkspace {
   Future<PublishResult> synchronize(GroupId group, {bool force = false}) {
     if (_closing) return Future.error(StateError('Closed group workspace'));
     return _syncing.putIfAbsent(group, () async {
-      var started = false;
+      int? startedGen;
       PublishResult? result;
       try {
         if (synchronizeGroup case final override?) {
-          started = true;
-          result = await override(group, force: force);
+          startedGen = _writeGen[group] ?? 0;
+          result = await Future<PublishResult>.sync(
+            () => override(group, force: force),
+          );
           return result;
         }
         // Serialize engine setup, not the relay I/O. An offline sync must not
         // keep local projection and claim writes behind it.
         final engine = await _serial(() => _engine(group));
-        started = true;
+        startedGen = _writeGen[group] ?? 0;
         result = await engine.synchronize(force: force);
         return result;
       } finally {
         try {
-          if (started && !_closing) {
+          if (startedGen != null && !_closing) {
             await discardClaimKeys(group, await project(group));
           }
         } finally {
           _syncing.remove(group);
-          final hadNewWrite = _syncAgain.remove(group);
-          if (result == PublishResult.deferred) {
-            if (_dirtySync.contains(group) || hadNewWrite) {
-              scheduleSync(group, delay: deferredSyncRetry);
+          if (!_closing) {
+            final published =
+                result == PublishResult.unchanged ||
+                result == PublishResult.advertised;
+            if (published && startedGen != null) {
+              _syncedGen[group] = startedGen;
             }
-          } else {
-            if (hadNewWrite) {
-              scheduleSync(group);
-            } else if (result != null) {
-              _dirtySync.remove(group);
+            if ((_syncedGen[group] ?? 0) < (_writeGen[group] ?? 0)) {
+              _ensureSyncTimer(
+                group,
+                published ? syncDebounce : deferredSyncRetry,
+              );
             }
+            // The pull may have merged a claim even if the publish failed.
+            if (startedGen != null) _changes.add(group);
           }
-          // The pull may have merged a claim even if the publish failed.
-          if (started && !_closing) _changes.add(group);
         }
       }
     });
@@ -1102,8 +1114,8 @@ final class GroupWorkspace {
       timer.cancel();
     }
     _syncTimers.clear();
-    _dirtySync.clear();
-    _syncAgain.clear();
+    _writeGen.clear();
+    _syncedGen.clear();
     await _tail;
     for (final group in _channels.keys.toList()) {
       await _closeEngine(group);
