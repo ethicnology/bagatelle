@@ -241,7 +241,10 @@ class _GroupScreenState extends State<GroupScreen> {
   RateSnapshot? _spot;
   Currency? _spotCurrency;
   Timer? _maintenance;
+  static const _maintenanceInterval = Duration(seconds: 45);
   final _retentionRefreshed = <GroupId>{};
+  final _retentionRefreshing = <GroupId>{};
+  final _retentionRetryAt = <GroupId, DateTime>{};
   bool _backfilling = false;
   bool _backfillAgain = false;
   Future<void>? _refreshing;
@@ -266,7 +269,7 @@ class _GroupScreenState extends State<GroupScreen> {
     });
     unawaited(_start());
     if (!widget.readOnly) {
-      _maintenance = Timer.periodic(const Duration(seconds: 45), (_) {
+      _maintenance = Timer.periodic(_maintenanceInterval, (_) {
         unawaited(_runMaintenance());
       });
     }
@@ -279,13 +282,41 @@ class _GroupScreenState extends State<GroupScreen> {
     if (!workspace.demo) {
       try {
         if ((await workspace.relays(id)).isNotEmpty) {
-          unawaited(workspace.synchronize(id).catchError((Object _) => PublishResult.deferred));
-          if (_retentionRefreshed.add(id)) {
-            unawaited(workspace.refreshRetention(id).catchError((Object _) => null));
-          }
+          unawaited(
+            workspace
+                .synchronize(id)
+                .catchError((Object _) => PublishResult.deferred),
+          );
+          unawaited(_refreshRetention(id));
         }
       } on Object {
         // Relay maintenance is best-effort; local data remains intact.
+      }
+    }
+  }
+
+  Future<void> _refreshRetention(GroupId id) async {
+    final retryAt = _retentionRetryAt[id];
+    if (!mounted ||
+        _retentionRefreshed.contains(id) ||
+        (retryAt != null && workspace.clock().isBefore(retryAt)) ||
+        !_retentionRefreshing.add(id)) {
+      return;
+    }
+    try {
+      await workspace.refreshRetention(id).then((result) {
+        if (result == PublishResult.unchanged ||
+            result == PublishResult.advertised) {
+          _retentionRefreshed.add(id);
+          _retentionRetryAt.remove(id);
+        }
+      });
+    } on Object {
+      // Retry on maintenance, never on a relay error's completion.
+    } finally {
+      _retentionRefreshing.remove(id);
+      if (mounted && !_retentionRefreshed.contains(id)) {
+        _retentionRetryAt[id] = workspace.clock().add(_maintenanceInterval);
       }
     }
   }

@@ -167,7 +167,7 @@ final class GroupSyncEngine {
       if (cursor.remote.contains(id)) cursor.retained.add(id);
     }
     await store.writeCursor(groupId, cursor.toJson());
-    return _publish(forceRefresh: true);
+    return _publish();
   });
 
   /// Starts a live subscription for one of the configured relay connections.
@@ -500,7 +500,7 @@ final class GroupSyncEngine {
     }
   }
 
-  Future<PublishResult> _publish({bool forceRefresh = false}) async {
+  Future<PublishResult> _publish() async {
     if (_relays.isEmpty) return PublishResult.noRelayAccepted;
     final cursor = await _readCursor();
     final tag = await _discoveryTag;
@@ -511,7 +511,6 @@ final class GroupSyncEngine {
     final pendingAtStartup = writer.pending;
     final checkedAt = _now();
     final canRetryUnadvertised =
-        !forceRefresh &&
         pendingAtStartup != null &&
         pendingAtStartup.snapshot == snapshot.fingerprint &&
         pendingAtStartup.event.createdAt <= checkedAt &&
@@ -567,8 +566,7 @@ final class GroupSyncEngine {
         bundle.acks;
     final prior = writer.advertised;
     final pending = writer.pending;
-    if (!forceRefresh &&
-        pending == null &&
+    if (pending == null &&
         prior != null &&
         (writer.retiredDeletions.isNotEmpty || writer.obsolete.isNotEmpty) &&
         prior.snapshot == snapshot.fingerprint &&
@@ -577,16 +575,14 @@ final class GroupSyncEngine {
         prior.event.createdAt <= now) {
       return _advertise(writer, pair, prior);
     }
-    if (!forceRefresh &&
-        pending != null &&
+    if (pending != null &&
         pending.snapshot == snapshot.fingerprint &&
         pending.expires > now + _renewBefore &&
         pending.event.createdAt <= now &&
         (pending.relays.isEmpty || ackMatches(pending))) {
       return _advertise(writer, pair, pending);
     }
-    if (!forceRefresh &&
-        pending == null &&
+    if (pending == null &&
         prior != null &&
         prior.snapshot == snapshot.fingerprint &&
         ackMatches(prior) &&
@@ -606,10 +602,7 @@ final class GroupSyncEngine {
     final time = max(floor, now - jitter);
     final expires = now + _retention;
     final previous = writer.pending ?? prior;
-    final reusable =
-        !forceRefresh &&
-            previous != null &&
-            previous.expires > now + _renewBefore
+    final reusable = previous != null && previous.expires > now + _renewBefore
         ? previous
         : null;
     var plans = await _planChunks(snapshot, reusable);
