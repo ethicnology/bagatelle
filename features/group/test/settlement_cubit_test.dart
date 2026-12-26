@@ -39,6 +39,82 @@ final class _FailingReferenceStore extends SecretsStore {
 }
 
 void main() {
+  test(
+    'a remote balance drop invalidates consent to a smaller excess',
+    () async {
+      GroupWorkspace openWorkspace() {
+        final secrets = InMemorySecretsStore();
+        final workspace = GroupWorkspace(
+          ledger: MemoryLedgerStore(),
+          secrets: secrets,
+          keys: BagatelleKeyManager(secrets),
+          syncStore: SyncStore.memory(),
+          historicalQuote: (_, _) async => null,
+          spotQuote: (_) async => null,
+          inviteBase: Uri.https('bagatelle.app'),
+        );
+        addTearDown(() async {
+          await workspace.dispose();
+          await workspace.ledger.close();
+          await workspace.syncStore.close();
+          secrets.close();
+        });
+        return workspace;
+      }
+
+      final workspace = openWorkspace();
+      final peer = openWorkspace();
+      final group = await workspace.create(
+        title: 'Concurrent settlement',
+        members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+        currency: Currency.eur,
+        policy: AccountingPolicy.twoPocketFiatPreserved,
+      );
+      final pocket = Pocket.fiat(Currency.eur);
+      final transfer = await _owe(workspace, group, pocket, BigInt.from(100));
+      final invite = await workspace.inviteLink(group);
+      await peer.join(invite.fragment);
+      await peer.claim(group, transfer.debtorId);
+      await peer.ledger.merge(
+        (await workspace.ledger.readOps(group)).map((row) => row.entry),
+      );
+      final cubit = SettlementCubit(workspace, group);
+      addTearDown(cubit.close);
+      final entered = BigInt.from(120);
+      cubit.setOverpaymentConfirmed(true);
+
+      await peer.append(
+        group,
+        SettlementRecorded(
+          settlementId: 'a' * 32,
+          payerId: transfer.debtorId,
+          payeeId: transfer.creditorId,
+          pocket: pocket,
+          amountDischarged: BigInt.from(60),
+        ),
+      );
+      await workspace.ledger.merge(
+        (await peer.ledger.readOps(group)).map((row) => row.entry),
+      );
+      expect(
+        workspace
+            .transfers(await workspace.project(group), pocket)
+            .single
+            .amount,
+        BigInt.from(40),
+      );
+
+      expect(await cubit.record(transfer, entered, null), isFalse);
+      expect(cubit.state.suggestedAmount, BigInt.from(40));
+      expect(cubit.state.overpaymentConfirmed, isFalse);
+      expect((await workspace.project(group)).settlements, hasLength(1));
+      expect(await cubit.record(transfer, entered, null), isFalse);
+      cubit.setOverpaymentConfirmed(true);
+      expect(await cubit.record(transfer, entered, null), isTrue);
+      expect((await workspace.project(group)).settlements, hasLength(2));
+    },
+  );
+
   test('record keeps the Bitcoin quote selected at submission', () async {
     final secrets = InMemorySecretsStore();
     final rate = demoRate(Currency.eur, DateTime.utc(2026), spot: true);
@@ -67,12 +143,7 @@ void main() {
     addTearDown(cubit.close);
     final pocket = Pocket.fiat(Currency.eur);
     final amount = BigInt.from(100);
-    final transfer = SuggestedTransfer(
-      debtorId: MemberId('m0'),
-      creditorId: MemberId('m1'),
-      pocket: pocket,
-      amount: amount,
-    );
+    final transfer = await _owe(workspace, group, pocket, amount);
     await cubit.convert(true, pocket);
     final saving = cubit.record(transfer, amount, null);
     await cubit.convert(false, pocket);
@@ -114,12 +185,7 @@ void main() {
       final cubit = SettlementCubit(workspace, group);
       addTearDown(cubit.close);
       final amount = BigInt.from(100);
-      final transfer = SuggestedTransfer(
-        debtorId: MemberId('m0'),
-        creditorId: MemberId('m1'),
-        pocket: Pocket.sats,
-        amount: amount,
-      );
+      final transfer = await _owe(workspace, group, Pocket.sats, amount);
       final reference = KitEvidenceInput(
         kind: KitEvidenceKind.onChainReference,
         text: 'a' * 64,
@@ -137,4 +203,24 @@ void main() {
       expect(cubit.state.warning, contains('référence privée'));
     },
   );
+}
+
+Future<SuggestedTransfer> _owe(
+  GroupWorkspace workspace,
+  GroupId group,
+  Pocket pocket,
+  BigInt amount,
+) async {
+  await workspace.append(
+    group,
+    ExpenseAdded(
+      kind: ExpenseKind.expense,
+      pocket: pocket,
+      amount: amount,
+      payerId: MemberId('m0'),
+      participants: [ExpenseShareSpec(memberId: MemberId('m1'))],
+      occurredAtUtcMinute: workspace.nowMinute,
+    ),
+  );
+  return workspace.transfers(await workspace.project(group), pocket).single;
 }

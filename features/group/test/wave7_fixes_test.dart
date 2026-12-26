@@ -198,12 +198,20 @@ void main() {
       final cubit = SettlementCubit(workspace, group);
       addTearDown(cubit.close);
 
-      final transfer = SuggestedTransfer(
-        debtorId: MemberId('m0'),
-        creditorId: MemberId('m1'),
-        pocket: Pocket.fiat(Currency.eur),
-        amount: BigInt.from(1000),
+      final pocket = Pocket.fiat(Currency.eur);
+      await workspace.append(
+        group,
+        ExpenseAdded(
+          kind: ExpenseKind.expense,
+          pocket: pocket,
+          amount: BigInt.from(1000),
+          payerId: MemberId('m0'),
+          participants: [ExpenseShareSpec(memberId: MemberId('m1'))],
+          occurredAtUtcMinute: workspace.nowMinute,
+        ),
       );
+      final transfer =
+          workspace.transfers(await workspace.project(group), pocket).single;
 
       // Overpayment without confirmation is blocked.
       expect(await cubit.record(transfer, BigInt.from(1500), null), isFalse);
