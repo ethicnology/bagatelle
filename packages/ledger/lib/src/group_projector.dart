@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:primitives/primitives.dart';
 
 import 'ledger_op.dart';
+import 'split_calculator.dart';
 
 typedef PocketBalances = Map<Pocket, Map<MemberId, BigInt>>;
 
@@ -67,6 +68,29 @@ final class TimeTravelLine {
       t0Sats == null || currentSats == null ? null : t0Sats! - currentSats!;
 }
 
+final class ProjectedExpense {
+  const ProjectedExpense._({
+    required this.rootOpId,
+    required this.op,
+    required this.createdByMemberId,
+    required this.lastEditedByMemberId,
+    required this.revisionCount,
+    required this.t0Rate,
+  });
+
+  final OpId rootOpId;
+  final SignedLedgerOp op;
+  OpId get effectiveOpId => op.opId;
+  ExpenseRevision get expense => op.payload as ExpenseRevision;
+  ExpenseCategory get category => expense.category;
+  final MemberId createdByMemberId;
+  final MemberId? lastEditedByMemberId;
+
+  /// Admitted, unvoided cores in the lineage, including the original.
+  final int revisionCount;
+  final RateSnapshot? t0Rate;
+}
+
 final class GroupProjection {
   GroupProjection._({
     required this.genesis,
@@ -75,6 +99,7 @@ final class GroupProjection {
     required List<SignedLedgerOp> orderedOps,
     required Set<OpId> pending,
     required Map<MemberId, LedgerMemberSpec> members,
+    required Map<MemberId, OpId> aliasSourceOpByMember,
     required Map<Pocket, Map<MemberId, List<BalanceLine>>> lines,
     required PocketBalances stayShares,
     required List<SignedLedgerOp> provisional,
@@ -83,11 +108,12 @@ final class GroupProjection {
     required Map<OpId, ProjectedSettlement> settlements,
     required Map<OpId, Set<CommitmentFieldId>> redactions,
     required Set<OpId> voided,
-    required List<(SignedLedgerOp, ExpenseAdded, RateSnapshot?)> spending,
+    required List<ProjectedExpense> expenses,
   }) : appliedTips = Set.unmodifiable(appliedTips),
        orderedOps = List.unmodifiable(orderedOps),
        pendingMissingParentOpIds = Set.unmodifiable(pending),
        members = Map.unmodifiable(members),
+       aliasSourceOpByMember = Map.unmodifiable(aliasSourceOpByMember),
        _lines = Map.unmodifiable(
          lines.map(
            (pocket, byMember) => MapEntry(
@@ -130,7 +156,7 @@ final class GroupProjection {
          ),
        ),
        voidedOpIds = Set.unmodifiable(voided),
-       _spending = List.unmodifiable(spending);
+       expenses = List.unmodifiable(expenses);
 
   final SignedLedgerOp? genesis;
 
@@ -140,6 +166,8 @@ final class GroupProjection {
   final List<SignedLedgerOp> orderedOps;
   final Set<OpId> pendingMissingParentOpIds;
   final Map<MemberId, LedgerMemberSpec> members;
+  final Map<MemberId, OpId> aliasSourceOpByMember;
+  final List<ProjectedExpense> expenses;
   final PocketBalances netBalancesByPocket;
   final PocketBalances stayShareByPocket;
   final List<SignedLedgerOp> provisionalExpenses;
@@ -150,7 +178,6 @@ final class GroupProjection {
   final Map<OpId, Set<CommitmentFieldId>> redactedFields;
   final Set<OpId> voidedOpIds;
   final Map<Pocket, Map<MemberId, List<BalanceLine>>> _lines;
-  final List<(SignedLedgerOp, ExpenseAdded, RateSnapshot?)> _spending;
 
   List<BalanceLine> explainMemberBalance(MemberId member, Pocket pocket) =>
       _lines[pocket]?[member] ?? const [];
@@ -163,20 +190,24 @@ final class GroupProjection {
   /// fiat pocket; the method never substitutes a quote from another currency.
   List<TimeTravelLine> timeTravelSummary(RateSnapshot? currentRate) =>
       List.unmodifiable([
-        for (final (op, expense, rate) in _spending)
-          TimeTravelLine._(
-            op.opId,
-            expense.pocket,
-            expense.amount * _direction(expense.kind),
-            rate,
-            expense.pocket == Pocket.sats
-                ? expense.amount * _direction(expense.kind)
-                : _analyticsSats(expense, rate),
-            expense.pocket == Pocket.sats
-                ? expense.amount * _direction(expense.kind)
-                : _analyticsSats(expense, currentRate),
-          ),
+        for (final entry in expenses)
+          if (entry.expense.kind != ExpenseKind.advance)
+            _timeTravelLine(entry, currentRate),
       ]);
+}
+
+TimeTravelLine _timeTravelLine(ProjectedExpense entry, RateSnapshot? current) {
+  final expense = entry.expense;
+  final amount = expense.amount * _direction(expense.kind);
+  final sats = expense.pocket == Pocket.sats ? amount : null;
+  return TimeTravelLine._(
+    entry.effectiveOpId,
+    expense.pocket,
+    amount,
+    entry.t0Rate,
+    sats ?? _analyticsSats(expense, entry.t0Rate),
+    sats ?? _analyticsSats(expense, current),
+  );
 }
 
 abstract final class GroupProjector {
@@ -189,9 +220,20 @@ abstract final class GroupProjector {
       if (genesis != null) genesis.opId,
       for (final records in membership.history.values)
         for (final (op, _) in records) op.opId,
+      for (final records in membership.aliases.values)
+        for (final op in records) op.opId,
     };
-    final validExpenses = <OpId, SignedLedgerOp>{};
+    final lineages = <OpId, _ExpenseLineage>{};
+    final lineageByRevision = <OpId, _ExpenseLineage>{};
     final expenseAuthors = <OpId, MemberId>{};
+    final redacted = <OpId, Set<CommitmentFieldId>>{};
+    void stripOpenings(SignedLedgerOp target) {
+      final fields = target.commitments.keys;
+      if (fields.isNotEmpty) {
+        redacted.putIfAbsent(target.opId, () => {}).addAll(fields);
+      }
+    }
+
     final requests = <String, SignedLedgerOp>{};
     final declarations =
         <OpId, ({_Settlement settlement, MemberId declarer})>{};
@@ -199,19 +241,41 @@ abstract final class GroupProjector {
     final finalizations = <OpId, List<SignedLedgerOp>>{};
     for (final op in dag.ordered) {
       switch (op.payload) {
-        case ExpenseAdded(:final payerId, :final participants):
+        case ExpenseRevision(:final payerId, :final participants):
           final author = membership.authorAt(op);
-          if (author != null &&
-              membership.at(op, payerId) != null &&
-              participants.every(
-                (share) => membership.at(op, share.memberId) != null,
+          if (author == null ||
+              membership.at(op, payerId) == null ||
+              participants.any(
+                (share) => membership.at(op, share.memberId) == null,
               )) {
-            validExpenses[op.opId] = op;
-            expenseAuthors[op.opId] = author;
-            applied.add(op.opId);
+            continue;
           }
+          final _ExpenseLineage lineage;
+          if (op.payload case ExpenseUpdated(
+            :final targetExpenseOpId,
+            :final replacesOpId,
+          )) {
+            final target = lineages[targetExpenseOpId];
+            if (target == null ||
+                lineageByRevision[replacesOpId] != target ||
+                !dag.precedes(replacesOpId, op)) {
+              continue;
+            }
+            lineage = target;
+            for (final revision in lineage.revisions) {
+              if (dag.precedes(revision.opId, op)) stripOpenings(revision);
+            }
+          } else {
+            lineage = lineages[op.opId] = _ExpenseLineage(op);
+          }
+          lineage.revisions.add(op);
+          lineageByRevision[op.opId] = lineage;
+          expenseAuthors[op.opId] = author;
+          applied.add(op.opId);
         case ExpenseRateFinalized(:final expenseOpId, :final rateSnapshot):
-          final target = validExpenses[expenseOpId]?.payload as ExpenseAdded?;
+          final target = lineageByRevision.containsKey(expenseOpId)
+              ? dag.byId[expenseOpId]!.payload as ExpenseRevision
+              : null;
           if (membership.authorAt(op) != null &&
               target != null &&
               target.pocket != Pocket.sats &&
@@ -271,7 +335,6 @@ abstract final class GroupProjector {
         (concurrent.first.payload as ExpenseRateFinalized).rateSnapshot,
       );
     });
-    final redacted = <OpId, Set<CommitmentFieldId>>{};
     final voided = <OpId>{};
     final requestsByOp = {
       for (final request in requests.values)
@@ -282,7 +345,7 @@ abstract final class GroupProjector {
       final author = membership.authorAt(op);
       if (author == null) return false;
       return switch (target.payload) {
-        ExpenseAdded(:final payerId) =>
+        ExpenseRevision(:final payerId) =>
           expenseAuthors.containsKey(target.opId) &&
               (expenseAuthors[target.opId] == author || payerId == author),
         SettlementRecorded() => declarations[target.opId]?.declarer == author,
@@ -346,17 +409,35 @@ abstract final class GroupProjector {
           }
         case OpVoided(:final targetOpId):
           final target = dag.byId[targetOpId];
-          if (target == null || !canRemove(op, target)) continue;
+          if (target == null) continue;
+          final lineage = lineageByRevision[targetOpId];
+          if (lineage != null && targetOpId == lineage.root.opId) {
+            if (!dag.precedes(targetOpId, op)) continue;
+            final author = membership.authorAt(op);
+            if (author == null) continue;
+            // Authorize at the void's causal cut, not against a concurrent
+            // edit or a later edit that could otherwise undo the deletion.
+            final winner = _causalWinner(dag, lineage.liveAt(dag, op));
+            if (author != expenseAuthors[targetOpId] &&
+                (winner == null ||
+                    (author != expenseAuthors[winner.opId] &&
+                        author !=
+                            (winner.payload as ExpenseRevision).payerId))) {
+              continue;
+            }
+          } else if (!canRemove(op, target)) {
+            continue;
+          }
           applied.add(op.opId);
-          if (declarations[targetOpId] case final binding?) {
+          if (lineage != null) {
+            lineage.removals.putIfAbsent(targetOpId, () => []).add(op.opId);
+          } else if (declarations[targetOpId] case final binding?) {
             binding.settlement.remove(targetOpId, op);
             binding.settlement.voided.add(targetOpId);
           } else {
             voided.add(targetOpId);
           }
-          redacted
-              .putIfAbsent(targetOpId, () => {})
-              .addAll(target.commitments.keys);
+          stripOpenings(target);
         case EvidenceRedacted(:final targetOpId, :final fieldId):
           final target = dag.byId[targetOpId];
           if (target != null &&
@@ -373,7 +454,7 @@ abstract final class GroupProjector {
     final lines = <Pocket, Map<MemberId, List<BalanceLine>>>{};
     final stayShares = <Pocket, Map<MemberId, BigInt>>{};
     final provisional = <SignedLedgerOp>[];
-    final spending = <(SignedLedgerOp, ExpenseAdded, RateSnapshot?)>[];
+    final expenses = <ProjectedExpense>[];
     void post(
       SignedLedgerOp op,
       Pocket pocket,
@@ -387,31 +468,61 @@ abstract final class GroupProjector {
           .add(BalanceLine(op.opId, amount));
     }
 
-    for (final op in validExpenses.values) {
-      if (voided.contains(op.opId)) continue;
-      final expense = op.payload as ExpenseAdded;
+    final policy =
+        created?.accountingPolicy ?? AccountingPolicy.twoPocketFiatPreserved;
+    for (final lineage in lineages.values) {
+      final live = lineage.liveAt(
+        dag,
+        null,
+        onVoided: (revision) {
+          voided.add(revision.opId);
+          stripOpenings(revision);
+        },
+      );
+      final op = _causalWinner(dag, live);
+      if (op == null) continue;
+      final expense = op.payload as ExpenseRevision;
       final rate = winningRates[op.opId] ?? expense.t0Rate;
-      if (expense.kind != ExpenseKind.advance) {
-        spending.add((op, expense, rate));
-      }
+      expenses.add(
+        ProjectedExpense._(
+          rootOpId: lineage.root.opId,
+          op: op,
+          createdByMemberId: expenseAuthors[lineage.root.opId]!,
+          lastEditedByMemberId: op == lineage.root
+              ? null
+              : expenseAuthors[op.opId],
+          revisionCount: live.length,
+          t0Rate: rate,
+        ),
+      );
       final convert =
-          created?.accountingPolicy == AccountingPolicy.satsStandardAtT0 &&
+          policy == AccountingPolicy.satsStandardAtT0 &&
           expense.pocket != Pocket.sats;
       if (convert && rate?.finality != RateFinality.finalized) {
         provisional.add(op);
         continue;
       }
       final pocket = convert ? Pocket.sats : expense.pocket;
-      final convertAt = convert ? rate : null;
-      final total = _convertExpense(expense, convertAt, expense.amount);
-      if (total == null) {
-        provisional.add(
-          op,
-        ); // Cannot settle a conversion outside the wire range.
+      final Map<MemberId, BigInt> shares;
+      try {
+        shares = SplitCalculator.previewMemberAmounts(
+          allocationScopeId: op.opId.toHex(),
+          totalAmount: expense.amount,
+          participants: expense.participants,
+          expensePocket: expense.pocket,
+          policy: policy,
+          t0Rate: rate,
+        );
+      } on RangeError {
+        // Cannot settle a conversion outside the wire range.
+        provisional.add(op);
         continue;
       }
+      final total = shares.values.fold(
+        BigInt.zero,
+        (sum, share) => sum + share,
+      );
       final direction = _direction(expense.kind);
-      final shares = _allocate(op.opId, expense, total, convertAt);
       for (final entry in shares.entries) {
         if (expense.kind != ExpenseKind.advance) {
           final perMember = stayShares.putIfAbsent(pocket, () => {});
@@ -520,6 +631,7 @@ abstract final class GroupProjector {
       orderedOps: dag.ordered,
       pending: dag.pending,
       members: membership.current,
+      aliasSourceOpByMember: membership.aliasSources,
       lines: lines,
       stayShares: stayShares,
       provisional: provisional,
@@ -528,7 +640,7 @@ abstract final class GroupProjector {
       settlements: settlements,
       redactions: redacted,
       voided: voided,
-      spending: spending,
+      expenses: expenses,
     );
   }
 }
@@ -566,7 +678,7 @@ final class _Dag {
   final pending = <OpId>{};
 
   void visitBindings(
-    void Function(SignedLedgerOp, LedgerMemberSpec) consume, {
+    void Function(SignedLedgerOp, MemberUpserted) consume, {
     Set<OpId> preferred = const {},
   }) {
     _visit(
@@ -580,7 +692,7 @@ final class _Dag {
         return a.opId.compareTo(b.opId);
       },
       (op) {
-        if (op.payload case MemberUpserted(:final member)) consume(op, member);
+        if (op.payload case final MemberUpserted update) consume(op, update);
       },
     );
   }
@@ -616,6 +728,51 @@ final class _Dag {
       if (seen.add(id)) stack.addAll(byId[id]?.causalParents ?? const []);
     }
     return false;
+  }
+}
+
+/// Choose the smallest ID among the causal maxima. Unlike comparing each pair
+/// by "causality then ID", this produces a consistent result for any DAG.
+SignedLedgerOp? _causalWinner(_Dag dag, List<SignedLedgerOp> candidates) {
+  if (candidates.length < 2) return candidates.firstOrNull;
+  final ranked = candidates.toList()..sort((a, b) => a.opId.compareTo(b.opId));
+  return ranked.firstWhere(
+    (candidate) => !ranked.any((other) => dag.precedes(candidate.opId, other)),
+  );
+}
+
+final class _ExpenseLineage {
+  _ExpenseLineage(this.root);
+
+  final SignedLedgerOp root;
+  final revisions = <SignedLedgerOp>[];
+  final removals = <OpId, List<OpId>>{};
+
+  List<SignedLedgerOp> liveAt(
+    _Dag dag,
+    SignedLedgerOp? before, {
+    void Function(SignedLedgerOp)? onVoided,
+  }) {
+    final removed = <OpId>{};
+    final live = <SignedLedgerOp>[];
+    for (final revision in revisions) {
+      if (before != null && !dag.precedes(revision.opId, before)) continue;
+      final parent = switch (revision.payload) {
+        ExpenseUpdated(:final replacesOpId) => replacesOpId,
+        _ => null,
+      };
+      if (removed.contains(parent) ||
+          (removals[revision.opId]?.any(
+                (voidId) => before == null || dag.precedes(voidId, before),
+              ) ??
+              false)) {
+        removed.add(revision.opId);
+        onVoided?.call(revision);
+      } else {
+        live.add(revision);
+      }
+    }
+    return live;
   }
 }
 
@@ -753,6 +910,13 @@ final class _Membership {
   MemberId? creatorId;
   final current = <MemberId, LedgerMemberSpec>{};
   final history = <MemberId, List<(SignedLedgerOp, LedgerMemberSpec)>>{};
+  // Kept out of binding history: a concurrent rename must never restore a
+  // previous key or interfere with a winning claim or rotation.
+  final aliases = <MemberId, List<SignedLedgerOp>>{};
+  Map<MemberId, OpId> get aliasSources => {
+    for (final entry in aliases.entries)
+      entry.key: _causalWinner(dag, entry.value)!.opId,
+  };
   // A key cannot cross slots, even after rekeying: concurrent branches may
   // still rely on its old binding. Causal checks below decide when it is live.
   final owners = <String, MemberId>{};
@@ -775,12 +939,25 @@ final class _Membership {
     return member != null && signedBy(op, member) ? member : null;
   }
 
-  void upsert(SignedLedgerOp op, LedgerMemberSpec member) {
-    if (member.claimXOnlyPubkeyHex != null) return;
+  void upsert(SignedLedgerOp op, MemberUpserted update) {
+    final member = update.member;
     final prev = at(op, member.id);
     final priorKey = prev?.authorXOnlyPubkeyHex;
     final priorClaim = prev?.claimXOnlyPubkeyHex;
     final key = member.authorXOnlyPubkeyHex;
+    final claim = member.claimXOnlyPubkeyHex;
+    final hasAlias = update.aliasCommitmentHex != null;
+    if (hasAlias &&
+        prev != null &&
+        member.defaultWeight == prev.defaultWeight &&
+        key == priorKey &&
+        claim == priorClaim) {
+      if (authorAt(op) != null) {
+        aliases.putIfAbsent(member.id, () => []).add(op);
+      }
+      return;
+    }
+    if (claim != null) return;
     if (key != null && claimKeys.contains(key)) return;
     if (_creatorAuthority case final authority?) {
       // Witnesses cannot change the creator key history that authenticated
@@ -796,13 +973,16 @@ final class _Membership {
       }
     }
     if (prev == null) {
-      // Only the creator can add a slot. A bearer invite can claim an
-      // existing slot, but cannot create new roles or add arbitrary seats.
+      if (current.containsKey(member.id)) return;
+      // Bound members can add open slots; installing someone else's signing
+      // key in a brand-new slot still requires the live creator's signature.
       final creator = creatorId;
-      if (current.containsKey(member.id) ||
-          creator == null ||
-          current[creator]?.authorXOnlyPubkeyHex != op.authorXOnlyPubkeyHex ||
-          !signedBy(op, creator)) {
+      if (key == null
+          ? authorAt(op) == null
+          : creator == null ||
+                current[creator]?.authorXOnlyPubkeyHex !=
+                    op.authorXOnlyPubkeyHex ||
+                !signedBy(op, creator)) {
         return;
       }
     } else {
@@ -833,6 +1013,7 @@ final class _Membership {
 
     current[member.id] = member;
     history.putIfAbsent(member.id, () => []).add((op, member));
+    if (hasAlias) aliases.putIfAbsent(member.id, () => []).add(op);
   }
 }
 
@@ -965,72 +1146,28 @@ BigInt _direction(ExpenseKind kind) =>
 bool _matchesRate(Pocket pocket, RateSnapshot rate) =>
     rate.forexLeg.pair == 'USD/${pocket.currency.code}';
 
-bool _withinFinalizationWindow(ExpenseAdded expense, RateSnapshot rate) {
+bool _withinFinalizationWindow(ExpenseRevision expense, RateSnapshot rate) {
   final delta =
       CoarseHlc.utcMinute(rate.observedAtUtc) - expense.occurredAtUtcMinute;
   const day = 24 * 60;
   return delta >= -14 * day && delta <= 365 * day;
 }
 
-BigInt? _convertExpense(
-  ExpenseAdded expense,
-  RateSnapshot? rate,
-  BigInt amount,
-) {
-  try {
-    return rate?.fiatMinorToSatsExact(
-          amount,
-          fiatDecimals: expense.pocket.decimals,
-        ) ??
-        amount;
-  } on RangeError {
-    return null;
-  }
-}
-
-BigInt? _analyticsSats(ExpenseAdded expense, RateSnapshot? rate) {
+BigInt? _analyticsSats(ExpenseRevision expense, RateSnapshot? rate) {
   if (rate == null ||
       !_matchesRate(expense.pocket, rate) ||
       rate.finality != RateFinality.finalized) {
     return null;
   }
-  final sats = _convertExpense(expense, rate, expense.amount);
-  return sats == null ? null : sats * _direction(expense.kind);
-}
-
-Map<MemberId, BigInt> _allocate(
-  OpId id,
-  ExpenseAdded expense,
-  BigInt total,
-  RateSnapshot? rate,
-) {
-  var exactSum = BigInt.zero;
-  var allocated = BigInt.zero;
-  final shares = <MemberId, BigInt>{};
-  final flexible = <(MemberId, int)>[];
-  for (final share in expense.participants) {
-    final fixed = share.exactShareOverride;
-    if (fixed == null) {
-      flexible.add((share.memberId, share.weight));
-    } else {
-      exactSum += fixed;
-      // Round cumulative fixed shares rather than independently rounding each
-      // share, which could exceed the converted total.
-      final converted = _convertExpense(expense, rate, exactSum)!;
-      shares[share.memberId] = converted - allocated;
-      allocated = converted;
-    }
-  }
-  if (flexible.isNotEmpty) {
-    shares.addAll(
-      HamiltonAllocator.allocateExact(
-        scopeId: id.toHex(),
-        total: total - allocated,
-        weights: flexible,
-      ),
+  try {
+    final sats = rate.fiatMinorToSatsExact(
+      expense.amount,
+      fiatDecimals: expense.pocket.decimals,
     );
+    return sats * _direction(expense.kind);
+  } on RangeError {
+    return null;
   }
-  return shares;
 }
 
 /// An optimum has a forest of transfers: flow around any cycle can be
