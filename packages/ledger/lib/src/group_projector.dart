@@ -354,6 +354,21 @@ abstract final class GroupProjector {
       };
     }
 
+    bool canRedact(
+      SignedLedgerOp op,
+      SignedLedgerOp target,
+      CommitmentFieldId field,
+    ) {
+      if (target.payload case MemberUpserted(:final member)) {
+        return field == CommitmentFieldId.memberAlias &&
+            applied.contains(target.opId) &&
+            dag.precedes(target.opId, op) &&
+            (op.authorXOnlyPubkeyHex == target.authorXOnlyPubkeyHex ||
+                membership.signedBy(op, member.id));
+      }
+      return canRemove(op, target);
+    }
+
     bool isCounterparty(
       SignedLedgerOp op,
       OpId declarationId,
@@ -441,8 +456,8 @@ abstract final class GroupProjector {
         case EvidenceRedacted(:final targetOpId, :final fieldId):
           final target = dag.byId[targetOpId];
           if (target != null &&
-              canRemove(op, target) &&
-              target.commitments.containsKey(fieldId)) {
+              target.commitments.containsKey(fieldId) &&
+              canRedact(op, target, fieldId)) {
             redacted.putIfAbsent(targetOpId, () => {}).add(fieldId);
             applied.add(op.opId);
           }
