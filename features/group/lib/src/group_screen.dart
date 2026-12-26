@@ -259,6 +259,7 @@ class _GroupScreenState extends State<GroupScreen> {
   final _pendingVoidedExpenses = <OpId>{};
   Timer? _pendingVoidTimer;
   (GroupId, OpId)? _pendingVoidTarget;
+  static const _voidUndoWindow = Duration(seconds: 8);
 
   @override
   void initState() {
@@ -376,6 +377,7 @@ class _GroupScreenState extends State<GroupScreen> {
 
   Future<void> _select(GroupId? id) async {
     if (!mounted) return;
+    _flushPendingVoid();
     setState(() {
       _group = id;
       _data = null;
@@ -557,7 +559,7 @@ class _GroupScreenState extends State<GroupScreen> {
   void dispose() {
     _maintenance?.cancel();
     _toast?.cancel();
-    _pendingVoidTimer?.cancel();
+    _flushPendingVoid();
     _search.dispose();
     unawaited(_changes.cancel());
     unawaited(_settings.close());
@@ -601,18 +603,11 @@ class _GroupScreenState extends State<GroupScreen> {
     _flushPendingVoid();
     _change(() => _pendingVoidedExpenses.add(rootOpId));
     _pendingVoidTarget = (groupId, rootOpId);
-    _pendingVoidTimer = Timer(const Duration(seconds: 4), () {
-      final target = _pendingVoidTarget;
-      _pendingVoidTimer = null;
-      _pendingVoidTarget = null;
-      if (target != null) {
-        unawaited(_commitVoidExpense(target.$1, target.$2));
-      }
-    });
+    _pendingVoidTimer = Timer(_voidUndoWindow, _flushPendingVoid);
     _feedback(
       'Dépense supprimée.',
       actionLabel: 'Annuler',
-      duration: const Duration(seconds: 4),
+      duration: _voidUndoWindow,
       onAction: _cancelPendingVoid,
     );
   }
