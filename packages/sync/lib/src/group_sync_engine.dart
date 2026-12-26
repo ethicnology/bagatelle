@@ -500,7 +500,8 @@ final class GroupSyncEngine {
       if (mustRotate || status == _WriterStatus.unreconciled) {
         // No trustworthy reservation: retire this key rather than guess a
         // sequence from an incomplete (or maliciously withheld) relay view.
-        await _deleteRetiredEvents(writer, pair, pubkey);
+        _prepareRetiredDeletions(writer, pair, pubkey);
+        await _saveWriter(writer, reserve: true);
         writer.previousKeys.addAll([
           pubkey,
           if (writer.pubkey != null) writer.pubkey!,
@@ -522,6 +523,16 @@ final class GroupSyncEngine {
     ).toHex();
     final prior = writer.advertised;
     final pending = writer.pending;
+    if (!forceRefresh &&
+        pending == null &&
+        prior != null &&
+        writer.retiredDeletions.isNotEmpty &&
+        prior.snapshot == snapshot.fingerprint &&
+        prior.acks == ackFingerprint &&
+        prior.expires > now + _renewBefore &&
+        prior.event.createdAt <= now) {
+      return _advertise(writer, pair, prior);
+    }
     if (!forceRefresh &&
         pending != null &&
         pending.snapshot == snapshot.fingerprint &&
@@ -659,7 +670,7 @@ final class GroupSyncEngine {
         : _WriterStatus.reconciled;
   }
 
-  Future<void> _deleteRetiredEvents(
+  void _prepareRetiredDeletions(
     _Writer writer,
     Secp256k1Keypair pair,
     String pubkey,
@@ -682,9 +693,11 @@ final class GroupSyncEngine {
           for (final id in ids.skip(offset).take(128)) ['e', id],
         ],
       );
-      // publish reports transport failure as false. Deletion is a request,
-      // not a prerequisite for retiring a writer whose reservation is unsafe.
-      await Future.wait(_pollRelays.map((relay) => _sendTo(relay, deletion)));
+      if (!writer.retiredDeletions.any(
+        (entry) => entry.event.id == deletion.id,
+      )) {
+        writer.retiredDeletions.add(_RetiredDeletion(deletion));
+      }
     }
   }
 
@@ -726,6 +739,21 @@ final class GroupSyncEngine {
     )) {
       writer.pending = null;
     }
+    await _saveWriter(writer);
+    final relayIds = _relays.map((relay) => _relayIdentity(relay.url)).toSet();
+    for (final relay in _pollRelays.toList()) {
+      final identity = _relayIdentity(relay.url);
+      if (!pending.relays.contains(identity)) continue;
+      for (final deletion in writer.retiredDeletions) {
+        if (deletion.relays.contains(identity)) continue;
+        if (!await _sendTo(relay, deletion.event)) break;
+        deletion.relays.add(identity);
+        await _saveWriter(writer);
+      }
+    }
+    writer.retiredDeletions.removeWhere(
+      (deletion) => deletion.relays.containsAll(relayIds),
+    );
     await _saveWriter(writer);
     // Bound tags and issue deletion only after this writer's replacement was
     // accepted on this relay. Never delete a replaced manifest or peer event.
@@ -889,6 +917,9 @@ final class _Writer {
       obsolete = _object(
         json['obsolete'],
       ).map((id, relays) => MapEntry(id, _list(relays).cast<String>().toSet())),
+      retiredDeletions = _list(json['retiredDeletions'])
+          .map((entry) => _RetiredDeletion.fromJson(entry as JsonObject))
+          .toList(),
       pending = _Bundle.maybeDecode(json['pending']),
       advertised = _Bundle.maybeDecode(json['advertised']);
 
@@ -899,6 +930,7 @@ final class _Writer {
   int time;
   final Set<String> previousKeys;
   final Map<String, Set<String>> obsolete;
+  final List<_RetiredDeletion> retiredDeletions;
   _Bundle? pending;
   _Bundle? advertised;
 
@@ -919,9 +951,26 @@ final class _Writer {
     'time': time,
     'previousKeys': previousKeys.toList(),
     'obsolete': obsolete.map((id, relays) => MapEntry(id, relays.toList())),
+    'retiredDeletions': retiredDeletions
+        .map((entry) => entry.toJson())
+        .toList(),
     'pending': pending?.toJson(),
     'advertised': advertised?.toJson(),
   };
+}
+
+final class _RetiredDeletion {
+  _RetiredDeletion(this.event, [Set<String>? relays]) : relays = relays ?? {};
+
+  factory _RetiredDeletion.fromJson(JsonObject json) => _RetiredDeletion(
+    NostrNip01Event.fromJson(json['event']),
+    _list(json['relays']).cast<String>().toSet(),
+  );
+
+  final NostrNip01Event event;
+  final Set<String> relays;
+
+  JsonObject toJson() => {'event': event.toJson(), 'relays': relays.toList()};
 }
 
 final class _Bundle {

@@ -394,7 +394,9 @@ Future<void> _clock() async {
     );
     peer.time--;
     await peer.engine.publish();
-    final rotated = relay.accepted.last;
+    final rotated = relay.accepted.lastWhere(
+      (event) => event.tag('d') == manifestDTag,
+    );
     check(
       rotated.pubkey != oldPub && rotated.createdAt <= peer.time,
       'Rotation time or key is invalid',
@@ -474,6 +476,17 @@ Future<void> _lostWriter() async {
       ..events.clear()
       ..accepted.clear();
     await peer.restart(root);
+    relay.accept = (event) => event.tag('d') != manifestDTag;
+    check(
+      await peer.engine.publish() == PublishResult.noRelayAccepted,
+      'Rejected replacement was advertised',
+    );
+    check(
+      !relay.attempts.any((event) => event.kind == 5),
+      'Retired events were deleted before replacement was accepted',
+    );
+    await peer.restart(root);
+    relay.accept = (_) => true;
     check(
       await peer.engine.publish() == PublishResult.advertised,
       'Replacement writer not advertised',
@@ -494,12 +507,14 @@ Future<void> _lostWriter() async {
       'Deletion omitted old manifest or chunks',
     );
     check(
-      relay.accepted.indexOf(deletion) <
-          relay.accepted.indexWhere((event) => event.kind == historyKind),
-      'Old events were not retired before publishing under the new key',
+      relay.accepted.indexOf(deletion) >
+          relay.accepted.indexWhere((event) => event.tag('d') == manifestDTag),
+      'Old events were retired before replacement manifest acceptance',
     );
     check(
-      relay.accepted.last.pubkey != oldPubkey,
+      relay.accepted.any(
+        (event) => event.kind == historyKind && event.pubkey != oldPubkey,
+      ),
       'Completed empty EOSE did not retire the old key',
     );
   } finally {
@@ -706,7 +721,10 @@ Future<void> _restore() async {
       await replacement.append(root);
       await engine.publish();
       check(
-        relay.accepted.last.pubkey != pub,
+        relay.accepted
+                .lastWhere((event) => event.tag('d') == manifestDTag)
+                .pubkey !=
+            pub,
         'Restored ledger reused old writer',
       );
     } finally {
@@ -737,7 +755,9 @@ Future<void> _startupRecovery() async {
     );
     await peer.restart(root);
     await peer.engine.publish();
-    final replacement = relay.accepted.last;
+    final replacement = relay.accepted.lastWhere(
+      (event) => event.tag('d') == manifestDTag,
+    );
     check(
       replacement.pubkey != current.pubkey,
       'Restored writer overwrote a newer relay manifest',
