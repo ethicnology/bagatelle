@@ -13,9 +13,13 @@ final class MemoryLedgerStore implements GroupLedgerStore {
     this._persist,
   );
 
+  /// Set [trustedPreverified] only when the caller authenticated this local
+  /// snapshot and knows it contains only previously verified operations.
+  /// Never use it for imports, backups, or other untrusted data.
   factory MemoryLedgerStore.restore(
     String snapshot, {
     Future<void> Function(String)? persist,
+    bool trustedPreverified = false,
   }) {
     if (jsonDecode(snapshot)
         case [
@@ -47,6 +51,9 @@ final class MemoryLedgerStore implements GroupLedgerStore {
         }
       }
       final journal = <StoredLedgerOp>[];
+      final decode = trustedPreverified
+          ? LedgerOpCodec.decodePreverifiedFromAuthenticatedStore
+          : LedgerOpCodec.decode;
       for (final row in ops) {
         if (row
             case [
@@ -57,7 +64,7 @@ final class MemoryLedgerStore implements GroupLedgerStore {
               final int mask,
             ]
             when mask >= 0 && mask < (1 << CommitmentFieldId.values.length)) {
-          final op = LedgerOpCodec.decode(
+          final op = decode(
             base64Decode(core),
             declaredOpId: OpId.fromHex(id),
             signatureHex: signature,

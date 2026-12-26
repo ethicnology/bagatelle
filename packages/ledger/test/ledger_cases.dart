@@ -427,6 +427,131 @@ void ledgerCases(void Function(String, void Function()) check) {
   );
 
   check(
+    'debt simplification is bounded and conserves pathological balances',
+    () {
+      for (final size in [8, 12]) {
+        final root = genesis();
+        final debts = [
+          alice,
+          for (var i = 1; i < size; i++) MemberId('m${i + 1}'),
+        ];
+        final credits = [
+          bob,
+          for (var i = 0; i < size - 1; i++) MemberId('m${i + size + 1}'),
+          if (size > 8) MemberId('m${size * 2}'),
+        ];
+        final added = [
+          for (final id in [...debts.skip(1), ...credits.skip(1)])
+            sign(root, MemberUpserted(member: LedgerMemberSpec(id: id))),
+        ];
+        final parents = [root, ...added];
+        // No proper subset of credit magnitudes is divisible by 100, while
+        // every debtor magnitude is. No two disjoint components can balance.
+        final ops = [
+          for (var i = 0; i < debts.length; i++)
+            sign(
+              root,
+              expense(
+                payer: credits.first,
+                amount: BigInt.from(100 * (i + 1)),
+                participants: [ExpenseShareSpec(memberId: debts[i])],
+              ),
+              parents: parents,
+            ),
+          for (var i = 1; i < credits.length; i++)
+            sign(
+              root,
+              expense(
+                payer: credits[i],
+                amount: BigInt.from(100 * i - 1),
+                participants: [ExpenseShareSpec(memberId: credits.first)],
+              ),
+              parents: parents,
+            ),
+        ];
+        final view = GroupProjector.project([...parents, ...ops]);
+        final expected = view.netBalancesByPocket[Pocket.sats]!;
+        same(expected.length, size + credits.length);
+        final watch = Stopwatch()..start();
+        final transfers = view.simplifyPocketDebts(Pocket.sats);
+        watch.stop();
+        if (watch.elapsedMicroseconds >= 20000) {
+          throw StateError(
+            'Debt simplification took ${watch.elapsedMicroseconds} µs',
+          );
+        }
+        final remaining = Map.of(expected);
+        for (final transfer in transfers) {
+          same(transfer.amount > BigInt.zero, true);
+          remaining[transfer.debtorId] =
+              remaining[transfer.debtorId]! + transfer.amount;
+          remaining[transfer.creditorId] =
+              remaining[transfer.creditorId]! - transfer.amount;
+        }
+        same(remaining.values.every((v) => v == BigInt.zero), true);
+        _checkZeroSum(view);
+      }
+    },
+  );
+
+  check('ledger protocol tokens are bounded lowercase ASCII', () {
+    final root = genesis();
+    for (final token in ['a', 'bullbitcoin:day', '.-_:', 'a' * 48]) {
+      final contest = SettlementContested(
+        settlementOpId: root.opId,
+        reasonCode: token,
+      );
+      same(contest.reasonCode, token);
+      same(
+        (_decode(
+                  sign(
+                    root,
+                    expense(
+                      amount: BigInt.one,
+                      pocket: eur,
+                      t0: rate(source: token),
+                    ),
+                  ),
+                ).payload
+                as ExpenseAdded)
+            .t0Rate
+            ?.btcUsdLeg
+            .source,
+        token,
+      );
+    }
+    final validCore = utf8.decode(
+      sign(
+        root,
+        expense(amount: BigInt.one, pocket: eur, t0: rate()),
+      ).unsignedCoreBytes,
+    );
+    for (final token in ['', 'A', 'a ', 'a\n', 'é', 'x/y', 'a' * 49]) {
+      invalid(
+        () => SettlementContested(settlementOpId: root.opId, reasonCode: token),
+      );
+      if (token.isNotEmpty) {
+        invalid(
+          () => sign(
+            root,
+            expense(
+              amount: BigInt.one,
+              pocket: eur,
+              t0: rate(source: token),
+            ),
+          ),
+        );
+      }
+      _rejectEvenWhenSigned(
+        validCore.replaceFirst(
+          '"source":"bull"',
+          '"source":${jsonEncode(token)}',
+        ),
+      );
+    }
+  });
+
+  check(
     'settlement requests never post money and partial/overpayment is exact',
     () {
       final root = genesis();
@@ -557,7 +682,7 @@ void ledgerCases(void Function(String, void Function()) check) {
         root,
         SettlementContested(
           settlementOpId: record.opId,
-          reasonCode: 'notReceived',
+          reasonCode: 'not-received',
         ),
         parents: [record],
       );
@@ -599,7 +724,7 @@ void ledgerCases(void Function(String, void Function()) check) {
       final dispute = GroupProjector.project([...initial, contest, tooEarly]);
       same(
         dispute.contestedSettlements[record.opId]?.contestReasonCode,
-        'notReceived',
+        'not-received',
       );
       same(balance(dispute, alice, Pocket.sats), BigInt.from(100));
       final accepted = GroupProjector.project([

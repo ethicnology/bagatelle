@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math';
 
 import 'package:primitives/primitives.dart';
 
@@ -360,11 +361,12 @@ abstract final class GroupProjector {
       CommitmentFieldId field,
     ) {
       if (target.payload case MemberUpserted(:final member)) {
+        final author = membership.authorAt(op);
         return field == CommitmentFieldId.memberAlias &&
             applied.contains(target.opId) &&
             dag.precedes(target.opId, op) &&
-            (op.authorXOnlyPubkeyHex == target.authorXOnlyPubkeyHex ||
-                membership.signedBy(op, member.id));
+            author != null &&
+            (author == membership.authorAt(target) || author == member.id);
       }
       return canRemove(op, target);
     }
@@ -410,6 +412,7 @@ abstract final class GroupProjector {
           final binding = declarations[settlementOpId];
           if (binding != null &&
               dag.precedes(settlementOpId, op) &&
+              !binding.settlement.isRemovedAt(dag, settlementOpId, op) &&
               isCounterparty(op, settlementOpId, binding.declarer)) {
             binding.settlement.events.add(_SettlementEvent(op, settlementOpId));
             applied.add(op.opId);
@@ -562,7 +565,7 @@ abstract final class GroupProjector {
     final postedByRequest = <String, BigInt>{};
     final settlements = <OpId, ProjectedSettlement>{};
     for (final binding in settlementKeys.values) {
-      final confirmed = binding.isConfirmed;
+      final confirmed = binding.isConfirmed(dag);
       final live = binding.declarations
           .where((alias) => confirmed || !binding.removed.contains(alias.opId))
           .toList();
@@ -795,28 +798,36 @@ _Membership _resolveMembership(_Dag dag, GroupCreated? created) {
   final baseline = _Membership(dag, created);
   dag.visitBindings(baseline.upsert);
   final creator = baseline.creatorId;
-  final root = dag.genesis;
-  if (creator == null || root == null || baseline.claimKeys.isEmpty) {
-    return baseline;
-  }
-  final reservations = {
-    for (final member in created!.members)
-      if (member.claimXOnlyPubkeyHex != null) member.id: member,
-  };
-  final genesisAuthors = {
-    for (final member in created.members) ?member.authorXOnlyPubkeyHex,
-  };
+  if (creator == null) return baseline;
+
   final claims = <MemberId, List<SignedLedgerOp>>{};
   for (final op in dag.ordered) {
     if (op.payload case MemberUpserted(:final member)
-        when reservations[member.id]?.claimXOnlyPubkeyHex ==
-                op.authorXOnlyPubkeyHex &&
-            reservations[member.id]?.defaultWeight == member.defaultWeight &&
-            member.claimXOnlyPubkeyHex == null &&
-            member.authorXOnlyPubkeyHex != null &&
-            !genesisAuthors.contains(member.authorXOnlyPubkeyHex) &&
-            !baseline.claimKeys.contains(member.authorXOnlyPubkeyHex) &&
-            dag.precedes(root.opId, op)) {
+        when member.claimXOnlyPubkeyHex == null &&
+            member.authorXOnlyPubkeyHex != null) {
+      final previous = baseline.at(op, member.id);
+      // A first binding must see an existing, unbound slot. The slot can
+      // originate in genesis or in a later, admitted member upsert.
+      if (previous == null || previous.authorXOnlyPubkeyHex != null) continue;
+      final key = member.authorXOnlyPubkeyHex!;
+      if (baseline.claimKeys.contains(key)) continue;
+      final reservation = previous.claimXOnlyPubkeyHex;
+      if (reservation == null
+          ? op.authorXOnlyPubkeyHex != key
+          : op.authorXOnlyPubkeyHex != reservation ||
+                member.defaultWeight != previous.defaultWeight) {
+        continue;
+      }
+      final owner = baseline.owners[key];
+      if (owner != null &&
+          owner != member.id &&
+          baseline.history[owner]!.any(
+            (entry) =>
+                entry.$2.authorXOnlyPubkeyHex == key &&
+                dag.precedes(entry.$1.opId, op),
+          )) {
+        continue;
+      }
       claims.putIfAbsent(member.id, () => []).add(op);
     }
   }
@@ -855,8 +866,8 @@ _Membership _resolveMembership(_Dag dag, GroupCreated? created) {
           earliest[seen.single] = op;
         }
       }
-      // A descendant of a rotation is not an initial sibling claim, and
-      // a core does not witness itself.
+      // A descendant of a first binding is not a competing first claim,
+      // even if its branch lost in the baseline. A core cannot witness itself.
       if (seen.isEmpty && candidates.contains(op.opId)) {
         initialSlots[op.opId] = slot;
         initials.add(op.opId);
@@ -893,7 +904,8 @@ _Membership _resolveMembership(_Dag dag, GroupCreated? created) {
 
     var retry = false;
     for (final MapEntry(key: slot, value: choice) in choices.entries) {
-      if (result.history[slot]!.any((entry) => entry.$1.opId == choice)) {
+      if (result.history[slot]?.any((entry) => entry.$1.opId == choice) ??
+          false) {
         continue;
       }
       // A witnessed candidate still needs to pass membership validation
@@ -1079,20 +1091,25 @@ final class _Settlement {
     _removals.putIfAbsent(declaration, () => []).add(op.opId);
   }
 
+  bool isRemovedAt(_Dag dag, OpId declaration, SignedLedgerOp op) =>
+      _removals[declaration]?.any((id) => dag.precedes(id, op)) ?? false;
+
   bool hasLiveDeclarationAt(_Dag dag, SignedLedgerOp op) => declarations.any(
     (declaration) =>
         dag.precedes(declaration.opId, op) &&
-        !(_removals[declaration.opId]?.any((id) => dag.precedes(id, op)) ??
-            false),
+        !isRemovedAt(dag, declaration.opId, op),
   );
 
-  // A later or concurrent removal does not reverse a valid confirmation.
-  bool get isConfirmed {
-    var disputed = false;
+  // A removal changes the dispute only for confirmations that see it.
+  bool isConfirmed(_Dag dag) {
+    final contested = <OpId>{};
     for (final event in events) {
-      if (event.op.payload is SettlementContested) disputed = true;
+      if (event.op.payload is SettlementContested) {
+        contested.add(event.targetId);
+      }
       if (event.op.payload is SettlementConfirmed &&
-          (!disputed || event.acceptsEvidence)) {
+          (event.acceptsEvidence ||
+              contested.every((id) => isRemovedAt(dag, id, event.op)))) {
         return true;
       }
     }
@@ -1128,7 +1145,7 @@ final class _Settlement {
     if (!confirmed) {
       for (final event in events) {
         if (event.op.payload case SettlementContested(:final reasonCode)
-            when !removed.contains(event.targetId)) {
+            when !_removals.containsKey(event.targetId)) {
           contest = reasonCode;
           break;
         }
@@ -1185,69 +1202,148 @@ BigInt? _analyticsSats(ExpenseRevision expense, RateSnapshot? rate) {
   }
 }
 
-/// An optimum has a forest of transfers: flow around any cycle can be
-/// eliminated until one edge vanishes. In a forest some edge exhausts one of
-/// its endpoints. Try those leaf removals, pruning by a greedy upper bound.
+/// Each transfer component must balance and needs at least one fewer edge
+/// than members. Maximize the number of balanced components, then settle
+/// each with at most that many edges. Use greedy for bounded runtime.
 List<SuggestedTransfer> _minimumTransfers(
   Pocket pocket,
   Map<MemberId, BigInt> balances,
 ) {
-  final ids = balances.keys.where((id) => balances[id] != BigInt.zero).toList()
-    ..sort();
-  final memo = <String, List<SuggestedTransfer>>{};
-  SuggestedTransfer transfer(int i, int j, List<BigInt> state) =>
-      SuggestedTransfer(
-        debtorId: ids[i],
-        creditorId: ids[j],
-        pocket: pocket,
-        amount: -state[i] < state[j] ? -state[i] : state[j],
-      );
+  final entries = balances.entries.toList()
+    ..sort((a, b) => a.key.compareTo(b.key));
+  final debtors = [
+    for (final entry in entries)
+      if (entry.value.isNegative) (entry.key, -entry.value),
+  ];
+  final creditors = [
+    for (final entry in entries)
+      if (entry.value > BigInt.zero) (entry.key, entry.value),
+  ];
+  if (debtors.isEmpty || creditors.isEmpty) return const [];
+  List<SuggestedTransfer> fallback() =>
+      List.unmodifiable(_greedyTransfers(pocket, debtors, creditors));
+  if (debtors.length > 8 || creditors.length > 8) return fallback();
 
-  List<SuggestedTransfer> solve(List<BigInt> state) {
-    final key = state.join(',');
-    if (memo[key] case final cached?) return cached;
-    final debtors = [
-      for (var i = 0; i < state.length; i++)
-        if (state[i].isNegative) i,
-    ];
-    final creditors = [
-      for (var i = 0; i < state.length; i++)
-        if (state[i] > BigInt.zero) i,
-    ];
-    if (debtors.isEmpty) return const [];
-    final lower = debtors.length > creditors.length
-        ? debtors.length
-        : creditors.length;
-    final greedy = state.toList();
-    var best = <SuggestedTransfer>[];
-    var i = 0;
-    var j = 0;
-    while (i < debtors.length && j < creditors.length) {
-      final d = debtors[i];
-      final c = creditors[j];
-      final next = transfer(d, c, greedy);
-      best.add(next);
-      greedy[d] += next.amount;
-      greedy[c] -= next.amount;
-      if (greedy[d] == BigInt.zero) i++;
-      if (greedy[c] == BigInt.zero) j++;
+  List<BigInt> subsetSums(List<(MemberId, BigInt)> side) {
+    final sums = List.filled(1 << side.length, BigInt.zero);
+    for (var mask = 1; mask < sums.length; mask++) {
+      final bit = mask & -mask;
+      sums[mask] = sums[mask ^ bit] + side[bit.bitLength - 1].$2;
     }
-    if (best.length > lower) {
-      search:
-      for (final debtor in debtors) {
-        for (final creditor in creditors) {
-          final first = transfer(debtor, creditor, state);
-          final next = state.toList();
-          next[debtor] += first.amount;
-          next[creditor] -= first.amount;
-          final rest = solve(next);
-          if (1 + rest.length < best.length) best = [first, ...rest];
-          if (best.length == lower) break search;
-        }
-      }
-    }
-    return memo[key] = best;
+    return sums;
   }
 
-  return List.unmodifiable(solve(ids.map((id) => balances[id]!).toList()));
+  final debtSums = subsetSums(debtors);
+  final creditSums = subsetSums(creditors);
+  final creditMasks = <BigInt, List<int>>{};
+  for (var mask = 1; mask < creditSums.length; mask++) {
+    creditMasks.putIfAbsent(creditSums[mask], () => []).add(mask);
+  }
+  final population = List.filled(1 << 8, 0);
+  for (var mask = 1; mask < population.length; mask++) {
+    population[mask] = population[mask >> 1] + (mask & 1);
+  }
+
+  const maxVisitedStates = 4096;
+  var visited = 0;
+  final memo = <int, ({int groups, int debts, int credits})>{};
+  int stateKey(int d, int c) => (d << 8) | c;
+  int? partition(int d, int c) {
+    if (++visited >= maxVisitedStates) return null;
+    final key = stateKey(d, c);
+    if (memo[key] case final cached?) return cached.groups;
+    final upper = min(population[d], population[c]);
+    var best = (groups: 1, debts: d, credits: c);
+    if (upper > 1) {
+      // Anchor the first component to one debtor so we do not enumerate
+      // the same partition in several component orders.
+      final anchor = d & -d;
+      final optional = d ^ anchor;
+      search:
+      for (
+        var part = (optional - 1) & optional;
+        ;
+        part = (part - 1) & optional
+      ) {
+        final mask = part | anchor;
+        final remainingDebts = d ^ mask;
+        if (population[remainingDebts] >= best.groups) {
+          for (final matching in creditMasks[debtSums[mask]] ?? const <int>[]) {
+            if ((matching & c) != matching) continue;
+            final remainingCredits = c ^ matching;
+            if (population[remainingCredits] < best.groups) continue;
+            final rest = partition(remainingDebts, remainingCredits);
+            if (rest == null) return null;
+            if (rest + 1 > best.groups) {
+              best = (groups: rest + 1, debts: mask, credits: matching);
+              if (best.groups == upper) break search;
+            }
+          }
+        }
+        if (part == 0) break;
+      }
+    }
+    memo[key] = best;
+    return best.groups;
+  }
+
+  var d = debtSums.length - 1;
+  var c = creditSums.length - 1;
+  if (partition(d, c) == null) return fallback();
+  final result = <SuggestedTransfer>[];
+  while (d != 0) {
+    final component = memo[stateKey(d, c)]!;
+    result.addAll(
+      _greedyTransfers(
+        pocket,
+        [
+          for (var i = 0; i < debtors.length; i++)
+            if ((component.debts & (1 << i)) != 0) debtors[i],
+        ],
+        [
+          for (var i = 0; i < creditors.length; i++)
+            if ((component.credits & (1 << i)) != 0) creditors[i],
+        ],
+      ),
+    );
+    d ^= component.debts;
+    c ^= component.credits;
+  }
+  return List.unmodifiable(result);
+}
+
+List<SuggestedTransfer> _greedyTransfers(
+  Pocket pocket,
+  List<(MemberId, BigInt)> debtors,
+  List<(MemberId, BigInt)> creditors,
+) {
+  // Both sides are in ascending member ID order; retain the first maximum
+  // to break ties even after a partial payment changes the amounts.
+  int largest(List<BigInt> side) {
+    var winner = 0;
+    for (var i = 1; i < side.length; i++) {
+      if (side[i] > side[winner]) winner = i;
+    }
+    return winner;
+  }
+
+  final debts = [for (final entry in debtors) entry.$2];
+  final credits = [for (final entry in creditors) entry.$2];
+  final result = <SuggestedTransfer>[];
+  while (true) {
+    final d = largest(debts);
+    final c = largest(credits);
+    final amount = debts[d] < credits[c] ? debts[d] : credits[c];
+    if (amount == BigInt.zero) return result;
+    result.add(
+      SuggestedTransfer(
+        debtorId: debtors[d].$1,
+        creditorId: creditors[c].$1,
+        pocket: pocket,
+        amount: amount,
+      ),
+    );
+    debts[d] -= amount;
+    credits[c] -= amount;
+  }
 }

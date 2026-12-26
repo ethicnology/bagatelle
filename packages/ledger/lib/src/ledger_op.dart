@@ -481,5 +481,5 @@ void _checkRate(Pocket pocket, RateSnapshot? rate) {
   }
 }
 
-final _token = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,47}$');
+final _token = RegExp(r'^[a-z0-9._:-]{1,48}$');
 bool _isToken(String value) => _token.firstMatch(value)?.end == value.length;
