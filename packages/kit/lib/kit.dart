@@ -3,7 +3,12 @@ library;
 
 export 'src/amount.dart';
 export 'src/controls.dart'
-    show KitActivity, KitSheetHeader, KitTextControl, KitTextInput;
+    show
+        KitActivity,
+        KitFloatingToast,
+        KitSheetHeader,
+        KitTextControl,
+        KitTextInput;
 export 'src/entry.dart';
 export 'src/expenses.dart';
 export 'src/icons.dart';

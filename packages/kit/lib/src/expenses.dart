@@ -11,30 +11,78 @@ class KitStaySummaryStrip extends StatelessWidget {
   const KitStaySummaryStrip({
     super.key,
     required this.share,
+    this.groupTotal,
+    this.groupTotalFormatted,
     this.onOpenBreakdown,
     this.timeTravel,
   });
 
   final KitAmount share;
+  final KitAmount? groupTotal;
+  final String? groupTotalFormatted;
   final VoidCallback? onOpenBreakdown;
   final KitTimeTravelCard? timeTravel;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
-    final summary = Row(
-      children: [
-        Flexible(child: Text('Ta part du séjour · ', style: type.style(15))),
-        Flexible(child: KitFormattedAmount(amount: share)),
-        if (onOpenBreakdown != null) Text(' ›', style: type.body),
-      ],
-    );
+    final hasGroupTotal = groupTotal != null || groupTotalFormatted != null;
+    final Widget summary = hasGroupTotal
+        ? Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Total du groupe', style: type.caption),
+                    if (groupTotal case final total?)
+                      KitFormattedAmount(amount: total)
+                    else
+                      Text(
+                        groupTotalFormatted!,
+                        style: type.style(16, weight: 700),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Ma part', style: type.caption),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: KitFormattedAmount(amount: share)),
+                        if (onOpenBreakdown != null)
+                          Text(' ›', style: type.body),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              Flexible(
+                child: Text('Ta part du séjour · ', style: type.style(15)),
+              ),
+              Flexible(child: KitFormattedAmount(amount: share)),
+              if (onOpenBreakdown != null) Text(' ›', style: type.body),
+            ],
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (onOpenBreakdown != null)
           KitControl(
-            label: 'Ta part du séjour, ${share.spoken}',
+            label: hasGroupTotal
+                ? 'Total du groupe ${groupTotal?.spoken ?? groupTotalFormatted}. Ma part, ${share.spoken}'
+                : 'Ta part du séjour, ${share.spoken}',
             onTap: onOpenBreakdown,
             alignment: Alignment.centerLeft,
             child: summary,
@@ -106,10 +154,10 @@ class KitTimeTravelCard extends StatelessWidget {
         children: [
           Text('Hypothèse · n’affecte pas les soldes', style: type.caption),
           const SizedBox(height: 12),
-          _amount(type, 'Au moment de la dépense · T0', frozen),
+          _amount(type, 'Au moment de la dépense', frozen),
           if (frozenRate case final rate?) Text(rate, style: type.caption),
           const SizedBox(height: 12),
-          _amount(type, 'Aujourd’hui · T_now', current),
+          _amount(type, 'Valeur aujourd’hui', current),
           const SizedBox(height: 8),
           Text(delta, style: type.body),
         ],
@@ -134,6 +182,7 @@ class KitExpenseListTile extends StatelessWidget {
     required this.payer,
     required this.amount,
     this.category,
+    this.categoryKind,
     this.frozenSats,
     this.frozenRateLabel,
     this.redacted = false,
@@ -145,6 +194,7 @@ class KitExpenseListTile extends StatelessWidget {
   final String title;
   final String payer;
   final String? category;
+  final KitCategoryKind? categoryKind;
   final KitAmount amount;
   final KitAmount? frozenSats;
   final String? frozenRateLabel;
@@ -156,6 +206,7 @@ class KitExpenseListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final resolvedCategory = categoryKind ?? KitCategoryKind.tryParse(category);
     final displayTitle = redacted ? '[Libellé purgé]' : title;
     final tag = switch (kind) {
       ExpenseKind.expense => '',
@@ -177,6 +228,14 @@ class KitExpenseListTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
+            if (resolvedCategory != null) ...[
+              KitCategoryIcon(
+                category: resolvedCategory,
+                size: 18,
+                color: type.colors.secondary,
+              ),
+              const SizedBox(width: 10),
+            ],
             Expanded(
               flex: 3,
               child: Column(
@@ -209,7 +268,10 @@ class KitExpenseListTile extends StatelessWidget {
       ),
     );
     final label = [
-      ?category,
+      if (resolvedCategory != null)
+        resolvedCategory.label
+      else
+        ?category,
       displayTitle,
       subtitle,
       amount.spoken,
@@ -220,6 +282,109 @@ class KitExpenseListTile extends StatelessWidget {
     return onTap == null
         ? Semantics(label: label, excludeSemantics: true, child: content)
         : KitControl(label: label, onTap: onTap, child: content);
+  }
+}
+
+/// Collapsible search input and participant/category filter chips for expenses.
+class KitExpenseFilterBar extends StatefulWidget {
+  const KitExpenseFilterBar({
+    super.key,
+    required this.searchController,
+    this.onSearchChanged,
+    this.participants = const [],
+    this.selectedParticipant,
+    this.onParticipantSelected,
+    this.selectedCategory,
+    this.onCategorySelected,
+    this.onClearCategory,
+  });
+
+  final TextEditingController searchController;
+  final ValueChanged<String>? onSearchChanged;
+  final List<({MemberId id, String name})> participants;
+  final MemberId? selectedParticipant;
+  final ValueChanged<MemberId?>? onParticipantSelected;
+  final KitCategoryKind? selectedCategory;
+  final ValueChanged<KitCategoryKind>? onCategorySelected;
+  final VoidCallback? onClearCategory;
+
+  @override
+  State<KitExpenseFilterBar> createState() => _KitExpenseFilterBarState();
+}
+
+class _KitExpenseFilterBarState extends State<KitExpenseFilterBar> {
+  bool _searchOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasQuery = widget.searchController.text.isNotEmpty;
+    final showInput = _searchOpen || hasQuery;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (showInput)
+              Expanded(
+                child: KitTextInput(
+                  controller: widget.searchController,
+                  label: 'Rechercher une dépense…',
+                  onChanged: widget.onSearchChanged,
+                ),
+              )
+            else
+              KitTextControl(
+                'Rechercher',
+                size: 13,
+                onTap: () => setState(() => _searchOpen = true),
+              ),
+            if (showInput)
+              KitTextControl(
+                '×',
+                label: 'Effacer la recherche',
+                size: 20,
+                onTap: () {
+                  widget.searchController.clear();
+                  widget.onSearchChanged?.call('');
+                  setState(() => _searchOpen = false);
+                },
+              ),
+          ],
+        ),
+        if (widget.participants.isNotEmpty &&
+            widget.onParticipantSelected != null)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                KitTextControl(
+                  'Tous',
+                  size: 13,
+                  selected: widget.selectedParticipant == null,
+                  onTap: () => widget.onParticipantSelected!(null),
+                ),
+                for (final p in widget.participants)
+                  KitTextControl(
+                    p.name,
+                    size: 13,
+                    selected: widget.selectedParticipant == p.id,
+                    onTap: () => widget.onParticipantSelected!(
+                      widget.selectedParticipant == p.id ? null : p.id,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (widget.onCategorySelected case final onCat?)
+          KitCategoryStrip(
+            selected: widget.selectedCategory,
+            onSelected: onCat,
+            showAll: true,
+            onClear: widget.onClearCategory,
+          ),
+      ],
+    );
   }
 }
 
