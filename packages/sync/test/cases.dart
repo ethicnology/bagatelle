@@ -30,6 +30,23 @@ final List<Case> syncCases = [
   ),
   ('detachable wire values are filtered without losing cores', _openingWire),
   (
+    'known cores reuse verification without trusting new wire bytes or openings',
+    _knownCore,
+  ),
+  (
+    'known peers are queried even when public discovery is flooded',
+    _floodedDiscovery,
+  ),
+  ('manifest ACKs are bounded by peer activity and pubkey', _boundedAcks),
+  (
+    'appends reuse acknowledged chunks; voids only reseal affected batches',
+    _stableChunks,
+  ),
+  (
+    'retirement waits for each relay across a partial publish and restart',
+    _perRelayRetirement,
+  ),
+  (
     'relay-supplied discovery tags are independently validated',
     _wrongDiscoveryTag,
   ),
@@ -57,6 +74,205 @@ final List<Case> syncCases = [
   ),
   ('backup frames authenticate order, length and key; imports merge', _backup),
 ];
+
+Future<void> _floodedDiscovery() async {
+  final root = genesis();
+  final relay = TestRelay('flood');
+  final reader = await _Peer.open(root, [relay]);
+  final writer = await _Peer.open(root, [relay]);
+  try {
+    await writer.repo.append(root);
+    await writer.engine.publish();
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 1,
+      'Peer not discovered',
+    );
+    relay.discoveryLimitFilled = true;
+    writer.time++;
+    await writer.repo.append(sign(root, expense()));
+    await writer.engine.publish();
+    await reader.engine.pull();
+    check(
+      (await reader.repo.readOps(root.groupId)).length == 2,
+      'Known peer starved by discovery',
+    );
+  } finally {
+    await reader.close();
+    await writer.close();
+  }
+}
+
+Future<void> _knownCore() async {
+  final root = genesis();
+  final opening = FieldOpening.fresh(
+    fieldId: CommitmentFieldId.label,
+    value: 'recovered label',
+  );
+  final op = sign(
+    root,
+    expense(commitment: await CommitmentManager.computeCommitmentHex(opening)),
+  );
+  final body = LedgerWireCodec.splitChunks([
+    LedgerOpEntry(op, openings: {opening.fieldId: opening}),
+  ]).single;
+  final known = {op.opId: op};
+  final decoded = LedgerWireCodec.decodeChunk(
+    body.bytes,
+    groupId: op.groupId,
+    opIdsCount: 1,
+    knownOps: known,
+  ).single;
+  check(
+    identical(decoded.op, op),
+    'Exact known core went through verification again',
+  );
+  check(
+    decoded.openings[opening.fieldId]?.value == opening.value,
+    'Local verification reuse dropped detachable openings',
+  );
+  final wire = LedgerWireCodec.encodeEntry(decoded);
+  for (final index in [1, 2]) {
+    final tampered = [...wire]..[index] = index == 1 ? 'aA' : '00' * 64;
+    try {
+      LedgerWireCodec.decodeEntry(tampered, op.groupId, knownOps: known);
+      throw StateError('Known ID authenticated different wire bytes');
+    } on FormatException {
+      // The known ID alone must not bypass canonical or signature checks.
+    }
+  }
+}
+
+Future<SyncManifest> _manifestOf(NostrNip01Event event) async =>
+    SyncManifest.decode(
+      (await EnvelopeCodec(seed).open(
+        event.envelope(),
+        expectedType: SyncPayloadType.manifest,
+        outerPubkeyHex: event.pubkey,
+        kind: historyKind,
+        dTag: manifestDTag,
+      )).body,
+    );
+
+Future<void> _boundedAcks() async {
+  final root = genesis();
+  final relay = TestRelay('bounded-acks');
+  final writer = await _Peer.open(root, [relay]);
+  String key(int i) => i.toRadixString(16).padLeft(64, '0');
+  try {
+    await writer.store.observeLedger(writer.repo.instanceUuid);
+    await writer.store.writeCursor(root.groupId, {
+      'peers': {
+        for (var i = 69; i >= 0; i--)
+          key(i): {'seq': 1, 'frontier': 'ab' * 32, 'activeAt': i ~/ 10},
+      },
+    });
+    await writer.repo.append(root);
+    await writer.engine.publish();
+    final manifest = await _manifestOf(relay.accepted.last);
+    check(manifest.acknowledgements.length == 64, 'ACK cap was not applied');
+    check(
+      manifest.acknowledgements.keys.toSet().containsAll([
+        for (var i = 0; i < 4; i++) key(i),
+        for (var i = 10; i < 70; i++) key(i),
+      ]),
+      'Wrong peer order at ACK cutoff',
+    );
+  } finally {
+    await writer.close();
+  }
+}
+
+Future<void> _stableChunks() async {
+  final root = genesis();
+  final relay = TestRelay('stable');
+  final writer = await _Peer.open(root, [relay]);
+  List<ChunkRef> refs = [];
+  Future<List<ChunkRef>> publish() async {
+    await writer.engine.publish();
+    return (await _manifestOf(
+      relay.accepted.lastWhere((event) => event.tag('d') == manifestDTag),
+    )).chunks;
+  }
+
+  try {
+    final opening = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.label,
+      value: 'label',
+    );
+    final op = sign(
+      root,
+      expense(
+        commitment: await CommitmentManager.computeCommitmentHex(opening),
+      ),
+    );
+    await writer.repo.append(root);
+    final first = (await publish()).single;
+    await writer.restart(root);
+    writer.time++;
+    await writer.repo.append(op, openings: {opening.fieldId: opening});
+    refs = await publish();
+    check(
+      refs.length == 2 && refs[0].chunkDTag == first.chunkDTag,
+      'Append replaced the prefix batch',
+    );
+    check(
+      relay.attempts.where((e) => e.tag('d') == first.chunkDTag).length == 1,
+      'Acknowledged prefix chunk was republished',
+    );
+    writer.time++;
+    await writer.repo.append(
+      sign(root, OpVoided(targetOpId: op.opId), parents: [op]),
+    );
+    final updated = await publish();
+    check(
+      updated.length == 3 &&
+          updated[0].chunkDTag == first.chunkDTag &&
+          updated[1].chunkDTag != refs[1].chunkDTag,
+      'Void did not reseal only the affected batch',
+    );
+  } finally {
+    await writer.close();
+  }
+}
+
+Future<void> _perRelayRetirement() async {
+  final root = genesis();
+  final first = TestRelay('retire-first');
+  final second = TestRelay('retire-second');
+  final writer = await _Peer.open(root, [first, second]);
+  try {
+    await writer.repo.append(root);
+    await writer.engine.publish();
+    final oldPubkey = first.accepted.first.pubkey;
+    writer.time -= 61;
+    second.accept = (event) => event.tag('d') != manifestDTag;
+    await writer.engine.publish();
+    check(
+      first.accepted.last.kind == 5 && first.accepted.last.pubkey == oldPubkey,
+      'Did not retire after first relay accepted',
+    );
+    check(
+      !second.attempts.any((event) => event.kind == 5),
+      'Retired before second relay accepted',
+    );
+    await writer.restart(root);
+    second.accept = (_) => true;
+    await writer.engine.publish();
+    final manifestIndex = second.accepted.indexWhere(
+      (event) => event.tag('d') == manifestDTag && event.pubkey != oldPubkey,
+    );
+    final deletionIndex = second.accepted.indexWhere(
+      (event) => event.kind == 5,
+    );
+    check(
+      manifestIndex >= 0 && deletionIndex > manifestIndex,
+      'Pending retirement was lost or premature',
+    );
+  } finally {
+    await writer.close();
+  }
+}
 
 Future<void> _inviteClaims() async {
   final root = genesis(inviteeReserved: true);

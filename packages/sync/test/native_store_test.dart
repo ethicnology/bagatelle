@@ -102,15 +102,32 @@ void main() {
       await manifest(2);
       await pull();
       expect(await journal.readOps(root.groupId), hasLength(2));
-      expect(relay.queries.map((q) => q['#d']), [
-        [manifestDTag],
-        [refs.last.chunkDTag],
+      expect(relay.queries.map((q) => [q['#d'], q['authors']]), [
+        [
+          [manifestDTag],
+          null,
+        ],
+        [
+          [manifestDTag],
+          [pub],
+        ],
+        [
+          [refs.last.chunkDTag],
+          [pub],
+        ],
       ]);
       relay.queries.clear();
       await manifest(3);
       await pull();
-      expect(relay.queries.map((q) => q['#d']), [
-        [manifestDTag],
+      expect(relay.queries.map((q) => [q['#d'], q['authors']]), [
+        [
+          [manifestDTag],
+          null,
+        ],
+        [
+          [manifestDTag],
+          [pub],
+        ],
       ]);
     },
   );
