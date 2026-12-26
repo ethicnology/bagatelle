@@ -8,6 +8,7 @@ import 'package:primitives/primitives.dart';
 
 import 'fixtures.dart';
 import 'security_cases.dart';
+import 'tricount_cases.dart';
 
 String hexId(SignedLedgerOp op) => op.opId.toHex();
 
@@ -52,6 +53,7 @@ void _rejectEvenWhenSigned(String text) {
 
 void ledgerCases(void Function(String, void Function()) check) {
   securityCases(check);
+  tricountCases(check);
   check('canonical genesis byte vector and derived group ID', () {
     final root = genesis(bound: false);
     final core = utf8.decode(LedgerOpCodec.encode(root));

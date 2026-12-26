@@ -179,18 +179,34 @@ final class GroupCreated extends LedgerOpPayload {
 }
 
 final class MemberUpserted extends LedgerOpPayload {
-  const MemberUpserted({required this.member});
+  MemberUpserted({required this.member, this.aliasCommitmentHex}) {
+    if (aliasCommitmentHex case final alias?) decodeLowerHex(alias, length: 32);
+  }
+
   final LedgerMemberSpec member;
+  final String? aliasCommitmentHex;
 }
 
-final class ExpenseAdded extends LedgerOpPayload {
-  ExpenseAdded({
+enum ExpenseCategory {
+  general,
+  food,
+  lodging,
+  transport,
+  groceries,
+  activity,
+  shopping,
+  entertainment,
+}
+
+sealed class ExpenseRevision extends LedgerOpPayload {
+  ExpenseRevision({
     required this.kind,
     required this.pocket,
     required this.amount,
     required this.payerId,
     required Iterable<ExpenseShareSpec> participants,
     required this.occurredAtUtcMinute,
+    this.category = ExpenseCategory.general,
     this.t0Rate,
     this.labelCommitmentHex,
     this.evidence,
@@ -229,9 +245,45 @@ final class ExpenseAdded extends LedgerOpPayload {
   final MemberId payerId;
   final List<ExpenseShareSpec> participants;
   final int occurredAtUtcMinute;
+  final ExpenseCategory category;
   final RateSnapshot? t0Rate;
   final String? labelCommitmentHex;
   final WirePaymentEvidence? evidence;
+}
+
+final class ExpenseAdded extends ExpenseRevision {
+  ExpenseAdded({
+    required super.kind,
+    required super.pocket,
+    required super.amount,
+    required super.payerId,
+    required super.participants,
+    required super.occurredAtUtcMinute,
+    super.category,
+    super.t0Rate,
+    super.labelCommitmentHex,
+    super.evidence,
+  });
+}
+
+final class ExpenseUpdated extends ExpenseRevision {
+  ExpenseUpdated({
+    required this.targetExpenseOpId,
+    required this.replacesOpId,
+    required super.kind,
+    required super.pocket,
+    required super.amount,
+    required super.payerId,
+    required super.participants,
+    required super.occurredAtUtcMinute,
+    super.category,
+    super.t0Rate,
+    super.labelCommitmentHex,
+    super.evidence,
+  });
+
+  final OpId targetExpenseOpId;
+  final OpId replacesOpId;
 }
 
 final class ExpenseRateFinalized extends LedgerOpPayload {
@@ -376,7 +428,7 @@ final class SignedLedgerOp {
 
   Map<CommitmentFieldId, String> get commitments {
     final (label, evidence) = switch (payload) {
-      ExpenseAdded(:final labelCommitmentHex, :final evidence) => (
+      ExpenseRevision(:final labelCommitmentHex, :final evidence) => (
         labelCommitmentHex,
         evidence,
       ),
@@ -385,6 +437,8 @@ final class SignedLedgerOp {
     };
     return Map.unmodifiable({
       CommitmentFieldId.label: ?label,
+      if (payload case MemberUpserted(aliasCommitmentHex: final alias?))
+        CommitmentFieldId.memberAlias: alias,
       if (evidence is CommittedRefEvidence)
         evidence.fieldId: evidence.commitmentHex,
     });

@@ -327,7 +327,7 @@ void securityCases(void Function(String, void Function()) check) {
     }
   });
 
-  check('only the creator’s causally current key can add member slots', () {
+  check('only the creator’s causally current key can add bound slots', () {
     final root = genesis();
     final rotate = sign(root, _member(alice, 7));
     final wrong = sign(root, _member(carol, 5), parents: [rotate]);

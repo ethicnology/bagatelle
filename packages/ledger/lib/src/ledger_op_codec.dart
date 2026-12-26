@@ -190,33 +190,12 @@ _Json _writePayload(LedgerOpPayload payload) => switch (payload) {
       'defaultFiatCurrency': defaultFiatCurrency.code,
       'members': members.map(_writeMember).toList(),
     },
-  MemberUpserted(:final member) => {
+  MemberUpserted(:final member, :final aliasCommitmentHex) => {
     'type': 'memberUpserted',
     'member': _writeMember(member),
+    'aliasCommitmentHex': ?aliasCommitmentHex,
   },
-  ExpenseAdded(
-    :final kind,
-    :final pocket,
-    :final amount,
-    :final payerId,
-    :final participants,
-    :final occurredAtUtcMinute,
-    :final t0Rate,
-    :final labelCommitmentHex,
-    :final evidence,
-  ) =>
-    {
-      'type': 'expenseAdded',
-      'kind': kind.name,
-      'pocket': _writePocket(pocket),
-      'amount': Int64Wire.encode(amount),
-      'payerId': payerId.value,
-      'participants': participants.map(_writeShare).toList(),
-      'occurredAtUtcMinute': _smallWire(occurredAtUtcMinute),
-      if (t0Rate != null) 't0Rate': _writeRate(t0Rate),
-      'labelCommitmentHex': ?labelCommitmentHex,
-      if (evidence != null) 'evidence': _writeEvidence(evidence),
-    },
+  ExpenseRevision() => _writeExpense(payload),
   ExpenseRateFinalized(:final expenseOpId, :final rateSnapshot) => {
     'type': 'expenseRateFinalized',
     'expenseOpId': expenseOpId.toHex(),
@@ -286,6 +265,29 @@ _Json _writePayload(LedgerOpPayload payload) => switch (payload) {
   },
 };
 
+_Json _writeExpense(ExpenseRevision expense) => {
+  ...switch (expense) {
+    ExpenseAdded() => {'type': 'expenseAdded'},
+    ExpenseUpdated(:final targetExpenseOpId, :final replacesOpId) => {
+      'type': 'expenseUpdated',
+      'targetExpenseOpId': targetExpenseOpId.toHex(),
+      'replacesOpId': replacesOpId.toHex(),
+    },
+  },
+  'kind': expense.kind.name,
+  'pocket': _writePocket(expense.pocket),
+  'amount': Int64Wire.encode(expense.amount),
+  'payerId': expense.payerId.value,
+  'participants': expense.participants.map(_writeShare).toList(),
+  'occurredAtUtcMinute': _smallWire(expense.occurredAtUtcMinute),
+  if (expense.category != ExpenseCategory.general)
+    'category': expense.category.name,
+  if (expense.t0Rate case final rate?) 't0Rate': _writeRate(rate),
+  'labelCommitmentHex': ?expense.labelCommitmentHex,
+  if (expense.evidence case final evidence?)
+    'evidence': _writeEvidence(evidence),
+};
+
 LedgerOpPayload _readPayload(_Json json, CoarseHlc hlc) {
   final read = _Reader(json);
   return switch (json['type']) {
@@ -304,19 +306,9 @@ LedgerOpPayload _readPayload(_Json json, CoarseHlc hlc) {
     ),
     'memberUpserted' => MemberUpserted(
       member: _readMember(_object(json['member'])),
+      aliasCommitmentHex: read.stringOrNull('aliasCommitmentHex'),
     ),
-    'expenseAdded' => ExpenseAdded(
-      kind: _enum(ExpenseKind.values, json['kind']),
-      pocket: read.pocket(),
-      amount: read.big('amount'),
-      payerId: read.memberId('payerId'),
-      participants: _array(json['participants'])
-          .map((value) => _readShare(_object(value))),
-      occurredAtUtcMinute: _readSmall(json['occurredAtUtcMinute']),
-      t0Rate: read.rate('t0Rate'),
-      labelCommitmentHex: read.stringOrNull('labelCommitmentHex'),
-      evidence: read.evidence(),
-    ),
+    'expenseAdded' || 'expenseUpdated' => _readExpense(read),
     'expenseRateFinalized' => ExpenseRateFinalized(
       expenseOpId: read.opId('expenseOpId'),
       rateSnapshot: _readRate(_object(json['rateSnapshot'])),
@@ -360,6 +352,53 @@ LedgerOpPayload _readPayload(_Json json, CoarseHlc hlc) {
     ),
     _ => throw const FormatException('Unknown ledger payload type'),
   };
+}
+
+ExpenseRevision _readExpense(_Reader read) {
+  final json = read.json;
+  final kind = _enum(ExpenseKind.values, json['kind']);
+  final pocket = read.pocket();
+  final amount = read.big('amount');
+  final payerId = read.memberId('payerId');
+  final participants = _array(json['participants'])
+      .map((value) => _readShare(_object(value)));
+  final occurred = _readSmall(json['occurredAtUtcMinute']);
+  final category =
+      _optional(
+        json['category'],
+        (value) => _enum(ExpenseCategory.values, value),
+      ) ??
+      ExpenseCategory.general;
+  final rate = read.rate('t0Rate');
+  final label = read.stringOrNull('labelCommitmentHex');
+  final evidence = read.evidence();
+  return json['type'] == 'expenseAdded'
+      ? ExpenseAdded(
+          kind: kind,
+          pocket: pocket,
+          amount: amount,
+          payerId: payerId,
+          participants: participants,
+          occurredAtUtcMinute: occurred,
+          category: category,
+          t0Rate: rate,
+          labelCommitmentHex: label,
+          evidence: evidence,
+        )
+      : ExpenseUpdated(
+          targetExpenseOpId: read.opId('targetExpenseOpId'),
+          replacesOpId: read.opId('replacesOpId'),
+          kind: kind,
+          pocket: pocket,
+          amount: amount,
+          payerId: payerId,
+          participants: participants,
+          occurredAtUtcMinute: occurred,
+          category: category,
+          t0Rate: rate,
+          labelCommitmentHex: label,
+          evidence: evidence,
+        );
 }
 
 _Json _writeMember(LedgerMemberSpec member) => {
