@@ -29,8 +29,11 @@ final class BullBitcoinPriceClient {
     final quote = object(await _rpc('getRate'));
     _checkPair(quote);
     final createdAt = quote['createdAt'];
+    if (createdAt == null) {
+      throw const RateSourceException('Missing createdAt on spot quote');
+    }
     final now = _now().toUtc();
-    final observed = createdAt == null ? now : wireInstant(createdAt);
+    final observed = wireInstant(createdAt);
     if (observed.difference(now) > maxSpotFutureSkew) {
       throw const RateSourceException('Bull spot observation is in the future');
     }
