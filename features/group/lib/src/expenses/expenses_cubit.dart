@@ -12,12 +12,18 @@ typedef ExpenseDraft = ({
   String digits,
   MemberId payer,
   Map<MemberId, int> weights,
+  MemberId? beneficiary,
+  ExpenseCategory category,
+  SplitMode mode,
+  Map<MemberId, String> exact,
+  Map<MemberId, String> percentages,
   int time,
-  WireLightningEvidence? evidence,
+  WirePaymentEvidence? evidence,
   RateSnapshot? quote,
   bool checkedQuote,
   String? message,
   bool saving,
+  int labelRevision,
 });
 
 final class ExpensesCubit extends Cubit<ExpenseDraft> {
@@ -28,27 +34,92 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     required Pocket pocket,
     required MemberId payer,
     required Map<MemberId, LedgerMemberSpec> members,
-  }) : _members = members,
+    this.editing,
+    ProjectedExpense? duplicate,
+    this.policy = AccountingPolicy.twoPocketFiatPreserved,
+    GroupProjection? projection,
+    this.authorPublicKey,
+    this.evidenceOpenings = const {},
+  }) : _members = Map.of(members),
+       _source = editing ?? duplicate,
+       _projection = projection,
+       _previewClock = projection == null
+           ? null
+           : workspace.nextClock(projection),
        super((
-         pocket: pocket,
-         kind: ExpenseKind.expense,
-         digits: '',
-         payer: payer,
+         pocket: (editing ?? duplicate)?.expense.pocket ?? pocket,
+         kind: (editing ?? duplicate)?.expense.kind ?? ExpenseKind.expense,
+         digits: (editing ?? duplicate) == null
+             ? ''
+             : kitAmount(
+                 (editing ?? duplicate)!.expense.amount,
+                 (editing ?? duplicate)!.expense.pocket,
+               ).raw,
+         payer: (editing ?? duplicate)?.expense.payerId ?? payer,
          weights: Map.unmodifiable(
-           members.map((id, spec) => MapEntry(id, spec.defaultWeight)),
+           (editing ?? duplicate) == null
+               ? members.map((id, spec) => MapEntry(id, spec.defaultWeight))
+               : {
+                   for (final s in (editing ?? duplicate)!.expense.participants)
+                     s.memberId: s.weight,
+                 },
          ),
-         time: workspace.nowMinute,
-         evidence: null,
-         quote: null,
-         checkedQuote: false,
+         beneficiary:
+             (editing ?? duplicate)?.expense.kind == ExpenseKind.advance
+             ? (editing ?? duplicate)!.expense.participants.single.memberId
+             : null,
+         category: (editing ?? duplicate)?.category ?? ExpenseCategory.general,
+         mode: _originalMode((editing ?? duplicate)?.expense),
+         exact: {
+           if ((editing ?? duplicate)?.expense case final expense?)
+             for (final share in expense.participants)
+               if (share.exactShareOverride case final value?)
+                 share.memberId: kitAmount(value, expense.pocket).raw,
+         },
+         percentages: {
+           if (_originalMode((editing ?? duplicate)?.expense) ==
+               SplitMode.percentages)
+             for (final share in (editing ?? duplicate)!.expense.participants)
+               share.memberId:
+                   '${share.weight ~/ 100},${(share.weight % 100).toString().padLeft(2, '0')}',
+         },
+         time: editing?.expense.occurredAtUtcMinute ?? workspace.nowMinute,
+         evidence: editing?.expense.evidence,
+         quote: editing?.t0Rate,
+         checkedQuote: editing?.t0Rate != null,
          message: null,
          saving: false,
+         labelRevision: 0,
        ));
 
   final GroupWorkspace workspace;
   final GroupId group;
   final Currency _fiat;
   final Map<MemberId, LedgerMemberSpec> _members;
+  final ProjectedExpense? editing;
+  final ProjectedExpense? _source;
+  final Map<CommitmentFieldId, FieldOpening> evidenceOpenings;
+  final AccountingPolicy policy;
+  final String? authorPublicKey;
+  GroupProjection? _projection;
+  CoarseHlc? _previewClock;
+
+  static SplitMode _originalMode(ExpenseRevision? expense) {
+    final shares = expense?.participants;
+    if (shares == null) return SplitMode.equal;
+    if (shares.every((s) => s.exactShareOverride != null)) {
+      return SplitMode.exactAmounts;
+    }
+    if (shares.every(
+          (s) => s.exactShareOverride == null && s.weight <= 10000,
+        ) &&
+        shares.fold(0, (total, s) => total + s.weight) == 10000) {
+      return SplitMode.percentages;
+    }
+    return shares.every((s) => s.weight == 1 && s.exactShareOverride == null)
+        ? SplitMode.equal
+        : SplitMode.parts;
+  }
 
   void _update({
     Pocket? pocket,
@@ -56,67 +127,84 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     String? digits,
     MemberId? payer,
     Map<MemberId, int>? weights,
+    MemberId? beneficiary,
+    ExpenseCategory? category,
+    SplitMode? mode,
+    Map<MemberId, String>? exact,
+    Map<MemberId, String>? percentages,
     int? time,
-    WireLightningEvidence? evidence,
+    WirePaymentEvidence? evidence,
     bool clearEvidence = false,
     RateSnapshot? quote,
     bool? checkedQuote,
     String? message,
     bool? saving,
+    int? labelRevision,
   }) {
     if (isClosed) return;
+    final invalidateRate =
+        (pocket != null && pocket != state.pocket) ||
+        (time != null && time != state.time);
     emit((
       pocket: pocket ?? state.pocket,
       kind: kind ?? state.kind,
       digits: digits ?? state.digits,
       payer: payer ?? state.payer,
       weights: weights == null ? state.weights : Map.unmodifiable(weights),
+      beneficiary: beneficiary ?? state.beneficiary,
+      category: category ?? state.category,
+      mode: mode ?? state.mode,
+      exact: exact == null ? state.exact : Map.unmodifiable(exact),
+      percentages: percentages == null
+          ? state.percentages
+          : Map.unmodifiable(percentages),
       time: time ?? state.time,
       evidence: clearEvidence ? null : evidence ?? state.evidence,
-      quote: pocket != null && pocket != state.pocket
-          ? null
-          : quote ?? state.quote,
-      checkedQuote:
-          checkedQuote ??
-          (pocket == null || pocket == state.pocket) && state.checkedQuote,
+      quote: invalidateRate ? null : quote ?? state.quote,
+      checkedQuote: checkedQuote ?? !invalidateRate && state.checkedQuote,
       message: message,
       saving: saving ?? state.saving,
+      labelRevision: labelRevision ?? state.labelRevision,
     ));
   }
 
   void setDigits(String digits) => _update(digits: digits);
-  void setPayer(MemberId payer) => _update(
-    payer: payer,
-    weights: state.kind == ExpenseKind.advance ? _advanceWeights(payer) : null,
-  );
-  void setKind(ExpenseKind kind) => _update(
-    kind: kind,
-    weights: kind == ExpenseKind.advance
-        ? _advanceWeights(state.payer)
-        : defaults,
-  );
+  void setPayer(MemberId payer) => _update(payer: payer);
+  void setKind(ExpenseKind kind) => _update(kind: kind);
+  void setCategory(ExpenseCategory category) => _update(category: category);
+  void setTime(int minute) => _update(time: minute);
+  void setMode(SplitMode mode) => _update(mode: mode);
+  void setExact(MemberId id, String raw) =>
+      _update(exact: {...state.exact, id: raw});
+  void setPercentage(MemberId id, String raw) =>
+      _update(percentages: {...state.percentages, id: raw});
+  void setBeneficiary(MemberId id) => _update(beneficiary: id);
+  void participantError() =>
+      _update(message: 'Impossible d’ajouter ce participant.');
+
+  Future<MemberId> addParticipant(String name) async {
+    final id = await workspace.addOpenMember(group, name);
+    final projection = await workspace.project(group);
+    _projection = projection;
+    _previewClock = workspace.nextClock(projection);
+    _members[id] = projection.members[id]!;
+    _update(weights: {...state.weights, id: 1});
+    return id;
+  }
 
   Map<MemberId, int> get defaults =>
       _members.map((id, spec) => MapEntry(id, spec.defaultWeight));
 
-  Map<MemberId, int> _advanceWeights(MemberId payer) {
-    final other = _members.keys.where((id) => id != payer).firstOrNull;
-    return other == null ? {} : {other: 1};
-  }
+  MemberId? get beneficiary =>
+      state.beneficiary != state.payer && state.beneficiary != null
+      ? state.beneficiary
+      : _members.keys.where((id) => id != state.payer).firstOrNull;
 
   void setWeight(MemberId id, int weight) {
-    if (state.kind == ExpenseKind.advance) {
-      if (id != state.payer && weight > 0) _update(weights: {id: 1});
-      return;
-    }
     _update(weights: {...state.weights, id: weight});
   }
 
-  void resetWeights() => _update(
-    weights: state.kind == ExpenseKind.advance
-        ? _advanceWeights(state.payer)
-        : defaults,
-  );
+  void resetWeights() => _update(weights: defaults);
   void clearWeights() => _update(weights: {});
 
   final _digitsByPocket = <Pocket, String>{};
@@ -131,7 +219,6 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       pocket: pocket,
       digits: _digitsByPocket[pocket] ?? digits.split(',').first,
       clearEvidence: true,
-      time: workspace.nowMinute,
     );
   }
 
@@ -166,7 +253,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     final journal = await workspace.ledger.readOps(group);
     final hashes = {
       for (final row in journal)
-        if (row.op.payload case ExpenseAdded(
+        if (row.op.payload case ExpenseRevision(
           evidence: WireLightningEvidence(:final paymentHash),
         ))
           paymentHash,
@@ -195,47 +282,225 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     return null;
   }
 
-  bool get canSave =>
-      !state.saving &&
-      parseAmount(state.digits, state.pocket) != null &&
-      state.weights.values.any((value) => value > 0);
+  static final _percentPocket = Pocket.fiat(Currency.eur);
+
+  Set<MemberId> get included => {
+    for (final item in state.weights.entries)
+      if (item.value > 0) item.key,
+  };
+
+  Map<MemberId, BigInt> get exactAmounts => {
+    for (final id in included)
+      id:
+          parseAmount(state.exact[id] ?? '', state.pocket, allowZero: true) ??
+          BigInt.zero,
+  };
+
+  Map<MemberId, int> get percentages => {
+    for (final id in included) id: _points(state.percentages[id] ?? ''),
+  };
+
+  static int _points(String raw) {
+    final points =
+        parseAmount(raw, _percentPocket, allowZero: true) ?? BigInt.zero;
+    return points > BigInt.from(10000) ? 10001 : points.toInt();
+  }
+
+  BigInt? get remaining {
+    final total = parseAmount(state.digits, state.pocket);
+    return total == null
+        ? null
+        : SplitCalculator.remainingToAllocate(
+            totalAmount: total,
+            exactByMember: exactAmounts,
+          );
+  }
+
+  List<ExpenseShareSpec>? get shares {
+    final amount = parseAmount(state.digits, state.pocket);
+    if (amount == null) return null;
+    if (state.kind == ExpenseKind.advance) {
+      return beneficiary == null
+          ? null
+          : [ExpenseShareSpec(memberId: beneficiary!)];
+    }
+    try {
+      if (state.mode == SplitMode.exactAmounts &&
+          included.any((id) {
+            final raw = state.exact[id] ?? '';
+            return raw.isNotEmpty &&
+                parseAmount(raw, state.pocket, allowZero: true) == null;
+          })) {
+        return null;
+      }
+      final legacy = _source?.expense.participants;
+      if (state.mode == SplitMode.parts &&
+          legacy != null &&
+          legacy.any((share) => share.exactShareOverride != null) &&
+          legacy.any((share) => share.exactShareOverride == null) &&
+          legacy.length == included.length &&
+          legacy.every(
+            (share) => state.weights[share.memberId] == share.weight,
+          )) {
+        return legacy;
+      }
+      return SplitCalculator.compileShares(
+        mode: state.mode,
+        totalAmount: amount,
+        orderedMembers: _members.keys.toList(),
+        included: included,
+        partsByMember: state.weights,
+        exactByMember: exactAmounts,
+        basisPointsByMember: percentages,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  bool get canSave => !state.saving && shares != null;
+
+  FieldOpening? _opening;
+  String? _labelCommitment;
+  int _labelRevision = 0;
+  Future<void>? _labelUpdate;
+
+  Future<void> setLabel(String label) {
+    final revision = ++_labelRevision;
+    return _labelUpdate = () async {
+      final text = sanitizeNote(label);
+      final opening = text.trim().isEmpty
+          ? null
+          : FieldOpening.fresh(fieldId: CommitmentFieldId.label, value: text);
+      final commitment = opening == null
+          ? null
+          : await CommitmentManager.computeCommitmentHex(opening);
+      if (!isClosed && revision == _labelRevision) {
+        _opening = opening;
+        _labelCommitment = commitment;
+        _update(labelRevision: revision, message: state.message);
+      }
+    }();
+  }
+
+  String? _lastLabel;
+  Future<void> updateLabel(String label) {
+    if (_lastLabel != label) {
+      _lastLabel = label;
+      return setLabel(label);
+    }
+    return _labelUpdate ?? Future<void>.value();
+  }
+
+  ExpenseRevision _payload(ExpenseDraft draft, List<ExpenseShareSpec> shares) {
+    final amount = parseAmount(draft.digits, draft.pocket)!;
+    if (editing case final previous?) {
+      return ExpenseUpdated(
+        targetExpenseOpId: previous.rootOpId,
+        replacesOpId: previous.effectiveOpId,
+        kind: draft.kind,
+        pocket: draft.pocket,
+        amount: amount,
+        payerId: draft.payer,
+        participants: shares,
+        occurredAtUtcMinute: draft.time,
+        category: draft.category,
+        t0Rate: draft.quote,
+        labelCommitmentHex: _labelCommitment,
+        evidence: draft.evidence,
+      );
+    }
+    return ExpenseAdded(
+      kind: draft.kind,
+      pocket: draft.pocket,
+      amount: amount,
+      payerId: draft.payer,
+      participants: shares,
+      occurredAtUtcMinute: draft.time,
+      category: draft.category,
+      t0Rate: draft.quote,
+      labelCommitmentHex: _labelCommitment,
+      evidence: draft.evidence,
+    );
+  }
+
+  ({Pocket pocket, Map<MemberId, BigInt> amounts})? get preview {
+    final inputs = shares;
+    final projection = _projection;
+    final author = authorPublicKey;
+    final clock = _previewClock;
+    if (inputs == null ||
+        projection == null ||
+        author == null ||
+        clock == null) {
+      return null;
+    }
+    try {
+      final payload = _payload(state, inputs);
+      final op = OpId.hash(
+        LedgerOpCodec.encodeUnsignedCore(
+          groupId: group,
+          causalParents: projection.appliedTips,
+          hlc: clock,
+          authorXOnlyPubkeyHex: author,
+          payload: payload,
+        ),
+      );
+      final convert =
+          policy == AccountingPolicy.satsStandardAtT0 &&
+          payload.pocket != Pocket.sats &&
+          payload.t0Rate?.finality == RateFinality.finalized;
+      return (
+        pocket: convert ? Pocket.sats : payload.pocket,
+        amounts: SplitCalculator.previewMemberAmounts(
+          allocationScopeId: op.toHex(),
+          totalAmount: payload.amount,
+          participants: payload.participants,
+          expensePocket: payload.pocket,
+          policy: convert ? policy : AccountingPolicy.twoPocketFiatPreserved,
+          t0Rate: payload.t0Rate,
+        ),
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
 
   Future<SignedLedgerOp?> save(String label) async {
-    if (!canSave) return null;
+    final inputs = shares;
+    if (state.saving || inputs == null) return null;
     final draft = state;
     _update(saving: true);
     try {
-      final sanitized = sanitizeNote(label);
-      final opening = sanitized.trim().isEmpty
-          ? null
-          : FieldOpening.fresh(
-              fieldId: CommitmentFieldId.label,
-              value: sanitized,
-            );
-      final rate = draft.pocket == Pocket.sats ? null : draft.quote;
+      await updateLabel(label);
       final result = await workspace.append(
         group,
-        ExpenseAdded(
-          kind: draft.kind,
-          pocket: draft.pocket,
-          amount: parseAmount(draft.digits, draft.pocket)!,
-          payerId: draft.payer,
-          participants: [
-            for (final item in draft.weights.entries)
-              if (item.value > 0)
-                ExpenseShareSpec(memberId: item.key, weight: item.value),
-          ],
-          occurredAtUtcMinute: draft.time,
-          t0Rate: rate,
-          labelCommitmentHex: opening == null
-              ? null
-              : await CommitmentManager.computeCommitmentHex(opening),
-          evidence: draft.evidence,
-        ),
-        openings: {CommitmentFieldId.label: ?opening},
+        _payload(draft, inputs),
+        openings: {
+          if (draft.evidence case CommittedRefEvidence(:final fieldId))
+            fieldId: ?evidenceOpenings[fieldId],
+          CommitmentFieldId.label: ?_opening,
+        },
+        expenseFrontier: _projection,
+        expenseClock: _previewClock,
       );
       _update(saving: false);
       return result;
+    } on StaleExpenseEdit {
+      _update(
+        saving: false,
+        message: 'Cette dépense a été modifiée. Ferme et rouvre le détail.',
+      );
+      return null;
+    } on ExpenseFrontierChanged {
+      final current = await workspace.project(group);
+      _projection = current;
+      _previewClock = workspace.nextClock(current);
+      _update(
+        saving: false,
+        message: 'Le groupe a changé. Vérifie les parts puis réessaie.',
+      );
+      return null;
     } on Object {
       _update(saving: false, message: 'Impossible d’enregistrer la dépense.');
       return null;

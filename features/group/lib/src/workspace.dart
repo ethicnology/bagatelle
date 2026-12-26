@@ -8,6 +8,9 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
+import 'ledger_signer_web.dart'
+    if (dart.library.io) 'ledger_signer_native.dart';
+
 typedef HistoricalQuote = Future<RateSnapshot?> Function(Currency, int);
 typedef SpotQuote = Future<RateSnapshot?> Function(Currency);
 
@@ -23,6 +26,7 @@ final class GroupWorkspace {
     DateTime Function()? clock,
     this.temporary = false,
     this.demo = false,
+    this.defaultRelays = const [],
   }) : clock = clock ?? DateTime.now;
 
   final GroupLedgerStore ledger;
@@ -35,6 +39,13 @@ final class GroupWorkspace {
   final DateTime Function() clock;
   final bool temporary;
   final bool demo;
+  final List<Uri> defaultRelays;
+  final _syncTimers = <GroupId, Timer>{};
+  final _syncAgain = <GroupId>{};
+  final _activeTimes = <GroupId, int>{};
+  final _transfers = Expando<Map<Pocket, List<SuggestedTransfer>>>();
+  final _expenseOrder = Expando<List<ProjectedExpense>>();
+  final _originalShares = Expando<Map<Pocket, Map<MemberId, BigInt>>>();
   final _channels = <GroupId, (GroupSyncEngine, List<RelayConnection>)>{};
   final _syncing = <GroupId, Future<PublishResult>>{};
   final _prunedReservations = <GroupId, Set<MemberId>>{};
@@ -46,6 +57,107 @@ final class GroupWorkspace {
   bool _closing = false;
 
   int get nowMinute => CoarseHlc.utcMinute(clock());
+
+  List<SuggestedTransfer> transfers(
+    GroupProjection projection,
+    Pocket pocket,
+  ) => (_transfers[projection] ??= {}).putIfAbsent(
+    pocket,
+    () => projection.simplifyPocketDebts(pocket),
+  );
+
+  List<ProjectedExpense> expenses(GroupProjection projection) =>
+      _expenseOrder[projection] ??= List.unmodifiable(
+        projection.expenses.toList()..sort((a, b) {
+          final date = b.expense.occurredAtUtcMinute.compareTo(
+            a.expense.occurredAtUtcMinute,
+          );
+          return date == 0 ? a.rootOpId.compareTo(b.rootOpId) : date;
+        }),
+      );
+
+  Map<MemberId, BigInt> stayShares(GroupProjection projection, Pocket pocket) {
+    if (pocket == Pocket.sats ||
+        (projection.genesis?.payload as GroupCreated?)?.accountingPolicy !=
+            AccountingPolicy.satsStandardAtT0) {
+      return projection.stayShareByPocket[pocket] ?? const {};
+    }
+    return (_originalShares[projection] ??= {}).putIfAbsent(pocket, () {
+      final totals = <MemberId, BigInt>{};
+      for (final item in projection.expenses) {
+        final expense = item.expense;
+        if (expense.pocket != pocket || expense.kind == ExpenseKind.advance) {
+          continue;
+        }
+        final shares = SplitCalculator.previewMemberAmounts(
+          allocationScopeId: item.effectiveOpId.toHex(),
+          totalAmount: expense.amount,
+          participants: expense.participants,
+        );
+        for (final entry in shares.entries) {
+          totals[entry.key] =
+              (totals[entry.key] ?? BigInt.zero) +
+              (expense.kind == ExpenseKind.refund ? -entry.value : entry.value);
+        }
+      }
+      return Map.unmodifiable(totals);
+    });
+  }
+
+  Future<GroupId?> lastActiveGroup() async {
+    final value = await secrets.read('workspace.v1/lastActiveGroupId');
+    return value == null ? null : GroupId.fromHex(utf8.decode(value));
+  }
+
+  Future<void> activate(GroupId group) async {
+    final now = clock().microsecondsSinceEpoch;
+    _activeTimes[group] = now;
+    scheduleSync(group);
+    await _serial(() async {
+      await _write(group, 'activeAt', now);
+      await secrets.write(
+        'workspace.v1/lastActiveGroupId',
+        utf8.encode(group.toHex()),
+      );
+    });
+  }
+
+  Future<List<LocalLedgerGroup>> listGroups() async {
+    final groups = await ledger.listGroups();
+    final dated = await Future.wait(
+      groups.map(
+        (group) async =>
+            (group, _activeTimes[group.groupId] ??= await _activeTime(group)),
+      ),
+    );
+    dated.sort((a, b) {
+      final time = b.$2.compareTo(a.$2);
+      return time == 0 ? a.$1.groupId.compareTo(b.$1.groupId) : time;
+    });
+    return [for (final item in dated) item.$1];
+  }
+
+  Future<int> _activeTime(LocalLedgerGroup group) async =>
+      await _read(group.groupId, 'activeAt') as int? ??
+      group.createdAtUtcMinute * 60000000;
+
+  void scheduleSync(GroupId group) {
+    if (_closing || demo) return;
+    _syncTimers.remove(group)?.cancel();
+    _syncTimers[group] = Timer(const Duration(milliseconds: 500), () async {
+      _syncTimers.remove(group);
+      try {
+        if ((await relays(group)).isEmpty || _closing) return;
+        if (_syncing.containsKey(group)) {
+          _syncAgain.add(group);
+        } else {
+          await synchronize(group);
+        }
+      } on Object {
+        // Local changes remain durable; the next open/write can retry.
+      }
+    });
+  }
 
   Future<GroupProjection> project(GroupId group) async =>
       projectJournal(group, await ledger.readOps(group));
@@ -149,6 +261,8 @@ final class GroupWorkspace {
     required Currency currency,
     required AccountingPolicy policy,
     bool bindAllMembers = false,
+    bool reserveSlots = false,
+    bool startInSats = false,
     Future<void> Function()? yieldToUi,
   }) => _serial(() async {
     if (title.trim().isEmpty ||
@@ -169,17 +283,17 @@ final class GroupWorkspace {
     try {
       for (final member in bindAllMembers ? charter : charter.take(1)) {
         if (yieldToUi != null) await yieldToUi();
-        authors[member.id] = _newSigningIdentity();
+        authors[member.id] = await runLedgerWork(_newSigningIdentity);
       }
       for (final member in charter.skip(1)) {
-        if (bindAllMembers) break;
+        if (bindAllMembers || !reserveSlots) break;
         if (yieldToUi != null) await yieldToUi();
-        claims[member.id] = _newSigningIdentity();
+        claims[member.id] = await runLedgerWork(_newSigningIdentity);
       }
       if (yieldToUi != null) await yieldToUi();
       final author = authors[charter.first.id]!;
       final hlc = CoarseHlc(nowMinute, 0);
-      final genesis = LedgerOpCodec.sign(
+      final genesis = await _sign(
         hlc: hlc,
         secretKey32: author.secret,
         payload: GroupCreated(
@@ -203,7 +317,7 @@ final class GroupWorkspace {
         groupTitle: title.trim(),
         members: charter,
         genesis: genesis,
-        relays: const [],
+        relays: defaultRelays,
       );
       for (final item in authors.entries) {
         await secrets.write(
@@ -222,7 +336,16 @@ final class GroupWorkspace {
         );
       }
       await _write(invite.groupId, 'me', charter.first.id.value);
+      if (startInSats) await _write(invite.groupId, 'startInSats', true);
       await invite.join(ledger, keys);
+      if (defaultRelays.isNotEmpty) {
+        await _write(
+          invite.groupId,
+          'relays',
+          defaultRelays.map((uri) => uri.toString()).toList(),
+        );
+      }
+      scheduleSync(invite.groupId);
       _changes.add(invite.groupId);
       return invite.groupId;
     } finally {
@@ -259,10 +382,11 @@ final class GroupWorkspace {
         }
         _changes.add(group);
       });
-      await synchronizeForClaim(group);
       if (target != null && claimSecret != null) {
+        if (invite.relays.isNotEmpty) await synchronizeForClaim(group);
         await _serial(() => _claim(group, target, claimSecret: claimSecret));
       }
+      scheduleSync(group);
       return group;
     } finally {
       claimSecret?.fillRange(0, claimSecret.length, 0);
@@ -280,17 +404,18 @@ final class GroupWorkspace {
     final projection = await project(group);
     final spec = projection.members[member];
     if (spec == null) throw const FormatException('Unknown member');
+    final current = await boundMember(group, projection);
+    if (current == member || (current != null && claimSecret != null)) return;
+    if (current != null) {
+      throw const FormatException('This device already has a place');
+    }
     final publicKey = await memberPublicKey(group, member);
     // A targeted invitation must not replace this device's existing identity
     // in the group, or reclaim a place already rotated on another device.
     var rotate = false;
     if (claimSecret != null) {
-      final current = await boundMember(group, projection);
-      if (current != null) return;
       if (spec.authorXOnlyPubkeyHex != publicKey) {
-        final claimKey = encodeLowerHex(
-          const Secp256k1Adapter().deriveXOnlyPubkey(claimSecret),
-        );
+        final claimKey = await _publicKey(claimSecret);
         if (spec.claimXOnlyPubkeyHex != claimKey) return;
         rotate = true;
       }
@@ -311,6 +436,7 @@ final class GroupWorkspace {
         member: member,
         projection: projection,
         signingKey: claimSecret,
+        notify: false,
       );
       if (rotate) {
         await discardClaimKeys(group, await project(group));
@@ -323,6 +449,7 @@ final class GroupWorkspace {
       await secrets.delete(_entry(group, 'pendingMember'));
     }
     _changes.add(group);
+    scheduleSync(group);
   }
 
   Future<MemberId?> currentMember(GroupId group) async =>
@@ -330,6 +457,9 @@ final class GroupWorkspace {
         final String id => MemberId(id),
         _ => null,
       };
+
+  Future<bool> startsInSats(GroupId group) async =>
+      await _read(group, 'startInSats') == true;
 
   Future<MemberId?> boundMember(
     GroupId group,
@@ -358,9 +488,47 @@ final class GroupWorkspace {
         return '${requested.value} $key';
       });
 
-  Future<Uint8List> _author(GroupId group, MemberId member) async =>
-      await secrets.read(_entry(group, 'author/${member.value}')) ??
-      (await keys.getOrCreateMemberAuthorKeypair(group, member)).secretKey32;
+  Future<Uint8List> _author(GroupId group, MemberId member) async {
+    final entry = _entry(group, 'author/${member.value}');
+    final existing = await secrets.read(entry);
+    if (existing != null) return existing;
+    // Preserve installations that used the key manager's original entry.
+    final pairEntry = 'author.v1/${group.toHex()}/${member.value}';
+    final legacy = await secrets.read(pairEntry);
+    if (legacy != null) {
+      try {
+        if (legacy.length != 64) throw StateError('Invalid legacy keypair');
+        final scalar = Uint8List.sublistView(legacy, 0, 32);
+        final publicKey = encodeLowerHex(Uint8List.sublistView(legacy, 32));
+        final fingerprint = Bytes32.sha256(scalar);
+        if (_authorPublicKeys[(group, member)] != (fingerprint, publicKey) &&
+            await _publicKey(scalar) != publicKey) {
+          throw StateError('Invalid legacy keypair');
+        }
+        _authorPublicKeys[(group, member)] = (fingerprint, publicKey);
+        return Uint8List.fromList(scalar);
+      } finally {
+        legacy.fillRange(0, legacy.length, 0);
+      }
+    }
+    final fresh = await runLedgerWork(_newSigningIdentity);
+    final pair = Uint8List(64)
+      ..setRange(0, 32, fresh.secret)
+      ..setRange(32, 64, decodeLowerHex(fresh.publicKey, length: 32));
+    try {
+      if (await secrets.writeIfAbsent(pairEntry, pair)) {
+        _authorPublicKeys[(group, member)] = (
+          Bytes32.sha256(fresh.secret),
+          fresh.publicKey,
+        );
+        return Uint8List.fromList(fresh.secret);
+      }
+      return await _author(group, member);
+    } finally {
+      pair.fillRange(0, pair.length, 0);
+      fresh.secret.fillRange(0, fresh.secret.length, 0);
+    }
+  }
 
   Future<String?> authorPublicKey(GroupId group) async {
     final member = await currentMember(group);
@@ -377,9 +545,7 @@ final class GroupWorkspace {
           when saved == fingerprint) {
         return publicKey;
       }
-      final publicKey = encodeLowerHex(
-        const Secp256k1Adapter().deriveXOnlyPubkey(private),
-      );
+      final publicKey = await _publicKey(private);
       _authorPublicKeys[id] = (fingerprint, publicKey);
       return publicKey;
     } finally {
@@ -387,12 +553,91 @@ final class GroupWorkspace {
     }
   }
 
+  Future<MemberId> addOpenMember(GroupId group, String displayName) =>
+      _serial(() async {
+        final projection = await project(group);
+        final actor = await boundMember(group, projection);
+        if (actor == null) throw StateError('Select a member first');
+        final id = _unusedMember(projection);
+        await _writeAlias(
+          group,
+          projection,
+          actor,
+          LedgerMemberSpec(id: id),
+          displayName,
+        );
+        return id;
+      });
+
+  Future<String> requestNamedSlot(GroupId group, String displayName) =>
+      _serial(() async {
+        final name = displayName.trim();
+        if (name.isEmpty || !FieldOpening.isAllowedValue(name)) {
+          throw const FormatException('Invalid member name');
+        }
+        final id = _unusedMember(await project(group));
+        final key = await memberPublicKey(group, id);
+        await _write(group, 'pendingMember', id.value);
+        await _write(group, 'pendingDisplayName', name);
+        return '${id.value} $key $name';
+      });
+
+  MemberId _unusedMember(GroupProjection projection) {
+    MemberId id;
+    do {
+      id = MemberId(
+        'm${BigInt.parse(encodeLowerHex(randomBytes(16)), radix: 16)}',
+      );
+    } while (projection.members.containsKey(id));
+    return id;
+  }
+
+  Future<void> renameMember(
+    GroupId group,
+    MemberId member,
+    String newDisplayName,
+  ) => _serial(() async {
+    final projection = await project(group);
+    final actor = await boundMember(group, projection);
+    final spec = projection.members[member];
+    if (actor == null || spec == null) throw StateError('Unknown member');
+    await _writeAlias(group, projection, actor, spec, newDisplayName);
+  });
+
+  Future<void> _writeAlias(
+    GroupId group,
+    GroupProjection projection,
+    MemberId actor,
+    LedgerMemberSpec spec,
+    String displayName,
+  ) async {
+    final name = displayName.trim();
+    if (name.isEmpty) throw const FormatException('Empty member name');
+    final opening = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.memberAlias,
+      value: name,
+    );
+    await _append(
+      group,
+      MemberUpserted(
+        member: spec,
+        aliasCommitmentHex: await CommitmentManager.computeCommitmentHex(
+          opening,
+        ),
+      ),
+      member: actor,
+      projection: projection,
+      openings: {CommitmentFieldId.memberAlias: opening},
+    );
+  }
+
   /// Only the current key of the charter creator can authorize a new slot.
   Future<void> authorizeMember(
     GroupId group,
     MemberId member,
-    String publicKey,
-  ) => _serial(() async {
+    String publicKey, {
+    String? displayName,
+  }) => _serial(() async {
     decodeLowerHex(publicKey, length: 32);
     final projection = await project(group);
     final genesis = projection.genesis;
@@ -416,6 +661,16 @@ final class GroupWorkspace {
     )) {
       throw StateError('This signing key is already bound');
     }
+    if (displayName != null) {
+      await _writeAlias(
+        group,
+        projection,
+        creator.id,
+        LedgerMemberSpec(id: member, authorXOnlyPubkeyHex: publicKey),
+        displayName,
+      );
+      return;
+    }
     await _append(
       group,
       MemberUpserted(
@@ -431,15 +686,33 @@ final class GroupWorkspace {
     LedgerOpPayload payload, {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
     MemberId? demoAuthor,
+    GroupProjection? expenseFrontier,
+    CoarseHlc? expenseClock,
   }) => _serial(() async {
+    final projection = await project(group);
     final member = demoAuthor ?? await currentMember(group);
     if (member == null) throw StateError('Select a member before writing');
+    if (payload case ExpenseUpdated(
+      :final targetExpenseOpId,
+      :final replacesOpId,
+    )) {
+      final expense = projection.expenses
+          .where((item) => item.rootOpId == targetExpenseOpId)
+          .firstOrNull;
+      if (expense?.effectiveOpId != replacesOpId) {
+        throw const StaleExpenseEdit();
+      }
+    }
+    if (expenseFrontier != null && !identical(expenseFrontier, projection)) {
+      throw const ExpenseFrontierChanged();
+    }
     return _append(
       group,
       payload,
       member: member,
-      projection: await project(group),
+      projection: projection,
       openings: openings,
+      clockOverride: expenseClock,
     );
   });
 
@@ -450,20 +723,15 @@ final class GroupWorkspace {
     required GroupProjection projection,
     Map<CommitmentFieldId, FieldOpening> openings = const {},
     Uint8List? signingKey,
+    CoarseHlc? clockOverride,
+    bool notify = true,
   }) async {
-    final parents = projection.appliedTips;
-    final localClock = CoarseHlc(nowMinute, 0);
-    final projectedClock = projection.maxAppliedClock;
-    final maxClock =
-        projectedClock != null && projectedClock.compareTo(localClock) > 0
-        ? projectedClock
-        : localClock;
     final key = signingKey ?? await _author(group, member);
     try {
-      final op = LedgerOpCodec.sign(
+      final op = await _sign(
         groupId: group,
-        causalParents: parents,
-        hlc: maxClock.tick(nowMinute),
+        causalParents: projection.appliedTips,
+        hlc: clockOverride ?? nextClock(projection),
         secretKey32: key,
         payload: payload,
       );
@@ -484,23 +752,59 @@ final class GroupWorkspace {
           spec?.authorXOnlyPubkeyHex != op.authorXOnlyPubkeyHex) {
         throw StateError('Select a member bound to this signing key');
       }
+      if (payload case ExpenseUpdated(
+        :final targetExpenseOpId,
+        :final replacesOpId,
+      )) {
+        final latest = await project(group);
+        final expense = latest.expenses
+            .where((item) => item.rootOpId == targetExpenseOpId)
+            .firstOrNull;
+        if (expense?.effectiveOpId != replacesOpId) {
+          throw const StaleExpenseEdit();
+        }
+      }
       await ledger.append(op, openings: openings);
-      _changes.add(group);
+      if (notify) {
+        _changes.add(group);
+        scheduleSync(group);
+      }
       return op;
     } finally {
       key.fillRange(0, key.length, 0);
     }
   }
 
-  Future<Map<MemberId, String>> names(GroupId group) async {
-    final local = await ledger.readLocalGroup(group);
+  CoarseHlc nextClock(GroupProjection projection) {
+    final now = nowMinute;
+    final local = CoarseHlc(now, 0);
+    final remote = projection.maxAppliedClock;
+    return (remote != null && remote.compareTo(local) > 0 ? remote : local)
+        .tick(now);
+  }
+
+  Future<Map<MemberId, String>> names(
+    GroupId group, {
+    LocalLedgerGroup? local,
+    List<StoredLedgerOp>? rows,
+    GroupProjection? projection,
+  }) async {
+    local ??= await ledger.readLocalGroup(group);
     if (local == null) return {};
+    rows ??= await ledger.readOps(group);
+    projection ??= projectJournal(group, rows);
     final data = jsonDecode(local.charterJson);
+    final aliases = {
+      for (final row in rows)
+        row.op.opId: row.openings[CommitmentFieldId.memberAlias]?.value,
+    };
     return {
       if (data case {'members': final List<Object?> members})
         for (final member in members)
           if (member case [final String id, int _, final String name])
             MemberId(id): name,
+      for (final entry in projection.aliasSourceOpByMember.entries)
+        entry.key: ?aliases[entry.value],
     };
   }
 
@@ -533,6 +837,7 @@ final class GroupWorkspace {
           normalized.map((url) => url.toString()).toList(),
         );
         _changes.add(group);
+        scheduleSync(group);
       });
 
   Future<GroupSyncEngine> _engine(GroupId group) async {
@@ -575,6 +880,7 @@ final class GroupWorkspace {
           }
         } finally {
           _syncing.remove(group);
+          if (_syncAgain.remove(group)) scheduleSync(group);
           // The pull may have merged a claim even if the publish failed.
           if (started && !_closing) _changes.add(group);
         }
@@ -657,9 +963,7 @@ final class GroupWorkspace {
         final current = await project(group);
         if (slotClaim == null ||
             current.members[targetMemberId]?.claimXOnlyPubkeyHex !=
-                encodeLowerHex(
-                  const Secp256k1Adapter().deriveXOnlyPubkey(slotClaim),
-                )) {
+                await _publicKey(slotClaim)) {
           throw StateError('No unclaimed reservation for this member');
         }
       }
@@ -712,6 +1016,7 @@ final class GroupWorkspace {
         await (await _backupCodec(group))
             .importAndMerge(bytes, groupId: group, ledger: ledger);
         _changes.add(group);
+        scheduleSync(group);
       });
 
   Future<BagatelleBackupCodec> _backupCodec(GroupId group) async {
@@ -735,6 +1040,10 @@ final class GroupWorkspace {
 
   Future<void> dispose() async {
     _closing = true;
+    for (final timer in _syncTimers.values) {
+      timer.cancel();
+    }
+    _syncTimers.clear();
     await _tail;
     for (final group in _channels.keys.toList()) {
       await _closeEngine(group);
@@ -742,6 +1051,65 @@ final class GroupWorkspace {
     _projections.clear();
     _authorPublicKeys.clear();
     await _changes.close();
+  }
+}
+
+final class StaleExpenseEdit implements Exception {
+  const StaleExpenseEdit();
+}
+
+final class ExpenseFrontierChanged implements Exception {
+  const ExpenseFrontierChanged();
+}
+
+Future<SignedLedgerOp> _sign({
+  GroupId? groupId,
+  Iterable<OpId> causalParents = const [],
+  required CoarseHlc hlc,
+  required LedgerOpPayload payload,
+  required Uint8List secretKey32,
+}) {
+  final input = (
+    groupId,
+    causalParents.toList(),
+    hlc,
+    payload,
+    Uint8List.fromList(secretKey32),
+  );
+  return runLedgerWork(() => _signLedger(input)).whenComplete(() {
+    input.$5.fillRange(0, input.$5.length, 0);
+  });
+}
+
+SignedLedgerOp _signLedger(
+  (GroupId?, List<OpId>, CoarseHlc, LedgerOpPayload, Uint8List) input,
+) {
+  final key = input.$5;
+  try {
+    return LedgerOpCodec.sign(
+      groupId: input.$1,
+      causalParents: input.$2,
+      hlc: input.$3,
+      payload: input.$4,
+      secretKey32: key,
+    );
+  } finally {
+    key.fillRange(0, key.length, 0);
+  }
+}
+
+Future<String> _publicKey(Uint8List private) {
+  final copy = Uint8List.fromList(private);
+  return runLedgerWork(() => _derivePublicKey(copy)).whenComplete(() {
+    copy.fillRange(0, copy.length, 0);
+  });
+}
+
+String _derivePublicKey(Uint8List secret) {
+  try {
+    return encodeLowerHex(const Secp256k1Adapter().deriveXOnlyPubkey(secret));
+  } finally {
+    secret.fillRange(0, secret.length, 0);
   }
 }
 

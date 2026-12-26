@@ -40,7 +40,7 @@ extension _Onboarding on _GroupScreenState {
   Future<void> _switcher(BuildContext context) async {
     final action = await _listSheet<Object>(
       context,
-      'Mes groupes',
+      'Tous mes groupes',
       (sheet) => [
         for (final group in _groups)
           KitTextControl(
@@ -49,7 +49,7 @@ extension _Onboarding on _GroupScreenState {
           ),
         if (!widget.readOnly) ...[
           KitTextControl(
-            '+ Créer un groupe',
+            '+ Nouveau groupe',
             onTap: () => Navigator.pop(sheet, 'create'),
           ),
           KitTextControl(
@@ -106,23 +106,24 @@ extension _Onboarding on _GroupScreenState {
   }
 
   Future<void> _joinGroup(BuildContext context) async {
-    var fragment = await _textSheet(
+    final fragment = await _textSheet(
       context,
       'Rejoindre sans compte',
       'Lien ou fragment d’invitation',
       'Rejoindre',
       emptyError: "Colle un lien d'invitation #bagatelle=… avant de continuer.",
     );
-    if (fragment == null || !mounted) return;
+    if (fragment == null || !context.mounted) return;
+    await _openInvite(context, fragment);
+  }
+
+  Future<void> _openInvite(BuildContext context, String fragment) async {
     try {
-      final joining = workspace.join(fragment);
-      fragment = null;
-      final id = await joining;
+      final id = await workspace.join(fragment);
       await _select(id);
-      _startSync(id);
       if (!context.mounted) return;
       if (_data case final data? when data.me == null) {
-        await _claimSheet(context, data, alreadySynchronized: true);
+        await _claimSheet(context, data);
       }
     } on Object {
       _feedback('Invitation invalide ou incompatible avec cet espace.');
@@ -132,85 +133,119 @@ extension _Onboarding on _GroupScreenState {
   Future<void> _claimSheet(
     BuildContext context,
     _GroupData data, {
-    bool alreadySynchronized = false,
+    bool addExpenseAfter = false,
   }) async {
+    if (_claimOpen) return;
+    _claimOpen = true;
+    try {
+      await _chooseIdentity(context, data, addExpenseAfter);
+    } finally {
+      _claimOpen = false;
+    }
+  }
+
+  Future<void> _chooseIdentity(
+    BuildContext context,
+    _GroupData data,
+    bool addExpenseAfter,
+  ) async {
     final group = data.local.groupId;
     final selected = await _listSheet<Object>(
       context,
-      'Choisir ma place',
+      'Qui êtes-vous ?',
       (sheet) => [
-        _SheetLoad<List<MemberId>?>(
-          loading: 'Synchronisation en cours…',
-          error: 'Impossible de lire les places. Ferme puis réessaie.',
-          load: () async {
-            if (!alreadySynchronized) {
-              await workspace.synchronizeForClaim(group);
-            }
-            final projection = await workspace.project(group);
-            if (await workspace.boundMember(group, projection) != null) {
-              if (mounted && _group == group) await _refresh();
-              return null;
-            }
-            final pending = await workspace.pendingMember(group);
-            final pendingKey = pending == null
-                ? null
-                : await workspace.memberPublicKey(group, pending);
-            return [
-              for (final member in projection.members.values)
-                if ((member.authorXOnlyPubkeyHex == null &&
-                        member.claimXOnlyPubkeyHex == null) ||
-                    (member.id == pending &&
-                        member.authorXOnlyPubkeyHex == pendingKey))
-                  member.id,
-            ];
+        StreamBuilder<GroupId>(
+          stream: workspace.changes.where((id) => id == group),
+          builder: (_, snapshot) {
+            if (!snapshot.hasData) return _identityChoices(sheet, data);
+            return FutureBuilder(
+              future: _availableIdentities(group),
+              builder: (_, available) => _identityButtons(
+                sheet,
+                available.data ?? _openIdentities(data),
+              ),
+            );
           },
-          ready: (members) => members == null
-              ? const Text('Ta place est déjà confirmée.')
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Choisis ta place dans le groupe. Aucun compte nécessaire.',
-                    ),
-                    for (final member in members)
-                      KitTextControl(
-                        _name(member),
-                        onTap: () => Navigator.pop(sheet, member),
-                      ),
-                    if (members.isEmpty)
-                      const Text(
-                        'Aucune place libre. Demande au créateur du groupe.',
-                      ),
-                    KitTextControl(
-                      'Demander une nouvelle place',
-                      onTap: () => Navigator.pop(sheet, 'new'),
-                    ),
-                  ],
-                ),
         ),
       ],
     );
     if (!mounted || _group != group) return;
     if (selected case final MemberId member) {
-      await _act(() => workspace.claim(group, member));
+      try {
+        await workspace.claim(group, member);
+        await _refresh();
+        if (addExpenseAfter && context.mounted) {
+          if (_data case final latest? when latest.me != null) {
+            await _expenseSheet(context, latest);
+          }
+        }
+      } on Object {
+        _feedback(
+          'Cette place n’est plus disponible. Choisis une autre place.',
+        );
+      }
     } else if (selected == 'new') {
+      if (!context.mounted) return;
+      final name = await _textSheet(
+        context,
+        'Ajouter mon prénom',
+        'Ton prénom',
+        'Continuer',
+      );
+      if (name == null) return;
       await _act(
         () async {
-          final latest = await workspace.project(group);
-          final highest = latest.members.keys.fold(
-            BigInt.zero,
-            (max, member) => member.index > max ? member.index : max,
-          );
-          final request = await workspace.requestNewSlot(
-            group,
-            MemberId('m${highest + BigInt.one}'),
-          );
+          final request = await workspace.requestNamedSlot(group, name);
           await io.copy(request);
         },
-        done: 'Demande copiée. Envoie-la au créateur pour autoriser ta nouvelle place.',
+        done: 'Demande copiée. Envoie-la au créateur pour autoriser ta place.',
       );
     }
   }
+
+  Map<MemberId, String> _openIdentities(_GroupData data) => {
+    for (final member in data.projection.members.values)
+      if (member.authorXOnlyPubkeyHex == null &&
+          member.claimXOnlyPubkeyHex == null)
+        member.id: data.names[member.id] ?? member.id.value,
+  };
+
+  Future<Map<MemberId, String>> _availableIdentities(GroupId group) async {
+    final projection = await workspace.project(group);
+    final names = await workspace.names(group, projection: projection);
+    final pending = await workspace.pendingMember(group);
+    return {
+      for (final member in projection.members.values)
+        if ((member.authorXOnlyPubkeyHex == null &&
+                member.claimXOnlyPubkeyHex == null) ||
+            (member.id == pending &&
+                member.authorXOnlyPubkeyHex ==
+                    await workspace.memberPublicKey(group, member.id)))
+          member.id: names[member.id] ?? member.id.value,
+    };
+  }
+
+  Widget _identityChoices(BuildContext sheet, _GroupData data) => FutureBuilder(
+    future: _availableIdentities(data.local.groupId),
+    builder: (_, available) =>
+        _identityButtons(sheet, available.data ?? _openIdentities(data)),
+  );
+
+  Widget _identityButtons(BuildContext sheet, Map<MemberId, String> choices) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final entry in choices.entries)
+            KitTextControl(
+              entry.value,
+              onTap: () => Navigator.pop(sheet, entry.key),
+            ),
+          KitTextControl(
+            '+ Ajouter mon prénom',
+            onTap: () => Navigator.pop(sheet, 'new'),
+          ),
+        ],
+      );
 
   Future<String?> _textSheet(
     BuildContext context,
@@ -238,6 +273,8 @@ class _TextForm extends StatefulWidget {
     this.paste,
     this.emptyError,
     this.autofocus = false,
+    this.initial = '',
+    this.validate,
   });
   final String heading;
   final String label;
@@ -245,13 +282,15 @@ class _TextForm extends StatefulWidget {
   final Future<String?> Function()? paste;
   final String? emptyError;
   final bool autofocus;
+  final String initial;
+  final String? Function(String)? validate;
 
   @override
   State<_TextForm> createState() => _TextFormState();
 }
 
 class _TextFormState extends State<_TextForm> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initial);
   String? _error;
 
   void _clearError() {
@@ -310,6 +349,10 @@ class _TextFormState extends State<_TextForm> {
                       );
                       return;
                     }
+                    if (widget.validate?.call(text) case final error?) {
+                      setState(() => _error = error);
+                      return;
+                    }
                     Navigator.pop(context, text);
                   },
                 ),
@@ -338,40 +381,45 @@ class _CreateGroupForm extends StatefulWidget {
 
 class _CreateGroupFormState extends State<_CreateGroupForm> {
   final _title = TextEditingController();
-  final _members = [TextEditingController(), TextEditingController()];
-  final _weights = [1, 1];
+  final _me = TextEditingController();
+  final _member = TextEditingController();
+  final _memberFocus = FocusNode();
+  final _members = <String>[];
   Currency _currency = Currency.eur;
   AccountingPolicy _policy = AccountingPolicy.twoPocketFiatPreserved;
-  int _step = 0;
+  bool _currencyOpen = false;
+  bool _advanced = false;
   bool _saving = false;
   String? _error;
 
   @override
   void dispose() {
     _title.dispose();
-    for (final member in _members) {
-      member.dispose();
-    }
+    _me.dispose();
+    _member.dispose();
+    _memberFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _next() async {
+  void _addMember() {
+    final name = _member.text.trim();
+    if (!_saving && name.isNotEmpty && _members.length < 15) {
+      setState(() => _members.add(name));
+      _member.clear();
+    }
+  }
+
+  Future<void> _save() async {
     if (_saving) return;
-    if (_step == 0 && _title.text.trim().isEmpty) {
+    if (_title.text.trim().isEmpty) {
       setState(() => _error = 'Donne un nom au groupe.');
       return;
     }
-    if (_step == 1 && _members.first.text.trim().isEmpty) {
+    if (_me.text.trim().isEmpty) {
       setState(() => _error = 'Indique au moins ton prénom.');
       return;
     }
-    if (_step < 2) {
-      setState(() {
-        _step++;
-        _error = null;
-      });
-      return;
-    }
+    _addMember();
     setState(() {
       _saving = true;
       _error = null;
@@ -379,18 +427,16 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
     FocusScope.of(context).unfocus();
     try {
       await WidgetsBinding.instance.endOfFrame;
-      await Future<void>.delayed(const Duration(milliseconds: 16));
       if (!mounted) return;
       final group = await widget.workspace.create(
         title: _title.text,
         members: [
-          for (final (i, member) in _members.indexed)
-            if (member.text.trim().isNotEmpty)
-              (name: member.text, weight: _weights[i]),
+          (name: _me.text, weight: 1),
+          for (final member in _members) (name: member, weight: 1),
         ],
-        currency: _currency,
+        currency: _currency == Currency.sats ? Currency.eur : _currency,
+        startInSats: _currency == Currency.sats,
         policy: _policy,
-        yieldToUi: () => Future<void>.delayed(const Duration(milliseconds: 16)),
       );
       if (mounted) widget.created(group);
     } on Object {
@@ -404,42 +450,37 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope<GroupId>(
-    canPop: _step == 0 && !_saving,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_saving && _step > 0) {
-        setState(() {
-          _step--;
-          _error = null;
-        });
-      }
-    },
-    child: _buildForm(context),
-  );
+  Widget build(BuildContext context) =>
+      PopScope<GroupId>(canPop: !_saving, child: _buildForm(context));
 
   Widget _buildForm(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
     child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.69,
+      height: MediaQuery.sizeOf(context).height * 0.82,
       child: Column(
         children: [
           KitSheetHeader(
-            title: 'Nouveau groupe · ${_step + 1}/3',
-            onDismiss: widget.dismiss,
-            onBack: _step == 0
-                ? null
-                : () => setState(() {
-                    _step--;
-                    _error = null;
-                  }),
+            title: 'Nouveau groupe',
+            onDismiss: () {
+              if (!_saving) widget.dismiss();
+            },
           ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (_step == 0) ...[
-                  KitTextInput(controller: _title, label: 'Nom du groupe'),
-                  const Text('Devise du groupe'),
+                const Text('Nom du groupe'),
+                KitTextInput(
+                  controller: _title,
+                  label: 'Par ex : Week-end Lyon',
+                  autofocus: true,
+                ),
+                KitTextControl(
+                  'Devise : ${_currency == Currency.sats ? 'sats' : _currency.code}',
+                  trailing: KitChevronIcon(up: _currencyOpen),
+                  onTap: () => setState(() => _currencyOpen = !_currencyOpen),
+                ),
+                if (_currencyOpen)
                   Wrap(
                     children: [
                       for (final currency in [
@@ -449,47 +490,63 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                         Currency.chf,
                         Currency.crc,
                         Currency.gbp,
+                        Currency.sats,
                       ])
                         KitTextControl(
-                          currency.code,
+                          currency == Currency.sats ? 'sats' : currency.code,
+                          trailing: currency == Currency.sats
+                              ? const KitBitcoinGlyph(fontSize: 14)
+                              : null,
                           selected: _currency == currency,
-                          onTap: () => setState(() => _currency = currency),
+                          onTap: () => setState(() {
+                            _currency = currency;
+                            _currencyOpen = false;
+                          }),
                         ),
                     ],
                   ),
-                ],
-                if (_step == 1) ...[
-                  for (final (i, member) in _members.indexed)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: KitTextInput(
-                            controller: member,
-                            label: i == 0 ? 'Ton prénom' : 'Prénom ${i + 1}',
-                          ),
+                const Text('Participants'),
+                KitTextInput(controller: _me, label: 'Ton prénom'),
+                Wrap(
+                  children: [
+                    for (final (index, name) in _members.indexed)
+                      KitTextControl(
+                        '$name ×',
+                        label: 'Retirer $name',
+                        onTap: () => setState(() => _members.removeAt(index)),
+                      ),
+                  ],
+                ),
+                if (_members.length < 15)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: CallbackShortcuts(
+                          bindings: {
+                            const SingleActivator(LogicalKeyboardKey.enter):
+                                _addMember,
+                            const SingleActivator(
+                              LogicalKeyboardKey.numpadEnter,
+                            ): _addMember,
+                          },
+                          child: _memberInput(context),
                         ),
-                        KitTextControl(
-                          '${_weights[i]}×',
-                          onTap: () =>
-                              setState(() => _weights[i] = 3 - _weights[i]),
-                        ),
-                      ],
-                    ),
-                  if (_members.length < 16)
-                    KitTextControl(
-                      '+ Ajouter une personne',
-                      onTap: () => setState(() {
-                        _members.add(TextEditingController());
-                        _weights.add(1);
-                      }),
-                    ),
-                ],
-                if (_step == 2) ...[
-                  const Text(
-                    'La règle de calcul ne peut plus être changée ensuite.',
+                      ),
+                      KitTextControl(
+                        '+',
+                        label: 'Ajouter le participant',
+                        onTap: _addMember,
+                      ),
+                    ],
                   ),
+                KitTextControl(
+                  'Comptabilité : ${_policy == AccountingPolicy.twoPocketFiatPreserved ? 'Fiat préservé (défaut)' : 'Standard sats à T0'}',
+                  trailing: KitChevronIcon(up: _advanced),
+                  onTap: () => setState(() => _advanced = !_advanced),
+                ),
+                if (_advanced) ...[
                   KitTextControl(
-                    'Deux poches · Fiat préservé',
+                    'Fiat préservé',
                     selected:
                         _policy == AccountingPolicy.twoPocketFiatPreserved,
                     onTap: () => setState(
@@ -497,7 +554,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                     ),
                   ),
                   KitTextControl(
-                    'Étalon sats · Cours figé à T0',
+                    'Standard sats à T0',
                     selected: _policy == AccountingPolicy.satsStandardAtT0,
                     onTap: () => setState(
                       () => _policy = AccountingPolicy.satsStandardAtT0,
@@ -512,13 +569,56 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
           if (_saving)
             Semantics(liveRegion: true, child: const Text('Création…')),
           KitTextControl(
-            _step < 2 ? 'Continuer' : 'Créer le groupe',
+            'Créer le groupe',
             primary: true,
             busy: _saving,
-            onTap: _next,
+            onTap: _save,
           ),
         ],
       ),
     ),
   );
+
+  Widget _memberInput(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return Semantics(
+      label: 'Ajouter un participant',
+      child: SizedBox(
+        height: 48,
+        child: Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _member,
+              builder: (_, value, _) => value.text.isEmpty
+                  ? IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            'Ajouter un participant',
+                            style: type.caption,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: EditableText(
+                controller: _member,
+                focusNode: _memberFocus,
+                style: type.body,
+                cursorColor: type.colors.ink,
+                backgroundCursorColor: type.colors.secondary,
+                textInputAction: TextInputAction.done,
+                onEditingComplete: _addMember,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

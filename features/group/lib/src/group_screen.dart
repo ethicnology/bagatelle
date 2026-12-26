@@ -185,6 +185,7 @@ class GroupScreen extends StatefulWidget {
     required this.workspace,
     this.initialGroup,
     this.consumeInitialFragment,
+    this.invitationRevision = 0,
     this.onPrototype,
     this.onExitPrototype,
     this.insecureBrowser = false,
@@ -197,6 +198,7 @@ class GroupScreen extends StatefulWidget {
   final GroupWorkspace workspace;
   final GroupId? initialGroup;
   final String? Function()? consumeInitialFragment;
+  final int invitationRevision;
   final VoidCallback? onPrototype;
   final VoidCallback? onExitPrototype;
   final bool insecureBrowser;
@@ -238,7 +240,15 @@ class _GroupScreenState extends State<GroupScreen> {
   Timer? _maintenance;
   bool _backfilling = false;
   bool _backfillAgain = false;
-  int _refreshSerial = 0;
+  Future<void>? _refreshing;
+  bool _refreshAgain = false;
+  bool _claimOpen = false;
+  Timer? _toast;
+  final _search = TextEditingController();
+  MemberId? _filterMember;
+  KitCategoryKind? _filterCategory;
+  final _quickWrites = <Object>{};
+  final _pendingTransfers = <Object, (GroupProjection, SuggestedTransfer)>{};
 
   @override
   void initState() {
@@ -263,33 +273,49 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _start() async {
+    var joiningGroup = false;
     try {
       if (_joinInitialFragment() case final joining?) {
         final group = await joining;
         if (!mounted) return;
         _group = group;
-        _startSync(group);
+        joiningGroup = true;
+      } else {
+        _group ??= await workspace.lastActiveGroup();
       }
     } on Object {
       if (!mounted) return;
       _message = 'Invitation invalide ou incompatible avec cet espace.';
     }
     await _refresh();
+    if (!mounted || widget.readOnly) return;
+    if (_data case final data?) {
+      _activate(data.local.groupId);
+      if (joiningGroup && data.me == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _group == data.local.groupId) {
+            unawaited(_claimSheet(context, _data ?? data));
+          }
+        });
+      }
+    }
   }
 
-  void _startSync(GroupId id) {
-    unawaited(
-      workspace
-          .synchronize(id)
-          .then<void>(
-            (_) {},
-            onError: (Object _) {
-              _feedback(
-                'Synchronisation indisponible. Réessayez dans les réglages.',
-              );
-            },
-          ),
-    );
+  @override
+  void didUpdateWidget(GroupScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.invitationRevision != oldWidget.invitationRevision) {
+      final fragment = widget.readOnly
+          ? null
+          : widget.consumeInitialFragment?.call();
+      if (fragment != null) unawaited(_openInvite(context, fragment));
+    }
+  }
+
+  void _activate(GroupId group) {
+    if (!widget.readOnly && !workspace.demo) {
+      unawaited(workspace.activate(group).catchError((Object _) {}));
+    }
   }
 
   Future<void> _select(GroupId? id) async {
@@ -301,16 +327,36 @@ class _GroupScreenState extends State<GroupScreen> {
       _tab = KitTab.expenses;
       _loading = id != null;
       _message = null;
+      _search.clear();
+      _filterMember = null;
+      _filterCategory = null;
     });
+    if (id != null) _activate(id);
     await _refresh();
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() {
+    _refreshAgain = true;
+    return _refreshing ??= _drainRefresh();
+  }
+
+  Future<void> _drainRefresh() async {
+    try {
+      await Future<void>.value();
+      while (mounted && _refreshAgain) {
+        _refreshAgain = false;
+        await _refreshOnce();
+      }
+    } finally {
+      _refreshing = null;
+    }
+  }
+
+  Future<void> _refreshOnce() async {
     if (!mounted) return;
-    final serial = ++_refreshSerial;
-    final groups = await workspace.ledger.listGroups();
-    if (!mounted || serial != _refreshSerial) return;
     final id = _group;
+    final groups = await workspace.listGroups();
+    if (!mounted || _group != id) return;
     _GroupData? data;
     if (id != null) {
       final local = await workspace.ledger.readLocalGroup(id);
@@ -327,11 +373,16 @@ class _GroupScreenState extends State<GroupScreen> {
             storedMe != null &&
             boundKey != null &&
             boundKey == await workspace.memberPublicKey(id, storedMe);
-        if (!mounted || serial != _refreshSerial) return;
+        if (!mounted || _group != id) return;
         data = (
           local: local,
           projection: projection,
-          names: await workspace.names(id),
+          names: await workspace.names(
+            id,
+            local: local,
+            rows: rows,
+            projection: projection,
+          ),
           ops: {for (final row in rows) row.op.opId: row},
           me: matches ? storedMe : null,
           lostClaim: storedMe != null && !matches,
@@ -340,12 +391,16 @@ class _GroupScreenState extends State<GroupScreen> {
         );
       }
     }
-    if (!mounted || serial != _refreshSerial) return;
+    if (!mounted || _group != id) return;
     if (_expensesPocket == null && data != null) {
       final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
-      _expensesPocket = fiat;
+      final startsInSats = await workspace.startsInSats(data.local.groupId);
+      if (!mounted || _group != id) return;
+      _expensesPocket = startsInSats ? Pocket.sats : fiat;
       _balance.select(
-        data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
+        startsInSats ||
+                data.created.accountingPolicy ==
+                    AccountingPolicy.satsStandardAtT0
             ? Pocket.sats
             : fiat,
       );
@@ -393,12 +448,12 @@ class _GroupScreenState extends State<GroupScreen> {
               line.t0Rate?.finality != RateFinality.finalized)
             line.opId,
       };
-      for (final row in projection.orderedOps) {
-        if (!pending.contains(row.opId)) continue;
-        final expense = row.payload as ExpenseAdded;
+      for (final row in projection.expenses) {
+        if (!pending.contains(row.effectiveOpId)) continue;
+        final expense = row.expense;
         if (expense.pocket == Pocket.sats ||
             expense.t0Rate?.finality == RateFinality.finalized ||
-            projection.finalizedExpenseRates.containsKey(row.opId)) {
+            projection.finalizedExpenseRates.containsKey(row.effectiveOpId)) {
           continue;
         }
         final quote = await historicalRate(
@@ -411,13 +466,18 @@ class _GroupScreenState extends State<GroupScreen> {
         if (quote?.finality == RateFinality.finalized) {
           final latest = await workspace.project(id);
           if (!mounted || _group != id) return;
-          if (latest.voidedOpIds.contains(row.opId) ||
-              latest.finalizedExpenseRates.containsKey(row.opId)) {
+          if (!latest.expenses.any(
+                (item) => item.effectiveOpId == row.effectiveOpId,
+              ) ||
+              latest.finalizedExpenseRates.containsKey(row.effectiveOpId)) {
             continue;
           }
           await workspace.append(
             id,
-            ExpenseRateFinalized(expenseOpId: row.opId, rateSnapshot: quote!),
+            ExpenseRateFinalized(
+              expenseOpId: row.effectiveOpId,
+              rateSnapshot: quote!,
+            ),
           );
         }
       }
@@ -435,6 +495,8 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void dispose() {
     _maintenance?.cancel();
+    _toast?.cancel();
+    _search.dispose();
     unawaited(_changes.cancel());
     unawaited(_settings.close());
     unawaited(_balance.close());
@@ -447,7 +509,12 @@ class _GroupScreenState extends State<GroupScreen> {
       'Onglet en lecture seule (un autre onglet Bagatelle est ouvert)';
 
   void _feedback(String? text) {
-    if (mounted) setState(() => _message = text);
+    _toast?.cancel();
+    if (!mounted) return;
+    setState(() => _message = text);
+    if (text != null) {
+      _toast = Timer(const Duration(seconds: 5), () => _feedback(null));
+    }
   }
 
   void _change(VoidCallback action) {
@@ -459,7 +526,6 @@ class _GroupScreenState extends State<GroupScreen> {
     try {
       await action();
       if (done != null) {
-        await _refresh();
         _feedback(done);
       }
     } on Object {
@@ -563,67 +629,72 @@ class _GroupScreenState extends State<GroupScreen> {
   );
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => BlocBuilder<GroupSettingsCubit, KitBrightness>(
-    bloc: _settings,
-    builder: (context, brightness) => KitTheme(
-      brightness: brightness,
-      child: Builder(
-        builder: (context) {
-          final type = KitTheme.typeOf(context);
-          final data = _data;
-          return ColoredBox(
-            color: type.colors.field,
-            child: SafeArea(
-              child: DefaultTextStyle(
-                style: type.body,
-                child: Column(
-                  children: [
-                    if (widget.readOnly) ...[
-                      _note(_readOnlyNotice),
-                      if (widget.onActivateTab case final activate?)
-                        KitTextControl('Activer cet onglet', onTap: activate),
-                      if (widget.activationError case final error?)
-                        _note(error),
-                    ] else if (widget.insecureBrowser) ...[
-                      if (_message != _insecureNotice) _note(_insecureNotice),
-                    ] else if (workspace.temporary)
-                      _note(
-                        'Session temporaire : les données ne seront pas conservées après la fermeture.',
-                      ),
-                    if (_message case final text?)
-                      Row(
-                        children: [
-                          Expanded(child: _note(text)),
-                          KitTextControl(
-                            '×',
-                            label: 'Fermer le message',
-                            onTap: () => _feedback(null),
+  Widget build(BuildContext context) =>
+      BlocBuilder<GroupSettingsCubit, KitBrightness>(
+        bloc: _settings,
+        builder: (context, brightness) => KitTheme(
+          brightness: brightness,
+          child: Builder(
+            builder: (context) {
+              final type = KitTheme.typeOf(context);
+              final data = _data;
+              return ColoredBox(
+                color: type.colors.field,
+                child: SafeArea(
+                  child: DefaultTextStyle(
+                    style: type.body,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Column(
+                          children: [
+                            if (widget.readOnly) ...[
+                              _note(_readOnlyNotice),
+                              if (widget.onActivateTab case final activate?)
+                                KitTextControl(
+                                  'Activer cet onglet',
+                                  onTap: activate,
+                                ),
+                              if (widget.activationError case final error?)
+                                _note(error),
+                            ] else if (widget.insecureBrowser) ...[
+                              if (_message != _insecureNotice)
+                                _note(_insecureNotice),
+                            ] else if (workspace.temporary)
+                              _note(
+                                'Session temporaire : les données ne seront pas conservées après la fermeture.',
+                              ),
+                            if (!widget.readOnly &&
+                                data != null &&
+                                data.lostClaim)
+                              KitTextControl(
+                                'Place déjà réclamée — choisir ou demander une place',
+                                onTap: () =>
+                                    unawaited(_claimSheet(context, data)),
+                              ),
+                            Expanded(
+                              child: _loading
+                                  ? const Center(child: Text('Chargement…'))
+                                  : data == null
+                                  ? _welcome(context)
+                                  : _active(context, data),
+                            ),
+                          ],
+                        ),
+                        if (_message case final text?)
+                          KitFloatingToast(
+                            message: text,
+                            onDismiss: () => _feedback(null),
                           ),
-                        ],
-                      ),
-                    if (!widget.readOnly && data != null && data.lostClaim)
-                      KitTextControl(
-                        'Place déjà réclamée — choisir ou demander une place',
-                        onTap: () => unawaited(_claimSheet(context, data)),
-                      ),
-                    Expanded(
-                      child: _loading
-                          ? const Center(child: Text('Chargement…'))
-                          : data == null
-                          ? _welcome(context)
-                          : _active(context, data),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          );
-        },
-      ),
-    ),
-  );
+              );
+            },
+          ),
+        ),
+      );
 
   Widget _active(BuildContext context, _GroupData data) =>
       BlocBuilder<BalancesCubit, Pocket>(
@@ -639,7 +710,7 @@ class _GroupScreenState extends State<GroupScreen> {
             if (_canWrite) {
               unawaited(_expenseSheet(context, data));
             } else if (!widget.readOnly) {
-              unawaited(_claimSheet(context, data));
+              unawaited(_claimSheet(context, data, addExpenseAfter: true));
             } else {
               _feedback(
                 '$_readOnlyNotice. Active cet onglet pour ajouter une dépense.',

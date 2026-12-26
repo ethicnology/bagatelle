@@ -9,6 +9,7 @@ extension _InviteView on _GroupScreenState {
     final cubit = InviteCubit(workspace, data.local.groupId);
     String? selectionError;
     var selection = 0;
+    var advanced = false;
     try {
       await _listSheet<void>(
         context,
@@ -20,7 +21,7 @@ extension _InviteView on _GroupScreenState {
             load: () async {
               final targets = await workspace.inviteTargets(data.local.groupId);
               if (!cubit.isClosed) {
-                await cubit.load(pocket, targetMemberId: targets.firstOrNull);
+                await cubit.load(pocket);
               }
               return targets;
             },
@@ -31,42 +32,66 @@ extension _InviteView on _GroupScreenState {
                     builder: (_, invite) => Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final member in [...targets, null])
-                              KitTextControl(
-                                member == null
-                                    ? 'Nouveau membre'
-                                    : _name(member),
-                                selected:
-                                    invite != null &&
-                                    invite.targetMemberId == member,
-                                onTap: () async {
-                                  final request = ++selection;
-                                  update(() => selectionError = null);
-                                  try {
-                                    await cubit.load(
-                                      pocket,
-                                      targetMemberId: member,
-                                    );
-                                  } on Object {
-                                    if (context.mounted &&
-                                        request == selection) {
-                                      update(
-                                        () => selectionError = 'Impossible de préparer cette invitation. Réessaie.',
+                        if (targets.isNotEmpty)
+                          KitTextControl(
+                            'Avancé',
+                            trailing: KitChevronIcon(up: advanced),
+                            onTap: () => update(() => advanced = !advanced),
+                          ),
+                        if (advanced)
+                          Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final member in [...targets, null])
+                                KitTextControl(
+                                  member == null
+                                      ? 'Lien du groupe'
+                                      : 'Lien réservé · ${_name(member)}',
+                                  selected:
+                                      invite != null &&
+                                      invite.targetMemberId == member,
+                                  onTap: () async {
+                                    final request = ++selection;
+                                    update(() => selectionError = null);
+                                    try {
+                                      await cubit.load(
+                                        pocket,
+                                        targetMemberId: member,
                                       );
+                                    } on Object {
+                                      if (context.mounted &&
+                                          request == selection) {
+                                        update(
+                                          () => selectionError = 'Impossible de préparer cette invitation. Réessaie.',
+                                        );
+                                      }
                                     }
-                                  }
-                                },
-                              ),
-                          ],
-                        ),
+                                  },
+                                ),
+                            ],
+                          ),
                         if (selectionError case final error?)
                           Semantics(liveRegion: true, child: Text(error))
                         else if (invite == null)
                           const _SheetActivity('Préparation de l’invitation…'),
                         if (invite != null) ...[
+                          KitTextControl(
+                            invite.targetMemberId == null
+                                ? 'Partager le lien du groupe'
+                                : 'Partager le lien réservé',
+                            primary: true,
+                            onTap: () {
+                              if (cubit.state != invite) return;
+                              unawaited(
+                                _act(
+                                  () => io.share(
+                                    invite.pass.link.toString(),
+                                    _shareOrigin(sheet),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
                           KitInvitePass(
                             group: data.local.localTitle,
                             invite: invite.pass,
@@ -80,10 +105,13 @@ extension _InviteView on _GroupScreenState {
                               );
                             },
                             summary: invite.summary,
-                            onShareSummary: (summary) => unawaited(
+                          ),
+                          KitTextControl(
+                            'Partager un récapitulatif texte',
+                            onTap: () => unawaited(
                               _act(() async {
                                 if (await io.shareSummary(
-                                  summary,
+                                  invite.summary,
                                   _shareOrigin(sheet),
                                 )) {
                                   if (sheet.mounted) Navigator.pop(sheet);
@@ -93,20 +121,6 @@ extension _InviteView on _GroupScreenState {
                                 }
                               }),
                             ),
-                          ),
-                          KitTextControl(
-                            'Partager le lien d’invitation',
-                            onTap: () {
-                              if (cubit.state != invite) return;
-                              unawaited(
-                                _act(
-                                  () => io.share(
-                                    invite.pass.link.toString(),
-                                    _shareOrigin(sheet),
-                                  ),
-                                ),
-                              );
-                            },
                           ),
                         ],
                       ],

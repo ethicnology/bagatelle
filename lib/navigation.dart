@@ -32,6 +32,10 @@ final class BagatelleApp extends StatefulWidget {
 typedef _OpenWorkspace = ({AppDependencies deps, GroupId? group});
 
 final class _BagatelleAppState extends State<BagatelleApp> {
+  late final _startupInvite = _inviteFragment(
+    widget.initialRoute ??
+        WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+  );
   Future<_OpenWorkspace>? _demoOpening;
   AppDependencies? _demo;
 
@@ -61,12 +65,13 @@ final class _BagatelleAppState extends State<BagatelleApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Bagatelle',
     debugShowCheckedModeBanner: false,
-    initialRoute: widget.initialRoute,
+    initialRoute: _startupInvite == null ? widget.initialRoute : '/',
     routes: {
       '/': (_) => _WorkspacePage(
         dependencies: widget.dependencies,
         io: widget.io,
         openPersistent: widget.openPersistent,
+        startupInvite: _startupInvite,
       ),
       '/prototype': (_) => _WorkspacePage(openDemo: _openDemo, io: widget.io),
     },
@@ -79,17 +84,20 @@ final class _WorkspacePage extends StatefulWidget {
     this.openDemo,
     this.io,
     this.openPersistent,
+    this.startupInvite,
   });
   final AppDependencies? dependencies;
   final Future<_OpenWorkspace> Function()? openDemo;
   final GroupIo? io;
   final Future<AppDependencies> Function()? openPersistent;
+  final String? startupInvite;
 
   @override
   State<_WorkspacePage> createState() => _WorkspacePageState();
 }
 
-final class _WorkspacePageState extends State<_WorkspacePage> {
+final class _WorkspacePageState extends State<_WorkspacePage>
+    with WidgetsBindingObserver {
   late Future<_OpenWorkspace> _opening = widget.openDemo?.call() ?? _open();
   AppDependencies? _owned;
   String? Function()? _initialFragment;
@@ -98,6 +106,34 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
   bool _activating = false;
   String? _activationError;
   bool get _isDemo => widget.openDemo != null;
+  late String? _incomingInvite = widget.startupInvite;
+  int _invitationRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isDemo) WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    final fragment = _inviteFragment(routeInformation.uri.toString());
+    if (fragment == null) return false;
+    setState(() {
+      _incomingInvite = fragment;
+      _invitationRevision++;
+    });
+    return true;
+  }
+
+  String? _takeInvite(AppDependencies deps) {
+    final fragment = _incomingInvite;
+    _incomingInvite = null;
+    final fallback = (_initialFragment ?? deps.consumeInitialFragment)();
+    return fragment ?? fallback;
+  }
 
   Future<_OpenWorkspace> _open({bool temporary = false}) async {
     final openPersistent = widget.openPersistent;
@@ -184,6 +220,7 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
 
   @override
   void dispose() {
+    if (!_isDemo) WidgetsBinding.instance.removeObserver(this);
     _stopListening?.call();
     if (_owned case final deps?) unawaited(deps.dispose());
     super.dispose();
@@ -207,8 +244,8 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
             key: ObjectKey(data.deps),
             workspace: data.deps.workspace,
             initialGroup: data.group,
-            consumeInitialFragment:
-                _initialFragment ?? data.deps.consumeInitialFragment,
+            consumeInitialFragment: () => _takeInvite(data.deps),
+            invitationRevision: _invitationRevision,
             readOnly: data.deps.readOnly,
             onActivateTab: data.deps.readOnly ? _activateTab : null,
             activationError: _activationError,
@@ -271,6 +308,13 @@ final class _WorkspacePageState extends State<_WorkspacePage> {
       ),
     );
   }
+}
+
+String? _inviteFragment(String route) {
+  final fragment = Uri.tryParse(route)?.fragment;
+  return fragment != null && fragment.startsWith('bagatelle=v1.')
+      ? '#$fragment'
+      : null;
 }
 
 Widget _storageError(

@@ -18,30 +18,14 @@ extension _SettingsView on _GroupScreenState {
           ),
         ),
         KitDurabilityPill(state: data.durability),
-        KitTextControl(
-          'Clé publique de ma place',
-          onTap: () {
-            Navigator.pop(sheet);
-            unawaited(
-              _act(
-                () async {
-                  final member = await workspace.currentMember(group);
-                  if (member == null) throw StateError('Select a member first');
-                  final key = await workspace.memberPublicKey(group, member);
-                  await io.copy('${member.value} $key');
-                },
-                done: 'Clé publique copiée. Envoie-la au créateur pour confirmer les règlements.',
-              ),
-            );
-          },
-        ),
-        KitTextControl(
-          'Autoriser une place',
-          onTap: () {
-            Navigator.pop(sheet);
-            unawaited(_authorizeSheet(context, group));
-          },
-        ),
+        if (_canWrite)
+          KitTextControl(
+            'Participants (ajouter / renommer)',
+            onTap: () {
+              Navigator.pop(sheet);
+              unawaited(_participantSettings(context, data));
+            },
+          ),
         KitTextControl(
           'Inviter des amis',
           onTap: () {
@@ -66,17 +50,12 @@ extension _SettingsView on _GroupScreenState {
             },
           ),
         ],
-        _SheetLoad<List<Uri>>(
-          load: () => workspace.relays(group),
-          loading: 'Chargement des relais…',
-          error: 'Impossible de lire les relais.',
-          ready: (relayUrls) => KitTextControl(
-            'Relais',
-            onTap: () {
-              Navigator.pop(sheet);
-              return _relaySheet(context, group, relayUrls);
-            },
-          ),
+        KitTextControl(
+          'Avancé : Relais & Clés',
+          onTap: () {
+            Navigator.pop(sheet);
+            unawaited(_advancedSettings(context, group));
+          },
         ),
         KitTextControl(
           'Synchroniser',
@@ -144,6 +123,89 @@ extension _SettingsView on _GroupScreenState {
     );
   }
 
+  Future<void> _participantSettings(
+    BuildContext context,
+    _GroupData data,
+  ) async {
+    final member = await _listSheet<Object>(
+      context,
+      'Participants',
+      (sheet) => [
+        KitTextControl(
+          '+ Ajouter un participant',
+          primary: true,
+          onTap: () => Navigator.pop(sheet, 'add'),
+        ),
+        for (final id in data.projection.members.keys)
+          KitTextControl(
+            'Renommer ${_name(id)}',
+            onTap: () => Navigator.pop(sheet, id),
+          ),
+      ],
+    );
+    if (!context.mounted || member == null) return;
+    final name = await _sheet<String>(
+      context,
+      (_) => _TextForm(
+        heading: member == 'add'
+            ? 'Ajouter un participant'
+            : 'Renommer le participant',
+        label: 'Prénom',
+        initial: member is MemberId ? _name(member) : '',
+        action: 'Enregistrer',
+        autofocus: true,
+      ),
+    );
+    if (name == null) return;
+    final group = data.local.groupId;
+    await _act(
+      () async {
+        if (member is MemberId) {
+          await workspace.renameMember(group, member, name);
+        } else {
+          await workspace.addOpenMember(group, name);
+        }
+      },
+      done: member is MemberId ? 'Participant renommé.' : 'Participant ajouté.',
+    );
+  }
+
+  Future<void> _advancedSettings(BuildContext context, GroupId group) async {
+    final action = await _listSheet<String>(
+      context,
+      'Relais & Clés',
+      (sheet) => [
+        KitTextControl(
+          'Relais Nostr',
+          onTap: () => Navigator.pop(sheet, 'relays'),
+        ),
+        KitTextControl(
+          'Clé publique de ma place',
+          onTap: () => Navigator.pop(sheet, 'key'),
+        ),
+        KitTextControl(
+          'Autoriser une place',
+          onTap: () => Navigator.pop(sheet, 'authorize'),
+        ),
+      ],
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case 'relays':
+        final urls = await workspace.relays(group);
+        if (context.mounted) await _relaySheet(context, group, urls);
+      case 'key':
+        await _act(() async {
+          final member = await workspace.currentMember(group);
+          if (member == null) throw StateError('Select a member first');
+          final key = await workspace.memberPublicKey(group, member);
+          await io.copy('${member.value} $key');
+        }, done: 'Clé publique copiée.');
+      case 'authorize':
+        await _authorizeSheet(context, group);
+    }
+  }
+
   Future<void> _authorizeSheet(BuildContext context, GroupId group) async {
     final value = await _textSheet(
       context,
@@ -154,10 +216,15 @@ extension _SettingsView on _GroupScreenState {
     if (value == null) return;
     await _act(() async {
       final parts = value.trim().split(RegExp(r'\s+'));
-      if (parts.length != 2) {
+      if (parts.length < 2) {
         throw const FormatException('Expected member and key');
       }
-      await workspace.authorizeMember(group, MemberId(parts[0]), parts[1]);
+      await workspace.authorizeMember(
+        group,
+        MemberId(parts[0]),
+        parts[1],
+        displayName: parts.length == 2 ? null : parts.skip(2).join(' '),
+      );
     }, done: 'Place autorisée.');
   }
 

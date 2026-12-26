@@ -9,11 +9,48 @@ extension _SettlementView on _GroupScreenState {
     final request = SettlementCubit.openRequest(data.projection, transfer);
     final party =
         data.me == transfer.creditorId || data.me == transfer.debtorId;
+    final quickKey = (
+      data.local.groupId,
+      transfer.pocket,
+      transfer.debtorId,
+      transfer.creditorId,
+    );
     return KitSettlementActionCard(
       from: _name(transfer.debtorId),
       to: _name(transfer.creditorId),
       amount: kitAmount(transfer.amount, transfer.pocket),
       viewerIsPayer: party ? data.me == transfer.debtorId : null,
+      recordLabel: 'Détails / Bitcoin',
+      quickMarkPaidLabel: _quickWrites.contains(quickKey)
+          ? 'Enregistrement…'
+          : 'Marquer comme payé',
+      onQuickMarkPaid: _canWrite && party
+          ? () => unawaited(
+              _quickWrite(
+                quickKey,
+                data.local.groupId,
+                (cubit) async {
+                  final latest = await workspace.project(data.local.groupId);
+                  final stillSuggested = workspace
+                      .transfers(latest, transfer.pocket)
+                      .any(
+                        (item) =>
+                            item.debtorId == transfer.debtorId &&
+                            item.creditorId == transfer.creditorId &&
+                            item.amount == transfer.amount,
+                      );
+                  if (!stillSuggested ||
+                      !await cubit.record(transfer, transfer.amount, null)) {
+                    throw StateError(
+                      'The suggestion changed or could not be recorded',
+                    );
+                  }
+                },
+                'Remboursement enregistré',
+                optimistic: (data.projection, transfer),
+              ),
+            )
+          : null,
       requestStatus: request == null
           ? null
           : 'Demande ouverte · ${kitAmount(request.remainingAmount, transfer.pocket).plainText}',
@@ -44,6 +81,35 @@ extension _SettlementView on _GroupScreenState {
             )
           : null,
     );
+  }
+
+  Future<void> _quickWrite(
+    Object key,
+    GroupId group,
+    Future<void> Function(SettlementCubit) action,
+    String message, {
+    (GroupProjection, SuggestedTransfer)? optimistic,
+  }) async {
+    if (!_quickWrites.add(key)) return;
+    _change(() {
+      if (optimistic != null) _pendingTransfers[key] = optimistic;
+    });
+    final cubit = SettlementCubit(workspace, group);
+    try {
+      await action(cubit);
+      if (mounted && _group == group) {
+        await _refresh();
+        _feedback(message);
+      }
+    } on Object {
+      if (mounted && _group == group) {
+        _feedback('Le règlement a changé ou n’a pas pu être enregistré.');
+      }
+    } finally {
+      await cubit.close();
+      _quickWrites.remove(key);
+      _change(() => _pendingTransfers.remove(key));
+    }
   }
 
   Future<void> _recordSheet(
@@ -80,12 +146,42 @@ extension _SettlementView on _GroupScreenState {
     BuildContext context,
     _GroupData data,
     ProjectedSettlement item,
-  ) => KitTextControl(
-    '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · '
-    '${kitAmount(item.record.amountDischarged, item.record.pocket).plainText} · '
-    '${_settlementStatus(item)}',
-    onTap: () => unawaited(_settlementDetails(context, data, item)),
-  );
+  ) {
+    final key = (data.local.groupId, item.op.opId);
+    final canConfirm =
+        _canWrite &&
+        data.me == item.record.payeeId &&
+        data.projection.members[data.me]?.authorXOnlyPubkeyHex !=
+            item.op.authorXOnlyPubkeyHex &&
+        item.isPosted &&
+        item.contestReasonCode == null &&
+        item.verificationStatus != VerificationStatus.payeeConfirmed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitTextControl(
+          '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · '
+          '${kitAmount(item.record.amountDischarged, item.record.pocket).plainText} · '
+          '${_settlementStatus(item)}',
+          onTap: () => unawaited(_settlementDetails(context, data, item)),
+        ),
+        if (canConfirm)
+          KitTextControl(
+            'Confirmer réception',
+            onTap: _quickWrites.contains(key)
+                ? null
+                : () => unawaited(
+                    _quickWrite(
+                      key,
+                      data.local.groupId,
+                      (cubit) => cubit.confirm(item),
+                      'Réception confirmée',
+                    ),
+                  ),
+          ),
+      ],
+    );
+  }
 
   Future<void> _settlementDetails(
     BuildContext context,

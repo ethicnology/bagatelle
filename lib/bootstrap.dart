@@ -114,6 +114,16 @@ final class AppDependencies {
       clock: clock,
       temporary: !secrets.isPersistent && !demo,
       demo: demo,
+      defaultRelays: inMemory || demo || !secrets.isPersistent
+          ? const []
+          : [
+              for (final url in const [
+                'wss://relay.damus.io',
+                'wss://nos.lol',
+                'wss://relay.primal.net',
+              ])
+                Uri.parse(url),
+            ],
     );
     return AppDependencies._(
       storage,

@@ -6,9 +6,22 @@ extension _BalancesView on _GroupScreenState {
     final satsStandard =
         data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0;
     final projection = data.projection;
-    final balances =
+    final posted =
         projection.netBalancesByPocket[pocket] ?? const <MemberId, BigInt>{};
-    final transfers = projection.simplifyPocketDebts(pocket);
+    final optimistic = _pendingTransfers.values.where(
+      (pending) =>
+          identical(pending.$1, projection) && pending.$2.pocket == pocket,
+    );
+    final balances = optimistic.isEmpty ? posted : Map.of(posted);
+    for (final (_, transfer) in optimistic) {
+      balances[transfer.debtorId] =
+          (balances[transfer.debtorId] ?? BigInt.zero) + transfer.amount;
+      balances[transfer.creditorId] =
+          (balances[transfer.creditorId] ?? BigInt.zero) - transfer.amount;
+    }
+    final transfers = workspace.transfers(projection, pocket);
+    final myBalance = balances[data.me] ?? BigInt.zero;
+    final myAmount = kitAmount(myBalance.abs(), pocket).plainText;
     final max = balances.values.fold(
       BigInt.zero,
       (max, value) => value.abs() > max ? value.abs() : max,
@@ -25,14 +38,8 @@ extension _BalancesView on _GroupScreenState {
     );
     final hasActivity =
         settlements.isNotEmpty ||
-        projection.orderedOps.any(
-          (op) =>
-              !projection.voidedOpIds.contains(op.opId) &&
-              switch (op.payload) {
-                ExpenseAdded(pocket: final expensePocket) =>
-                  expensePocket == pocket || satsStandard,
-                _ => false,
-              },
+        projection.expenses.any(
+          (item) => item.expense.pocket == pocket || satsStandard,
         );
     return ListView(
       key: const PageStorageKey('balances'),
@@ -56,6 +63,14 @@ extension _BalancesView on _GroupScreenState {
             '${_name(item.request.creditorId)} te demande ${kitAmount(item.remainingAmount, pocket).plainText}.',
           ),
         KitTotemSculpture(
+          viewerId: data.me,
+          personalHeadline: data.me == null
+              ? null
+              : myBalance > BigInt.zero
+              ? 'On te doit $myAmount'
+              : myBalance < BigInt.zero
+              ? 'Tu dois $myAmount'
+              : 'Tout est à l’équilibre',
           balances: [
             for (final member in members)
               KitTotemBalance(

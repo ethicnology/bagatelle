@@ -19,7 +19,7 @@ KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
 KitAmount kitAmount(BigInt value, Pocket pocket, {bool signed = false}) =>
     KitAmount(value, kitPocket(pocket), signed: signed);
 
-BigInt? parseAmount(String text, Pocket pocket) {
+BigInt? parseAmount(String text, Pocket pocket, {bool allowZero = false}) {
   final normalized = text.trim().replaceAll('.', ',');
   if (!RegExp(r'^\d{1,18}(,\d{0,3})?$').hasMatch(normalized)) return null;
   final parts = normalized.split(',');
@@ -30,7 +30,7 @@ BigInt? parseAmount(String text, Pocket pocket) {
     parts.first + fraction.padRight(pocket.decimals, '0'),
   );
   try {
-    return amount > BigInt.zero ? Int64Wire.check(amount) : null;
+    return amount > BigInt.zero || allowZero ? Int64Wire.check(amount) : null;
   } on ArgumentError {
     return null;
   }
