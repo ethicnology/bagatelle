@@ -51,6 +51,10 @@ final class ChunkRef {
 /// The containing Nostr event supplies the writer pubkey and the authenticated
 /// envelope header supplies the sequence. All chunk refs belong to that writer.
 final class SyncManifest {
+  /// Outbound writers select at most this many active peers. Readers still
+  /// accept older manifests emitted before writers enforced the bound.
+  static const maxAcknowledgements = 64;
+
   SyncManifest({
     required this.groupId,
     required Iterable<ChunkRef> chunks,
@@ -141,12 +145,15 @@ abstract final class LedgerWireCodec {
     Uint8List body, {
     required GroupId groupId,
     required int opIdsCount,
+    Map<OpId, SignedLedgerOp> knownOps = const {},
   }) {
     final data = decodeJson(body);
     if (data is! List<Object?> || data.length != opIdsCount) {
       throw const FormatException('Chunk count mismatch');
     }
-    final entries = data.map((item) => decodeEntry(item, groupId)).toList();
+    final entries = data
+        .map((item) => decodeEntry(item, groupId, knownOps: knownOps))
+        .toList();
     if (entries.map((e) => e.op.opId).toSet().length != entries.length) {
       throw const FormatException('Duplicate operation in chunk');
     }
@@ -179,16 +186,29 @@ abstract final class LedgerWireCodec {
     Object? value,
     GroupId group, {
     bool allowOpenings = true,
+    Map<OpId, SignedLedgerOp> knownOps = const {},
   }) {
     if (value is! List<Object?> ||
         (value.length != 3 && (value.length != 4 || !allowOpenings))) {
       throw const FormatException('Invalid wire operation');
     }
-    final op = LedgerOpCodec.decode(
-      decodeVariableBase64Url(value[1] as String),
-      declaredOpId: OpId.fromHex(value[0] as String),
-      signatureHex: value[2] as String,
-    );
+    final id = OpId.fromHex(value[0] as String);
+    final core = value[1] as String;
+    final signature = value[2] as String;
+    final known = knownOps[id];
+    // IDs alone are not proof of verification. Only reuse a verified local
+    // core for the exact canonical wire bytes and signature already stored.
+    final op =
+        known != null &&
+            known.opId == id &&
+            known.signatureHex == signature &&
+            encodeBase64Url(known.unsignedCoreBytes) == core
+        ? known
+        : LedgerOpCodec.decode(
+            decodeVariableBase64Url(core),
+            declaredOpId: id,
+            signatureHex: signature,
+          );
     if (op.groupId != group) throw const FormatException('Wrong group');
     final openings = <CommitmentFieldId, FieldOpening>{};
     final fields = value.length == 4 ? value[3] : null;
