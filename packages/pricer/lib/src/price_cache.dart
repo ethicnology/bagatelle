@@ -13,6 +13,7 @@ abstract interface class PriceCache {
   /// Inserts once and returns the persisted winner, including on a replay.
   RateSnapshot writeHistorical(Currency fiat, int utcMinute, RateSnapshot rate);
 
+  /// [scope] identifies the upstream provider, independently of any quote key.
   SourceCooldown? readCooldown(String scope);
   void writeCooldown(String scope, SourceCooldown cooldown);
   void clearCooldown(String scope);

@@ -29,10 +29,12 @@ final class BullBitcoinPriceClient {
     final quote = object(await _rpc('getRate'));
     _checkPair(quote);
     final createdAt = quote['createdAt'];
-    return _leg(
-      _price(quote),
-      createdAt == null ? _now().toUtc() : wireInstant(createdAt),
-    );
+    final now = _now().toUtc();
+    final observed = createdAt == null ? now : wireInstant(createdAt);
+    if (observed.difference(now) > maxSpotFutureSkew) {
+      throw const RateSourceException('Bull spot observation is in the future');
+    }
+    return _leg(_price(quote), observed);
   }
 
   static const Duration _fifteenMinuteMaxAge = Duration(minutes: 90);
@@ -150,7 +152,7 @@ final class BullBitcoinPriceClient {
           }),
         )
         .timeout(timeout);
-    final envelope = object(decodeRates(response));
+    final envelope = object(decodeRates(response, now: _now().toUtc()));
     if (envelope['jsonrpc'] != '2.0' ||
         envelope['id'] != method ||
         envelope.containsKey('error')) {
@@ -173,16 +175,20 @@ final class BullBitcoinPriceClient {
     Object? inheritedPrecision,
   }) {
     // When both are present `price` is the customer quote, not the index.
-    final raw = wireInteger(
-      data['indexPrice'] ?? data['rawIndexPrice'] ?? data['price'],
-    );
+    final token = data['indexPrice'] ?? data['rawIndexPrice'] ?? data['price'];
+    if (token is! String || token.length > maxRateDecimalLength) {
+      throw const FormatException('Expected a bounded Bull price');
+    }
+    final raw = wireInteger(token);
     final precision = wireInteger(data['precision'] ?? inheritedPrecision);
     if (raw <= BigInt.zero ||
         precision.isNegative ||
         precision > BigInt.from(128)) {
       throw const FormatException('Invalid Bull price or precision');
     }
-    return Decimal.fromBigInt(raw).shift(-precision.toInt());
+    return boundedRateDecimal(
+      Decimal.fromBigInt(raw).shift(-precision.toInt()),
+    );
   }
 
   static RateLeg _leg(

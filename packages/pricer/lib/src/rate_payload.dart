@@ -18,23 +18,53 @@ final _instant = RegExp(
   r'^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d'
   r'(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$',
 );
+const maxRateDecimalLength = 90;
+const maxSpotFutureSkew = Duration(minutes: 5);
+const _maxRetryAfter = Duration(hours: 24);
+final _httpDate = RegExp(
+  r'^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) '
+  r'(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) '
+  r'([01]\d|2[0-3]):([0-5]\d):([0-5]\d) GMT$',
+);
+
+Duration? _parseRetryAfter(String? value, DateTime now) {
+  if (value == null) return null;
+  final header = value.trim();
+  if (RegExp(r'^[0-9]+$').hasMatch(header)) {
+    final seconds = int.tryParse(header) ?? _maxRetryAfter.inSeconds;
+    return Duration(seconds: seconds.clamp(0, _maxRetryAfter.inSeconds));
+  }
+  final match = _httpDate.firstMatch(header);
+  if (match == null) return null;
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = 'JanFebMarAprMayJunJulAugSepOctNovDec';
+  final month = months.indexOf(match[3]!) ~/ 3 + 1;
+  final day = int.parse(match[2]!);
+  final retryAt = DateTime.utc(
+    int.parse(match[4]!),
+    month,
+    day,
+    int.parse(match[5]!),
+    int.parse(match[6]!),
+    int.parse(match[7]!),
+  );
+  if (retryAt.month != month ||
+      retryAt.day != day ||
+      weekdays[retryAt.weekday - 1] != match[1]) {
+    return null;
+  }
+  final delay = retryAt.difference(now);
+  if (delay.isNegative) return Duration.zero;
+  return delay > _maxRetryAfter ? _maxRetryAfter : delay;
+}
 
 /// Replaces numeric tokens (not contents of JSON strings) before decoding.
 /// The JSON decoder still validates object, array, string and literal syntax.
-Object? decodeRates(http.Response response) {
+Object? decodeRates(http.Response response, {required DateTime now}) {
   if (response.statusCode < 200 || response.statusCode >= 300) {
-    final retryHeader = response.headers['retry-after']?.trim();
-    final seconds =
-        (response.statusCode == 429 || response.statusCode == 503) &&
-            retryHeader != null &&
-            RegExp(r'^[0-9]+$').hasMatch(retryHeader)
-        ? int.tryParse(retryHeader) ?? 900
-        : null;
     throw RateSourceException(
       'HTTP ${response.statusCode}',
-      retryAfter: seconds == null
-          ? null
-          : Duration(seconds: seconds.clamp(0, 900)),
+      retryAfter: _parseRetryAfter(response.headers['retry-after'], now),
     );
   }
   if (response.bodyBytes.length > 1024 * 1024) {
@@ -91,7 +121,7 @@ Map<String, Object?> object(Object? value) {
 }
 
 Decimal positiveDecimal(Object? value) {
-  if (value is! String || value.length > 128) {
+  if (value is! String || value.length > maxRateDecimalLength) {
     throw const FormatException('Expected a bounded decimal token');
   }
   final match = _decimal.firstMatch(value);
@@ -104,7 +134,14 @@ Decimal positiveDecimal(Object? value) {
   }
   final result = Decimal.parse(value);
   if (result <= Decimal.zero) throw const FormatException('Nonpositive rate');
-  return result;
+  return boundedRateDecimal(result);
+}
+
+Decimal boundedRateDecimal(Decimal rate) {
+  if (rate.toString().length > maxRateDecimalLength) {
+    throw const FormatException('Rate exceeds canonical decimal length limit');
+  }
+  return rate;
 }
 
 BigInt wireInteger(Object? value) {
