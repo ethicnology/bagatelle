@@ -20,15 +20,36 @@ final class Secp256k1Adapter {
     required Uint8List secretKey32,
     required Uint8List message32,
     Uint8List? auxRand32,
+  }) => _signWithKey(secretKey32, (_) => message32, auxRand32: auxRand32);
+
+  /// Sign a message that commits to its own author, without constructing
+  /// and deriving the vendor key twice.
+  Uint8List signBip340ForAuthor({
+    required Uint8List secretKey32,
+    required Uint8List Function(Uint8List author32) messageForAuthor,
+    Uint8List? auxRand32,
+  }) => _signWithKey(
+    secretKey32,
+    (key) => messageForAuthor(Uint8List.fromList(key.publicKey.toXOnlyBytes())),
+    auxRand32: auxRand32,
+  );
+
+  Uint8List _signWithKey(
+    Uint8List secretKey32,
+    Uint8List Function(Secp256k1PrivateKey) getMessage, {
+    Uint8List? auxRand32,
   }) {
-    if (message32.length != 32 ||
-        (auxRand32 != null && auxRand32.length != 32)) {
+    if (auxRand32 != null && auxRand32.length != 32) {
       throw ArgumentError(
         'BIP-340 message and optional auxiliary randomness must be 32 bytes',
       );
     }
     final key = _privateKey(secretKey32);
     try {
+      final message32 = getMessage(key);
+      if (message32.length != 32) {
+        throw ArgumentError('BIP-340 message must be 32 bytes');
+      }
       final signature = key.signBip340(
         Secp256k1Bip340SigningParams(digest: message32, aux: auxRand32),
       );

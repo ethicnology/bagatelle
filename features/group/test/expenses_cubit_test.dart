@@ -394,13 +394,15 @@ void main() {
       addTearDown(() => _closePeer(winner));
       await winner.join(link.fragment);
       final entries = await winner.ledger.readOps(group);
+      await workspace.configureRelays(group, [Uri.parse('wss://127.0.0.1:1')]);
+      final relayLink = await workspace.inviteLink(group, targetMemberId: slot);
       final paused = _PausedSyncSecrets();
       final arriving = _peer(paused);
       addTearDown(() async {
         if (!paused.resume.isCompleted) paused.resume.complete();
         await _closePeer(arriving);
       });
-      final joining = arriving.join(link.fragment);
+      final joining = arriving.join(relayLink.fragment);
       await paused.started.future;
       expect(await arriving.currentMember(group), isNull);
       await arriving.ledger.merge(entries.map((row) => row.entry));
@@ -425,6 +427,7 @@ void main() {
       await _closePeer(arriving);
     });
     final slot = MemberId('m1');
+    await workspace.configureRelays(group, [Uri.parse('wss://127.0.0.1:1')]);
     final link = await workspace.inviteLink(group, targetMemberId: slot);
     final joining = arriving.join(link.fragment);
     await paused.started.future;
@@ -432,6 +435,37 @@ void main() {
     expect(await joining.timeout(const Duration(seconds: 6)), group);
     expect(paused.resume.isCompleted, isFalse);
     expect(await arriving.currentMember(group), slot);
+  });
+
+  test(
+    'local creation and relayless sync do not allocate an outer key',
+    () async {
+      final key = 'outer.v1/${group.toHex()}';
+      expect(await workspace.secrets.read(key), isNull);
+      expect(await workspace.synchronize(group), PublishResult.noRelayAccepted);
+      expect(await workspace.secrets.read(key), isNull);
+      final projection = await workspace.project(group);
+      expect(projection.members[MemberId('m0')]?.claimXOnlyPubkeyHex, isNull);
+      expect(
+        projection.members[MemberId('m1')]?.claimXOnlyPubkeyHex,
+        isNotNull,
+      );
+      expect(
+        projection.members[MemberId('m2')]?.claimXOnlyPubkeyHex,
+        isNotNull,
+      );
+    },
+  );
+
+  test('reuse projection until the journal changes', () async {
+    final initial = await workspace.project(group);
+    expect(identical(await workspace.project(group), initial), isTrue);
+    cubit.setDigits('123');
+    expect(await cubit.save('Test expense'), isNotNull);
+    final updated = await workspace.project(group);
+    expect(updated.orderedOps, hasLength(2));
+    expect(identical(updated, initial), isFalse);
+    expect(identical(await workspace.project(group), updated), isTrue);
   });
 
   test('pasting a BOLT11 in a title does not publish an expense', () async {

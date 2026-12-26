@@ -128,12 +128,16 @@ final class LedgerRepository implements GroupLedgerStore {
   LedgerRepository(this.database);
   final LedgerDatabase database;
   _LedgerSql get _sql => database._sql;
+  final _verified = <OpId, SignedLedgerOp>{};
 
   @override
   String get instanceUuid => database.ledgerInstanceUuid;
 
   @override
-  Future<void> close() => database.close();
+  Future<void> close() async {
+    await database.close();
+    _verified.clear();
+  }
 
   @override
   Future<void> saveLocalGroup(LocalLedgerGroup group) => _sql.customStatement(
@@ -201,6 +205,7 @@ final class LedgerRepository implements GroupLedgerStore {
           .add(LedgerOpEntry(op, openings: verified));
     }
     if (byGroup.isEmpty) return;
+    final inserted = <OpId, SignedLedgerOp>{};
     await _sql.transaction(() async {
       for (final group in byGroup.entries) {
         final existing = await readOps(group.key);
@@ -220,6 +225,7 @@ final class LedgerRepository implements GroupLedgerStore {
                 decodeLowerHex(op.signatureHex, length: 64),
               ],
             );
+            inserted[op.opId] = op;
           }
           if (entry.openings.isNotEmpty) {
             newOpenings.putIfAbsent(op.opId, () => {}).addAll(entry.openings);
@@ -260,6 +266,7 @@ final class LedgerRepository implements GroupLedgerStore {
         }
       }
     });
+    _verified.addAll(inserted);
   }
 
   /// Read/export in journal order. Storage masks are always enforced even if
@@ -286,14 +293,27 @@ final class LedgerRepository implements GroupLedgerStore {
         .get();
     return List.unmodifiable(
       rows.map((row) {
-        final op = LedgerOpCodec.decode(
-          row.read<Uint8List>('unsigned_core'),
-          declaredOpId: OpId.fromHex(row.read<String>('op_id')),
-          signatureHex: encodeLowerHex(row.read<Uint8List>('signature')),
-        );
+        final id = OpId.fromHex(row.read<String>('op_id'));
+        final core = row.read<Uint8List>('unsigned_core');
+        final signature = encodeLowerHex(row.read<Uint8List>('signature'));
+        final cached = _verified[id];
+        // IDs commit to the core, not the signature. Compare both stored
+        // byte strings before reusing an operation; never trust the row ID
+        // alone. Openings and masks are always read from the current row.
+        final op =
+            cached != null &&
+                cached.signatureHex == signature &&
+                _sameCore(cached.unsignedCoreBytes, core)
+            ? cached
+            : LedgerOpCodec.decode(
+                core,
+                declaredOpId: id,
+                signatureHex: signature,
+              );
         if (op.groupId != groupId) {
           throw const FormatException('Invalid stored ledger group');
         }
+        _verified[id] = op;
         final mask = row.read<int>('redacted_mask');
         return StoredLedgerOp._(
           row.read<int>('local_seq'),
@@ -313,6 +333,14 @@ final class LedgerRepository implements GroupLedgerStore {
   @override
   Future<GroupProjection> project(GroupId id) async =>
       GroupProjector.project((await readOps(id)).map((stored) => stored.op));
+}
+
+bool _sameCore(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 const _schema = [

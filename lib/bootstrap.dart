@@ -113,6 +113,7 @@ final class AppDependencies {
       inviteBase: inviteBase,
       clock: clock,
       temporary: !secrets.isPersistent && !demo,
+      demo: demo,
     );
     return AppDependencies._(
       storage,

@@ -104,7 +104,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     if (member != transfer.creditorId) {
       throw StateError('Only the creditor can request');
     }
-    final projection = await workspace.ledger.project(group);
+    final projection = await workspace.project(group);
     if (openRequest(projection, transfer) != null) return;
     await workspace.append(
       group,
@@ -150,7 +150,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
           'Seules les deux parties peuvent noter ce règlement.',
         );
       }
-      final projection = await workspace.ledger.project(group);
+      final projection = await workspace.project(group);
       final request = openRequest(projection, transfer)?.request;
       final rate = useBitcoin ? quote : null;
       final paidSats = rate?.fiatMinorToSatsExact(

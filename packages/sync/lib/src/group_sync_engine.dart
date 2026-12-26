@@ -269,10 +269,10 @@ final class GroupSyncEngine {
   }
 
   Future<void> _pull() async {
+    if (_relays.isEmpty) return;
     final cursor = await _readCursor();
     final writer = _Writer.fromJson(await store.readWriter(groupId));
     final ownKey = await _keys.getOrCreateOuterNostrKeypair(groupId);
-    if (_relays.isEmpty) return;
     final tag = await _discoveryTag;
     final own = {...writer.previousKeys, encodeLowerHex(ownKey.xOnlyPubkey32)};
     final matches = await Future.wait(

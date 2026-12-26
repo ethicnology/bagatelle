@@ -146,7 +146,7 @@ extension _Onboarding on _GroupScreenState {
             if (!alreadySynchronized) {
               await workspace.synchronizeForClaim(group);
             }
-            final projection = await workspace.ledger.project(group);
+            final projection = await workspace.project(group);
             if (await workspace.boundMember(group, projection) != null) {
               if (mounted && _group == group) await _refresh();
               return null;
@@ -196,7 +196,7 @@ extension _Onboarding on _GroupScreenState {
     } else if (selected == 'new') {
       await _act(
         () async {
-          final latest = await workspace.ledger.project(group);
+          final latest = await workspace.project(group);
           final highest = latest.members.keys.fold(
             BigInt.zero,
             (max, member) => member.index > max ? member.index : max,

@@ -315,7 +315,7 @@ class _GroupScreenState extends State<GroupScreen> {
     if (id != null) {
       final local = await workspace.ledger.readLocalGroup(id);
       final rows = await workspace.ledger.readOps(id);
-      final projection = GroupProjector.project(rows.map((row) => row.op));
+      final projection = workspace.projectJournal(id, rows);
       if ((local, projection.genesis?.payload) case (
         final LocalLedgerGroup local,
         final GroupCreated created,
@@ -382,7 +382,7 @@ class _GroupScreenState extends State<GroupScreen> {
     }
     _backfilling = true;
     try {
-      final projection = await workspace.ledger.project(id);
+      final projection = await workspace.project(id);
       if (!mounted || _group != id) return;
       // Two-pocket expenses can use T0 for savings analytics even though
       // missing rates never make their fiat balances provisional.
@@ -409,7 +409,7 @@ class _GroupScreenState extends State<GroupScreen> {
         );
         if (!mounted || _group != id) return;
         if (quote?.finality == RateFinality.finalized) {
-          final latest = await workspace.ledger.project(id);
+          final latest = await workspace.project(id);
           if (!mounted || _group != id) return;
           if (latest.voidedOpIds.contains(row.opId) ||
               latest.finalizedExpenseRates.containsKey(row.opId)) {

@@ -38,18 +38,9 @@ final class _BagatelleAppState extends State<BagatelleApp> {
   Future<_OpenWorkspace> _openDemo() => _demoOpening ??= _prepareDemo();
 
   Future<_OpenWorkspace> _prepareDemo() async {
-    // Let the first route frame paint before any synchronous signing starts.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) throw StateError('App closed');
     final deps = await AppDependencies.open(demo: true);
     try {
-      final group = await seedLisbon(
-        deps.workspace,
-        yieldToUi: () async {
-          await Future<void>.delayed(const Duration(milliseconds: 16));
-          if (!mounted) throw StateError('App closed');
-        },
-      );
+      final group = await deps.workspace.seedLisbon();
       if (!mounted) throw StateError('App closed');
       _demo = deps;
       return (deps: deps, group: group);

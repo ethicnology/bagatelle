@@ -60,18 +60,21 @@ abstract final class LedgerOpCodec {
     required Uint8List secretKey32,
     Uint8List? auxRand32,
   }) {
-    final author = encodeLowerHex(_curve.deriveXOnlyPubkey(secretKey32));
-    final core = encodeUnsignedCore(
-      groupId: groupId,
-      causalParents: causalParents,
-      hlc: hlc,
-      authorXOnlyPubkeyHex: author,
-      payload: payload,
-    );
-    final id = OpId.hash(core);
-    final signature = _curve.signBip340(
+    late final Uint8List core;
+    late final OpId id;
+    final signature = _curve.signBip340ForAuthor(
       secretKey32: secretKey32,
-      message32: id.bytes.toBytes(),
+      messageForAuthor: (author) {
+        core = encodeUnsignedCore(
+          groupId: groupId,
+          causalParents: causalParents,
+          hlc: hlc,
+          authorXOnlyPubkeyHex: encodeLowerHex(author),
+          payload: payload,
+        );
+        id = OpId.hash(core);
+        return id.bytes.toBytes();
+      },
       auxRand32: auxRand32,
     );
     return decode(
@@ -85,6 +88,17 @@ abstract final class LedgerOpCodec {
     Uint8List unsignedCoreBytes, {
     required OpId declaredOpId,
     required String signatureHex,
+  }) => _decode(
+    unsignedCoreBytes,
+    declaredOpId: declaredOpId,
+    signatureHex: signatureHex,
+  );
+
+  static SignedLedgerOp _decode(
+    Uint8List unsignedCoreBytes, {
+    required OpId declaredOpId,
+    required String signatureHex,
+    bool verifySignature = true,
   }) {
     try {
       final json = _object(jsonDecode(utf8.decode(unsignedCoreBytes)));
@@ -117,11 +131,12 @@ abstract final class LedgerOpCodec {
         throw const FormatException('Ledger op ID mismatch');
       }
       final signature = decodeLowerHex(signatureHex, length: 64);
-      if (!_curve.verifyBip340(
-        xOnlyPubkey32: publicKey,
-        message32: declaredOpId.bytes.toBytes(),
-        signature64: signature,
-      )) {
+      if (verifySignature &&
+          !_curve.verifyBip340(
+            xOnlyPubkey32: publicKey,
+            message32: declaredOpId.bytes.toBytes(),
+            signature64: signature,
+          )) {
         throw const FormatException('Invalid ledger signature');
       }
       return SignedLedgerOp._(

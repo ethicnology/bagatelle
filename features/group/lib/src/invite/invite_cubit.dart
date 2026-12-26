@@ -30,7 +30,7 @@ final class InviteCubit extends Cubit<InvitePresentation?> {
           ? link
           : Uri.https('bagatelle.app', '/').replace(fragment: link.fragment),
     );
-    final projection = await workspace.ledger.project(group);
+    final projection = await workspace.project(group);
     final names = await workspace.names(group);
     final title = (await workspace.ledger.readLocalGroup(group))!.localTitle;
     final summary = formatGroupSummary(title, pocket, projection, names);

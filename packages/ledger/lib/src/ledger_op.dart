@@ -6,6 +6,26 @@ import 'package:pay/pay.dart';
 import 'package:primitives/primitives.dart';
 
 part 'ledger_op_codec.dart';
+part 'lisbon_demo_data.dart';
+
+/// Build-time signed, synthetic data for the isolated Lisbon prototype.
+/// This entry point takes no input and cannot decode external operations.
+abstract final class LisbonDemoFixture {
+  static final groupId = GroupId.fromHex(_lisbonDemoRows.first.$1);
+
+  static List<SignedLedgerOp> load() => [
+    for (final (id, core, sig, _) in _lisbonDemoRows)
+      LedgerOpCodec._decode(
+        base64Decode(core),
+        declaredOpId: OpId.fromHex(id),
+        signatureHex: sig,
+        // The fixture test verifies every embedded signature via decode().
+        verifySignature: false,
+      ),
+  ];
+
+  static String? expenseLabel(int row) => _lisbonDemoRows[row].$4;
+}
 
 sealed class WirePaymentEvidence {
   const WirePaymentEvidence();
