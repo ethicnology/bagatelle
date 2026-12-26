@@ -13,6 +13,7 @@ typedef SettlementDraft = ({
   bool busy,
   bool recorded,
   bool overpaymentConfirmed,
+  BigInt? suggestedAmount,
   String? status,
   String? warning,
   String? expectedPaymentHashHex,
@@ -26,6 +27,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         busy: false,
         recorded: false,
         overpaymentConfirmed: false,
+        suggestedAmount: null,
         status: null,
         warning: null,
         expectedPaymentHashHex: null,
@@ -40,6 +42,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     bool? busy,
     bool? recorded,
     bool? overpaymentConfirmed,
+    BigInt? suggestedAmount,
     String? status,
     String? warning,
     String? expectedPaymentHashHex,
@@ -53,6 +56,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         recorded: recorded ?? state.recorded,
         overpaymentConfirmed:
             overpaymentConfirmed ?? state.overpaymentConfirmed,
+        suggestedAmount: suggestedAmount ?? state.suggestedAmount,
         status: status,
         warning: warning ?? state.warning,
         expectedPaymentHashHex: clearPaymentHash
@@ -154,9 +158,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     if (state.busy || state.recorded || (useBitcoin && quote == null)) {
       return false;
     }
-    if (transfer.amount > BigInt.zero &&
-        amount > transfer.amount &&
-        !state.overpaymentConfirmed) {
+    final suggested = state.suggestedAmount ?? transfer.amount;
+    final confirmed = state.overpaymentConfirmed;
+    if (amount > suggested && !confirmed) {
       _update(status: 'Confirme le sur-paiement avant d’enregistrer.');
       return false;
     }
@@ -234,7 +238,20 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
           requestId: request?.requestId,
         ),
         openings: {?opening?.fieldId: ?opening},
+        // Consent covers the displayed excess, not a larger one caused by
+        // a remote write while this sheet or its signing work was pending.
+        minimumSettlementOwed: confirmed && suggested < amount
+            ? suggested
+            : amount,
       );
+    } on SettlementDebtChanged catch (e) {
+      _update(
+        busy: false,
+        suggestedAmount: e.owed,
+        overpaymentConfirmed: false,
+        status: 'Le montant dû a changé. Confirme le sur-paiement.',
+      );
+      return false;
     } on FormatException catch (e) {
       _update(busy: false, status: e.message);
       return false;

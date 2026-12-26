@@ -302,9 +302,8 @@ class _SettlementFormState extends State<_SettlementForm> {
         builder: (context, state) {
           final pocket = widget.transfer.pocket;
           final amount = parseAmount(_amount.text, pocket);
-          final suggested = widget.transfer.amount;
-          final isOverpayment =
-              amount != null && suggested > BigInt.zero && amount > suggested;
+          final suggested = state.suggestedAmount ?? widget.transfer.amount;
+          final isOverpayment = amount != null && amount > suggested;
           final remainingDueLabel =
               amount != null && amount > BigInt.zero && amount < suggested
               ? 'Reste dû : ${kitAmount(suggested - amount, pocket).plainText}'

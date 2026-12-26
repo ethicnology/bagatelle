@@ -723,6 +723,7 @@ final class GroupWorkspace {
     MemberId? demoAuthor,
     GroupProjection? expenseFrontier,
     CoarseHlc? expenseClock,
+    BigInt? minimumSettlementOwed,
   }) => _serial(() async {
     final projection = await project(group);
     final member = demoAuthor ?? await currentMember(group);
@@ -748,6 +749,7 @@ final class GroupWorkspace {
       projection: projection,
       openings: openings,
       clockOverride: expenseClock,
+      minimumSettlementOwed: minimumSettlementOwed,
     );
   });
 
@@ -759,6 +761,7 @@ final class GroupWorkspace {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
     Uint8List? signingKey,
     CoarseHlc? clockOverride,
+    BigInt? minimumSettlementOwed,
     bool notify = true,
   }) async {
     final key = signingKey ?? await _author(group, member);
@@ -798,6 +801,20 @@ final class GroupWorkspace {
         if (expense?.effectiveOpId != replacesOpId) {
           throw const StaleExpenseEdit();
         }
+      } else if (minimumSettlementOwed != null &&
+          payload is SettlementRecorded) {
+        final latest = await project(group);
+        final owed =
+            transfers(latest, payload.pocket)
+                .where(
+                  (transfer) =>
+                      transfer.debtorId == payload.payerId &&
+                      transfer.creditorId == payload.payeeId,
+                )
+                .firstOrNull
+                ?.amount ??
+            BigInt.zero;
+        if (owed < minimumSettlementOwed) throw SettlementDebtChanged(owed);
       }
       await ledger.append(op, openings: openings);
       if (notify) {
@@ -1132,6 +1149,12 @@ final class StaleExpenseEdit implements Exception {
 
 final class ExpenseFrontierChanged implements Exception {
   const ExpenseFrontierChanged();
+}
+
+final class SettlementDebtChanged implements Exception {
+  const SettlementDebtChanged(this.owed);
+
+  final BigInt owed;
 }
 
 Future<SignedLedgerOp> _sign({
