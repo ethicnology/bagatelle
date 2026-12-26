@@ -3,8 +3,10 @@ import 'package:primitives/primitives.dart';
 import 'package:test/test.dart';
 
 import 'fixtures.dart';
+import 'memory_ledger_store_cases.dart';
 
 void main() {
+  memoryLedgerStoreCases(test);
   test(
     'a reopened snapshot retains groups, journal order, and redaction',
     () async {

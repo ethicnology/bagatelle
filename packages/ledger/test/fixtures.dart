@@ -96,6 +96,7 @@ ExpenseAdded expense({
 RateSnapshot rate({
   String price = '10000',
   String code = 'EUR',
+  String source = 'bull',
   RateFinality finality = RateFinality.finalized,
   DateTime? observedAt,
 }) {
@@ -104,7 +105,7 @@ RateSnapshot rate({
     btcUsdLeg: RateLeg(
       pair: 'BTC/USD',
       rate: Decimal.parse(price),
-      source: 'bull',
+      source: source,
       observedAtUtc: now,
     ),
     forexLeg: RateLeg(

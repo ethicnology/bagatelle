@@ -219,6 +219,148 @@ void securityCases(void Function(String, void Function()) check) {
     same(balance(view, alice, Pocket.sats), BigInt.two);
   });
 
+  for (final midTrip in [false, true]) {
+    check(
+      'creator witness protects an open ${midTrip ? 'added' : 'genesis'} slot',
+      () {
+        final root = genesis(inviteeBound: midTrip);
+        final slot = midTrip ? carol : bob;
+        final origin = midTrip ? sign(root, _member(slot)) : root;
+        final joined = sign(
+          root,
+          _member(slot, 5),
+          author: 5,
+          parents: [origin],
+        );
+        final rivalKey = pubkey(6);
+        final rivalPayload = _member(slot, 6);
+        final rivalMinute = Iterable<int>.generate(256, (i) => 102 + i)
+            .firstWhere((minute) {
+              final core = LedgerOpCodec.encodeUnsignedCore(
+                groupId: root.groupId,
+                causalParents: [origin.opId],
+                hlc: CoarseHlc(minute, 0),
+                authorXOnlyPubkeyHex: rivalKey,
+                payload: rivalPayload,
+              );
+              return OpId.hash(core).compareTo(joined.opId) < 0;
+            });
+        final rival = sign(
+          root,
+          rivalPayload,
+          author: 6,
+          minute: rivalMinute,
+          parents: [origin],
+        );
+        final bill = sign(
+          root,
+          expense(
+            payer: slot,
+            amount: BigInt.two,
+            participants: [ExpenseShareSpec(memberId: alice)],
+          ),
+          author: 5,
+          parents: [joined],
+        );
+        final witness = sign(
+          root,
+          expense(amount: BigInt.one),
+          parents: [bill],
+        );
+        final merged = sign(
+          root,
+          expense(amount: BigInt.one),
+          minute: 99,
+          parents: [witness, rival],
+        );
+        final common = [root, origin, joined, rival, bill];
+        same(
+          GroupProjector.project(common).members[slot]?.authorXOnlyPubkeyHex,
+          pubkey(6),
+        );
+        for (final ops in [
+          [...common, witness],
+          [merged, witness, ...common.reversed],
+        ]) {
+          final view = GroupProjector.project(ops);
+          same(view.members[slot]?.authorXOnlyPubkeyHex, pubkey(5));
+          same(
+            view
+                .explainMemberBalance(slot, Pocket.sats)
+                .singleWhere((line) => line.opId == bill.opId)
+                .amount,
+            BigInt.two,
+          );
+        }
+      },
+    );
+  }
+
+  check(
+    'alias redaction rejects an old key but allows the same active member',
+    () {
+      final root = genesis();
+      const field = CommitmentFieldId.memberAlias;
+      final alias = sign(
+        root,
+        MemberUpserted(
+          member: _member(bob, 4, 2).member,
+          aliasCommitmentHex: 'aa' * 32,
+        ),
+      );
+      final rotate = sign(root, _member(alice, 7), parents: [alias]);
+      final redact = EvidenceRedacted(targetOpId: alias.opId, fieldId: field);
+      final stale = sign(root, redact, parents: [rotate]);
+      final live = sign(root, redact, author: 7, parents: [rotate]);
+      final common = [root, alias, rotate, stale];
+      same(GroupProjector.project(common).redactedFields.isEmpty, true);
+      same(
+        GroupProjector.project([...common, live])
+            .redactedFields[alias.opId]
+            ?.single,
+        field,
+      );
+    },
+  );
+
+  check('a removed declaration cannot keep a live alias disputed', () {
+    final root = genesis();
+    final proof = WireLightningEvidence(paymentHash: disclosedPaymentHash);
+    final record = sign(root, settlement(1, evidence: proof), author: 4);
+    final alias = sign(root, settlement(2, evidence: proof), author: 4);
+    final contest = SettlementContested(
+      settlementOpId: record.opId,
+      reasonCode: 'not-received',
+    );
+    final early = sign(root, contest, parents: [record]);
+    for (final removal in [
+      SettlementWithdrawn(settlementOpId: record.opId),
+      OpVoided(targetOpId: record.opId),
+    ]) {
+      final removed = sign(root, removal, author: 4, parents: [early]);
+      final late = sign(root, contest, parents: [removed]);
+      final confirm = sign(
+        root,
+        SettlementConfirmed(settlementOpId: alias.opId),
+        parents: [alias, late],
+      );
+      final view = GroupProjector.project([
+        confirm,
+        late,
+        removed,
+        early,
+        alias,
+        record,
+        root,
+      ]);
+      same(
+        view.settlements.values.single.verificationStatus,
+        VerificationStatus.payeeConfirmed,
+      );
+      same(view.settlements.values.single.isPosted, true);
+    }
+  });
+
   check(
     'a preferred claim cannot promote an ancestor that lost another seat',
     () {
