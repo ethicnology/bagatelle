@@ -11,8 +11,166 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import 'fixtures.dart';
+import 'tricount_cases.dart' show edit, lucas;
 
 void main() {
+  test(
+    'member alias openings are verified and kept across an open-slot claim',
+    () async {
+      final database = await LedgerDatabase.open(NativeDatabase.memory());
+      final repo = LedgerRepository(database);
+      addTearDown(repo.close);
+      const field = CommitmentFieldId.memberAlias;
+      final opening = FieldOpening(
+        fieldId: field,
+        salt32: fixtureScalar(42),
+        value: 'Lucas',
+      );
+      final tampered = FieldOpening(
+        fieldId: field,
+        salt32: opening.salt32,
+        value: 'Luc',
+      );
+      final root = genesis();
+      final add = sign(
+        root,
+        MemberUpserted(
+          member: LedgerMemberSpec(id: lucas),
+          aliasCommitmentHex: await CommitmentManager.computeCommitmentHex(
+            opening,
+          ),
+        ),
+        author: 4,
+      );
+      final claim = sign(
+        root,
+        MemberUpserted(
+          member: LedgerMemberSpec(id: lucas, authorXOnlyPubkeyHex: pubkey(5)),
+        ),
+        author: 5,
+        parents: [add],
+      );
+      await repo.merge([
+        LedgerOpEntry(add, openings: {field: tampered}),
+        LedgerOpEntry(claim),
+        LedgerOpEntry(root),
+      ]);
+      expect(
+        (await repo.readOps(root.groupId)).expand((row) => row.openings.keys),
+        isEmpty,
+      );
+      await repo.append(add, openings: {field: opening});
+      final rows = await repo.readOps(root.groupId);
+      final view = GroupProjector.project(rows.map((row) => row.op));
+      final source = view.aliasSourceOpByMember[lucas];
+      expect(source, add.opId);
+      expect(
+        rows.singleWhere((row) => row.op.opId == source).openings[field]?.value,
+        'Lucas',
+      );
+    },
+  );
+
+  test(
+    'replacing, redacting and root voiding cannot resurrect revision openings',
+    () async {
+      final database = await LedgerDatabase.open(NativeDatabase.memory());
+      final repo = LedgerRepository(database);
+      addTearDown(repo.close);
+      const field = CommitmentFieldId.label;
+      final root = genesis();
+      final original = FieldOpening(
+        fieldId: field,
+        salt32: fixtureScalar(42),
+        value: 'Original',
+      );
+      final renamed = FieldOpening(
+        fieldId: field,
+        salt32: fixtureScalar(43),
+        value: 'Revised',
+      );
+      final bill = sign(
+        root,
+        expense(
+          amount: BigInt.one,
+          labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
+            original,
+          ),
+        ),
+      );
+      final backup = LedgerOpEntry(bill, openings: {field: original});
+      final revised = sign(
+        root,
+        edit(
+          bill,
+          labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
+            renamed,
+          ),
+        ),
+        author: 4,
+        parents: [bill],
+      );
+      final revisionBackup = LedgerOpEntry(revised, openings: {field: renamed});
+      final branchVoid = sign(
+        root,
+        OpVoided(targetOpId: revised.opId),
+        author: 4,
+        parents: [revised],
+      );
+      final redact = sign(
+        root,
+        EvidenceRedacted(targetOpId: revised.opId, fieldId: field),
+        author: 4,
+        parents: [revised],
+      );
+      final rootVoid = sign(
+        root,
+        OpVoided(targetOpId: bill.opId),
+        author: 4,
+        parents: [revised],
+      );
+      final lateRevision = sign(
+        root,
+        edit(
+          bill,
+          replaces: revised,
+          labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
+            renamed,
+          ),
+        ),
+        author: 4,
+        parents: [revised],
+      );
+      Future<GroupProjection> project() async => GroupProjector.project(
+        (await repo.readOps(root.groupId)).map((row) => row.op),
+      );
+      Future<Map<CommitmentFieldId, FieldOpening>> openings(OpId id) async =>
+          (await repo.readOps(root.groupId))
+              .singleWhere((row) => row.op.opId == id)
+              .openings;
+
+      await repo.merge([LedgerOpEntry(root), backup]);
+      expect(await openings(bill.opId), contains(field));
+      await repo.merge([revisionBackup]);
+      expect(await openings(bill.opId), isEmpty);
+      expect(await openings(revised.opId), contains(field));
+      await repo.merge([LedgerOpEntry(redact), revisionBackup]);
+      expect(await openings(revised.opId), isEmpty);
+      await repo.merge([LedgerOpEntry(branchVoid), backup, revisionBackup]);
+      expect((await project()).expenses.single.effectiveOpId, bill.opId);
+      expect(await openings(bill.opId), isEmpty);
+      expect(await openings(revised.opId), isEmpty);
+      await repo.merge([
+        LedgerOpEntry(rootVoid),
+        LedgerOpEntry(lateRevision, openings: {field: renamed}),
+        backup,
+        revisionBackup,
+      ]);
+      expect((await project()).expenses, isEmpty);
+      expect(await openings(lateRevision.opId), isEmpty);
+    },
+  );
+
   test('reuse verified cores, but reject changed stored bytes', () async {
     final native = sqlite3.openInMemory();
     final database = await LedgerDatabase.open(NativeDatabase.opened(native));
