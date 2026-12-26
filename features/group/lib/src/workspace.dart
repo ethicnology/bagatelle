@@ -27,6 +27,9 @@ final class GroupWorkspace {
     this.temporary = false,
     this.demo = false,
     this.defaultRelays = const [],
+    this.syncDebounce = const Duration(milliseconds: 500),
+    this.deferredSyncRetry = const Duration(seconds: 15),
+    this.synchronizeGroup,
   }) : clock = clock ?? DateTime.now;
 
   final GroupLedgerStore ledger;
@@ -40,8 +43,13 @@ final class GroupWorkspace {
   final bool temporary;
   final bool demo;
   final List<Uri> defaultRelays;
+  final Duration syncDebounce;
+  final Duration deferredSyncRetry;
+  final Future<PublishResult> Function(GroupId group, {bool force})?
+  synchronizeGroup;
   final _syncTimers = <GroupId, Timer>{};
   final _syncAgain = <GroupId>{};
+  final _dirtySync = <GroupId>{};
   final _activeTimes = <GroupId, int>{};
   final _transfers = Expando<Map<Pocket, List<SuggestedTransfer>>>();
   final _expenseOrder = Expando<List<ProjectedExpense>>();
@@ -141,10 +149,11 @@ final class GroupWorkspace {
       await _read(group.groupId, 'activeAt') as int? ??
       group.createdAtUtcMinute * 60000000;
 
-  void scheduleSync(GroupId group) {
+  void scheduleSync(GroupId group, {Duration? delay}) {
     if (_closing || demo) return;
+    _dirtySync.add(group);
     _syncTimers.remove(group)?.cancel();
-    _syncTimers[group] = Timer(const Duration(milliseconds: 500), () async {
+    _syncTimers[group] = Timer(delay ?? syncDebounce, () async {
       _syncTimers.remove(group);
       try {
         if ((await relays(group)).isEmpty || _closing) return;
@@ -583,6 +592,24 @@ final class GroupWorkspace {
       });
 
   MemberId _unusedMember(GroupProjection projection) {
+    final usedHues = {
+      for (final member in projection.members.keys) member.hueSlot,
+    };
+    final usedPairs = {
+      for (final member in projection.members.keys)
+        (member.hueSlot, member.patternSlot),
+    };
+    MemberId? distinctPair;
+    for (var i = 1; i <= 64; i++) {
+      final candidate = MemberId('m$i');
+      if (projection.members.containsKey(candidate)) continue;
+      if (!usedHues.contains(candidate.hueSlot)) return candidate;
+      distinctPair ??=
+          !usedPairs.contains((candidate.hueSlot, candidate.patternSlot))
+          ? candidate
+          : null;
+    }
+    if (distinctPair != null) return distinctPair;
     MemberId id;
     do {
       id = MemberId(
@@ -783,6 +810,16 @@ final class GroupWorkspace {
         .tick(now);
   }
 
+  Map<MemberId, String> _charterNames(LocalLedgerGroup local) {
+    final data = jsonDecode(local.charterJson);
+    return {
+      if (data case {'members': final List<Object?> members})
+        for (final member in members)
+          if (member case [final String id, int _, final String name])
+            MemberId(id): name,
+    };
+  }
+
   Future<Map<MemberId, String>> names(
     GroupId group, {
     LocalLedgerGroup? local,
@@ -793,16 +830,12 @@ final class GroupWorkspace {
     if (local == null) return {};
     rows ??= await ledger.readOps(group);
     projection ??= projectJournal(group, rows);
-    final data = jsonDecode(local.charterJson);
     final aliases = {
       for (final row in rows)
         row.op.opId: row.openings[CommitmentFieldId.memberAlias]?.value,
     };
     return {
-      if (data case {'members': final List<Object?> members})
-        for (final member in members)
-          if (member case [final String id, int _, final String name])
-            MemberId(id): name,
+      ..._charterNames(local),
       for (final entry in projection.aliasSourceOpByMember.entries)
         entry.key: ?aliases[entry.value],
     };
@@ -867,12 +900,19 @@ final class GroupWorkspace {
     if (_closing) return Future.error(StateError('Closed group workspace'));
     return _syncing.putIfAbsent(group, () async {
       var started = false;
+      PublishResult? result;
       try {
+        if (synchronizeGroup case final override?) {
+          started = true;
+          result = await override(group, force: force);
+          return result;
+        }
         // Serialize engine setup, not the relay I/O. An offline sync must not
         // keep local projection and claim writes behind it.
         final engine = await _serial(() => _engine(group));
         started = true;
-        return await engine.synchronize(force: force);
+        result = await engine.synchronize(force: force);
+        return result;
       } finally {
         try {
           if (started && !_closing) {
@@ -880,12 +920,30 @@ final class GroupWorkspace {
           }
         } finally {
           _syncing.remove(group);
-          if (_syncAgain.remove(group)) scheduleSync(group);
+          final hadNewWrite = _syncAgain.remove(group);
+          if (result == PublishResult.deferred) {
+            if (_dirtySync.contains(group) || hadNewWrite) {
+              scheduleSync(group, delay: deferredSyncRetry);
+            }
+          } else {
+            if (hadNewWrite) {
+              scheduleSync(group);
+            } else if (result != null) {
+              _dirtySync.remove(group);
+            }
+          }
           // The pull may have merged a claim even if the publish failed.
           if (started && !_closing) _changes.add(group);
         }
       }
     });
+  }
+
+  Future<PublishResult?> refreshRetention(GroupId group) async {
+    if (_closing || demo) return null;
+    if ((await relays(group)).isEmpty) return null;
+    final engine = await _serial(() => _engine(group));
+    return engine.refreshRetention();
   }
 
   Future<void> synchronizeForClaim(GroupId group) async {
@@ -950,7 +1008,7 @@ final class GroupWorkspace {
     await discardClaimKeys(group, projection);
     final genesis = projection.genesis!;
     final local = await ledger.readLocalGroup(group);
-    final display = await names(group);
+    final charterDisplay = _charterNames(local!);
     final relayHints = await relays(group);
     final secret = await keys.loadGroupSecret(group);
     if (secret == null) throw StateError('Missing group capability');
@@ -969,12 +1027,12 @@ final class GroupWorkspace {
       }
       final invite = GroupInvite(
         groupSecret32: secret,
-        groupTitle: local!.localTitle,
+        groupTitle: local.localTitle,
         members: [
           for (final member in (genesis.payload as GroupCreated).members)
             MemberCharterEntry(
               id: member.id,
-              localDisplayName: display[member.id] ?? member.id.value,
+              localDisplayName: charterDisplay[member.id] ?? member.id.value,
               defaultWeight: member.defaultWeight,
             ),
         ],
@@ -1044,6 +1102,8 @@ final class GroupWorkspace {
       timer.cancel();
     }
     _syncTimers.clear();
+    _dirtySync.clear();
+    _syncAgain.clear();
     await _tail;
     for (final group in _channels.keys.toList()) {
       await _closeEngine(group);

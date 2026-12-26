@@ -174,10 +174,24 @@ extension _Onboarding on _GroupScreenState {
       try {
         await workspace.claim(group, member);
         await _refresh();
-        if (addExpenseAfter && context.mounted) {
+        final openAfter = addExpenseAfter;
+        if (openAfter && context.mounted) {
           if (_data case final latest? when latest.me != null) {
             await _expenseSheet(context, latest);
           }
+        } else if (context.mounted) {
+          _feedback(
+            'Identité confirmée.',
+            actionLabel: '+ Ajouter une dépense',
+            onAction: () {
+              _feedback(null);
+              if (context.mounted) {
+                if (_data case final latest? when latest.me != null) {
+                  unawaited(_expenseSheet(context, latest));
+                }
+              }
+            },
+          );
         }
       } on Object {
         _feedback(
@@ -274,7 +288,6 @@ class _TextForm extends StatefulWidget {
     this.emptyError,
     this.autofocus = false,
     this.initial = '',
-    this.validate,
   });
   final String heading;
   final String label;
@@ -283,7 +296,6 @@ class _TextForm extends StatefulWidget {
   final String? emptyError;
   final bool autofocus;
   final String initial;
-  final String? Function(String)? validate;
 
   @override
   State<_TextForm> createState() => _TextFormState();
@@ -347,10 +359,6 @@ class _TextFormState extends State<_TextForm> {
                         () =>
                             _error = widget.emptyError ?? 'Saisis une valeur.',
                       );
-                      return;
-                    }
-                    if (widget.validate?.call(text) case final error?) {
-                      setState(() => _error = error);
                       return;
                     }
                     Navigator.pop(context, text);

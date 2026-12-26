@@ -199,9 +199,7 @@ extension _SettlementView on _GroupScreenState {
     final active =
         (item.isPosted || contested) &&
         item.verificationStatus != VerificationStatus.payeeConfirmed;
-    final hasProof =
-        item.evidence?.verificationStatus ==
-        VerificationStatus.preimageVerified;
+    final hasProof = item.evidence != null;
     final publicRef =
         data.ops[item.op.opId]?.openings[CommitmentFieldId.onChainRef]?.value ??
         data.ops[item.op.opId]?.openings[CommitmentFieldId.externalRef]?.value;
@@ -211,9 +209,7 @@ extension _SettlementView on _GroupScreenState {
       (sheet) => [
         Text(_settlementStatus(item)),
         if (contested && !hasProof)
-          const Text(
-            'Contesté — le déclarant doit retirer puis recréer avec preuve',
-          ),
+          const Text('À retirer puis recréer avec preuve'),
         _SheetLoad<String?>(
           load: () =>
               workspace.privateReference(data.local.groupId, item.op.opId),
@@ -286,6 +282,14 @@ class _SettlementFormState extends State<_SettlementForm> {
   );
 
   @override
+  void didUpdateWidget(_SettlementForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.transfer.amount != oldWidget.transfer.amount) {
+      widget.cubit.resetOverpaymentConfirmation();
+    }
+  }
+
+  @override
   void dispose() {
     _amount.dispose();
     super.dispose();
@@ -298,6 +302,16 @@ class _SettlementFormState extends State<_SettlementForm> {
         builder: (context, state) {
           final pocket = widget.transfer.pocket;
           final amount = parseAmount(_amount.text, pocket);
+          final suggested = widget.transfer.amount;
+          final isOverpayment =
+              amount != null && suggested > BigInt.zero && amount > suggested;
+          final remainingDueLabel =
+              amount != null && amount > BigInt.zero && amount < suggested
+              ? 'Reste dû : ${kitAmount(suggested - amount, pocket).plainText}'
+              : null;
+          final overpaymentWarning = isOverpayment
+              ? 'Sur-paiement de +${kitAmount(amount - suggested, pocket).plainText} (inversera la dette)'
+              : null;
           final sats = amount == null
               ? null
               : state.rate?.fiatMinorToSatsExact(
@@ -311,6 +325,11 @@ class _SettlementFormState extends State<_SettlementForm> {
               amount: kitAmount(amount ?? BigInt.zero, pocket),
               viewerIsPayer: widget.viewerIsPayer,
               expectedPaymentHashHex: state.expectedPaymentHashHex,
+              remainingDueLabel: remainingDueLabel,
+              overpaymentWarning: overpaymentWarning,
+              overpaymentConfirmed: state.overpaymentConfirmed,
+              onOverpaymentConfirmedChanged:
+                  widget.cubit.setOverpaymentConfirmed,
               onDismiss: () => Navigator.pop(context),
               onRecord: (evidence) async {
                 if (amount == null) return;
@@ -327,7 +346,10 @@ class _SettlementFormState extends State<_SettlementForm> {
                 }
               },
               amountController: _amount,
-              onAmountChanged: (_) => setState(() {}),
+              onAmountChanged: (_) {
+                widget.cubit.resetOverpaymentConfirmation();
+                setState(() {});
+              },
               onUseBitcoin: widget.canConvert
                   ? (enabled) =>
                         unawaited(widget.cubit.convert(enabled, pocket))
@@ -342,9 +364,12 @@ class _SettlementFormState extends State<_SettlementForm> {
               canRecord:
                   amount != null &&
                   !state.busy &&
+                  (!isOverpayment || state.overpaymentConfirmed) &&
                   (!state.bitcoin || (sats != null && sats > BigInt.zero)),
               recordError: amount == null
                   ? 'Saisis un montant valide.'
+                  : isOverpayment && !state.overpaymentConfirmed
+                  ? 'Confirme le sur-paiement avant d’enregistrer.'
                   : 'Attends un taux de conversion valide.',
             ),
           );
