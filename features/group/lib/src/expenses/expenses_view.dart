@@ -36,6 +36,7 @@ extension _ExpensesView on _GroupScreenState {
     final type = KitTheme.typeOf(context);
     final query = _search.text.trim().toLowerCase();
     final visible = workspace.expenses(data.projection).where((item) {
+      if (_pendingVoidedExpenses.contains(item.rootOpId)) return false;
       final expense = item.expense;
       final member = _filterMember;
       return expense.pocket == selected &&
@@ -327,65 +328,33 @@ extension _ExpensesView on _GroupScreenState {
 
   Future<int?> _pickExpenseDate(BuildContext context, int current) async {
     final now = workspace.clock().toLocal();
-    final selected = await _listSheet<int>(
+    final existingLocal = DateTime.fromMillisecondsSinceEpoch(
+      current * 60000,
+      isUtc: true,
+    ).toLocal();
+    final picked = await _sheet<DateTime>(
       context,
-      'Date de la dépense',
-      (sheet) => [
-        for (final (index, label) in [
-          'Aujourd’hui',
-          'Hier',
-          'Avant-hier',
-        ].indexed)
-          KitTextControl(label, onTap: () => Navigator.pop(sheet, index)),
-        KitTextControl(
-          'Choisir une autre date',
-          onTap: () => Navigator.pop(sheet, 3),
-        ),
-      ],
-    );
-    if (selected == null || !context.mounted) return null;
-    if (selected == 0) return workspace.nowMinute;
-    if (selected < 3) {
-      return CoarseHlc.utcMinute(
-        DateTime(now.year, now.month, now.day - selected, 12).toUtc(),
-      );
-    }
-    final text = await _sheet<String>(
-      context,
-      (_) => _TextForm(
-        heading: 'Date personnalisée',
-        label: 'JJ/MM/AAAA',
-        action: 'Choisir',
-        autofocus: true,
-        validate: (text) => _parseExpenseDate(text) == null
-            ? 'Saisis une date valide (JJ/MM/AAAA).'
-            : null,
+      (sheet) => KitCalendarPickerSheet(
+        initialDate: existingLocal,
+        today: now,
+        onSelect: (day) => Navigator.pop(sheet, day),
+        onDismiss: () => Navigator.pop(sheet),
       ),
     );
-    return text == null ? null : _parseExpenseDate(text);
-  }
-
-  int? _parseExpenseDate(String text) {
-    final match = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(text);
-    if (match == null) return null;
-    final day = int.parse(match[1]!);
-    final month = int.parse(match[2]!);
-    final year = int.parse(match[3]!);
-    final date = DateTime(year, month, day, 12);
-    return year >= 1971 &&
-            date.month == month &&
-            date.day == day &&
-            !date.isAfter(
-              DateTime(
-                workspace.clock().year,
-                workspace.clock().month,
-                workspace.clock().day,
-                23,
-                59,
-              ),
-            )
-        ? CoarseHlc.utcMinute(date.toUtc())
-        : null;
+    if (picked == null) return null;
+    if (picked.year == existingLocal.year &&
+        picked.month == existingLocal.month &&
+        picked.day == existingLocal.day) {
+      return current;
+    }
+    if (picked.year == now.year &&
+        picked.month == now.month &&
+        picked.day == now.day) {
+      return workspace.nowMinute;
+    }
+    return CoarseHlc.utcMinute(
+      DateTime(picked.year, picked.month, picked.day, 12).toUtc(),
+    );
   }
 
   Future<void> _expenseDetail(
@@ -508,12 +477,7 @@ extension _ExpensesView on _GroupScreenState {
           ],
         );
         if (confirmed != true) return;
-        await _act(() async {
-          await workspace.append(
-            data.local.groupId,
-            OpVoided(targetOpId: item.rootOpId),
-          );
-        }, done: 'Dépense annulée.');
+        _scheduleVoidExpense(data.local.groupId, item.rootOpId);
       case final CommitmentFieldId field:
         await _act(() async {
           await workspace.append(

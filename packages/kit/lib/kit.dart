@@ -2,6 +2,7 @@
 library;
 
 export 'src/amount.dart';
+export 'src/calendar.dart';
 export 'src/controls.dart'
     show
         KitActivity,

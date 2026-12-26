@@ -516,19 +516,31 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     _update(saving: true);
     try {
       await updateLabel(label);
-      final result = await workspace.append(
-        group,
-        _payload(draft, inputs),
-        openings: {
-          if (draft.evidence case CommittedRefEvidence(:final fieldId))
-            fieldId: ?evidenceOpenings[fieldId],
-          CommitmentFieldId.label: ?_opening,
-        },
-        expenseFrontier: _projection,
-        expenseClock: _previewClock,
-      );
-      _update(saving: false);
-      return result;
+      final openings = {
+        if (draft.evidence case CommittedRefEvidence(:final fieldId))
+          fieldId: ?evidenceOpenings[fieldId],
+        CommitmentFieldId.label: ?_opening,
+      };
+      final maxAttempts = editing == null ? 3 : 1;
+      for (var attempt = 0; attempt < maxAttempts; attempt++) {
+        try {
+          final result = await workspace.append(
+            group,
+            _payload(draft, inputs),
+            openings: openings,
+            expenseFrontier: _projection,
+            expenseClock: _previewClock,
+          );
+          _update(saving: false);
+          return result;
+        } on ExpenseFrontierChanged {
+          final current = await workspace.project(group);
+          _projection = current;
+          _previewClock = workspace.nextClock(current);
+          if (attempt == maxAttempts - 1) rethrow;
+        }
+      }
+      return null;
     } on StaleExpenseEdit {
       _update(
         saving: false,
@@ -536,9 +548,6 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       );
       return null;
     } on ExpenseFrontierChanged {
-      final current = await workspace.project(group);
-      _projection = current;
-      _previewClock = workspace.nextClock(current);
       _update(
         saving: false,
         message: 'Le groupe a changé. Vérifie les parts puis réessaie.',

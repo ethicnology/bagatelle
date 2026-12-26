@@ -1,5 +1,48 @@
 # Bagatelle
 
-Expense sharing in fiat and sats. This repository is a workspace bootstrap, not a usable app yet.
+Accountless, local-first group expense sharing in fiat and sats, synchronized over Nostr relays with end-to-end encryption.
 
-Use the pinned Flutter toolchain (`.fvmrc`). On azad-dev, `make bootstrap` resolves the workspace and `make audit` checks dependencies, sources, analysis, fixes, and tests. The single root `pubspec.lock` is checked in.
+## Features
+
+- **Fiat & sats accounting**: Supports both `twoPocketFiatPreserved` (independent fiat and sats pockets) and `satsStandardAtT0` (fiat expenses converted at historical T0 rates). Exact integer arithmetic everywhere—no floating-point money.
+- **Zero-infrastructure sharing**: Invite peers with a `#bagatelle=` URL fragment carrying the group capability secret and genesis charter. On Web, a parser-blocking same-origin scrubber strips the fragment before Flutter boots.
+- **End-to-end encrypted Nostr sync**: Signed ledger operations and detachable field openings are packed into `bagatelle-envelope-v1` (HKDF-SHA256 + AES-256-GCM) blobs and replicated across user-configured `wss://` relays with NIP-40 retention refresh.
+- **Encrypted local persistence**: Native builds use SQLite3 Multiple Ciphers (`chacha20`) fail-closed; Web builds persist AES-256-GCM encrypted SQLite snapshots in IndexedDB wrapped by a non-extractable `CryptoKey` under Web Locks single-writer coordination, falling back to a volatile in-memory session in private or insecure contexts.
+- **Portable `.bagatelle` backups**: Export and import authenticated encrypted snapshots to recover or migrate groups independently of relay retention.
+- **Bauhaus × Bitkit UI**: Dual OLED (`#000000`) and Paper (`#F4F1E8`) themes with locally bundled Golos Text typography, tabular figures, and deterministic participant totems.
+
+## Workspace Layout
+
+```text
+lib/                 Application shell, bootstrap, and routing
+features/group/      Group workspace, expenses, balances, settlements, invites, settings
+packages/
+  primitives/        Exact money, BIP-340 signatures, BOLT11 recovery, identities
+  ledger/            Signed op journal, pure causal GroupProjector, split calculator, backups
+  pricer/            Bull Bitcoin & same-origin historical/spot BTC rate providers
+  secrets/           Native secure storage & Web IndexedDB CryptoKey secret store
+  sync/              Envelope AEAD, Nostr relay transport, GroupSyncEngine
+  kit/               Presentational widgets, theme tokens, totems, calendar picker
+```
+
+## Development & Verification
+
+Use the pinned Flutter toolchain (`.fvmrc`). The single root `pubspec.lock` is checked in.
+
+```bash
+# Resolve workspace dependencies
+make bootstrap
+
+# Run full workspace audit (dependencies, sources, analysis, fixes, tests)
+make audit
+
+# Build targets
+flutter build apk --release --no-pub
+flutter build web --no-pub --no-web-resources-cdn
+flutter build linux --release --no-pub
+```
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — package DAG, causal ledger projection, sync protocol, and Web/native storage architecture.
+- [SECURITY.md](SECURITY.md) — threat model, cryptographic boundaries, invite scrubbing, and redaction guarantees.

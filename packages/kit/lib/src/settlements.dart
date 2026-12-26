@@ -221,6 +221,10 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.busy = false,
     this.viewerIsPayer,
     this.expectedPaymentHashHex,
+    this.remainingDueLabel,
+    this.overpaymentWarning,
+    this.overpaymentConfirmed = false,
+    this.onOverpaymentConfirmedChanged,
     String? recordLabel,
   }) : _customRecordLabel = recordLabel;
 
@@ -245,6 +249,10 @@ class KitSettlementRecordSheet extends StatefulWidget {
   /// A matching input can be identified in the UI, but the feature remains
   /// responsible for validating and persisting all submitted evidence.
   final String? expectedPaymentHashHex;
+  final String? remainingDueLabel;
+  final String? overpaymentWarning;
+  final bool overpaymentConfirmed;
+  final ValueChanged<bool>? onOverpaymentConfirmedChanged;
   final String? _customRecordLabel;
   String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
 
@@ -343,6 +351,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     final input = _input(matchingHash);
     final validation = !widget.amount.hasPositiveAmount
         ? 'Saisis un montant supérieur à 0'
+        : widget.overpaymentWarning != null && !widget.overpaymentConfirmed
+        ? 'Confirme le sur-paiement avant d’enregistrer.'
         : _text.isNotEmpty && input == null
         ? 'Choisis un type de preuve valide.'
         : !widget.canRecord
@@ -385,6 +395,54 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         ),
                         onChanged: widget.onAmountChanged,
                       ),
+                    if (widget.remainingDueLabel case final remaining?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(remaining, style: type.caption),
+                      ),
+                    if (widget.overpaymentWarning case final warning?) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          warning,
+                          style: type.style(
+                            14,
+                            weight: 600,
+                            color: KitColors.coral,
+                          ),
+                        ),
+                      ),
+                      KitControl(
+                        label: 'Confirmer ce sur-paiement',
+                        role: SemanticsRole.none,
+                        toggled: widget.overpaymentConfirmed,
+                        onTap:
+                            widget.busy ||
+                                widget.onOverpaymentConfirmedChanged == null
+                            ? null
+                            : () => widget.onOverpaymentConfirmedChanged!(
+                                !widget.overpaymentConfirmed,
+                              ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            KitCheckIcon(
+                              boxed: true,
+                              checked: widget.overpaymentConfirmed,
+                              color: KitColors.coral,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                'Confirmer ce sur-paiement',
+                                style: type.body,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     if (widget.recordStatus case final status?)
                       Semantics(
                         liveRegion: true,

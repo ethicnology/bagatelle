@@ -1,0 +1,134 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kit/kit.dart';
+
+import 'fixtures.dart';
+
+void main() {
+  testWidgets(
+    'KitCalendarPickerSheet navigates months, clamps > today, and selects days',
+    (tester) async {
+      final selected = <DateTime>[];
+      final today = DateTime(2026, 5, 15);
+
+      await pumpKit(
+        tester,
+        KitCalendarPickerSheet(
+          initialDate: DateTime(2026, 5, 10),
+          today: today,
+          onSelect: selected.add,
+          onDismiss: () {},
+        ),
+      );
+
+      expect(find.text('Mai 2026'), findsOneWidget);
+      expect(find.text('Aujourd’hui'), findsOneWidget);
+      expect(find.text('Hier'), findsOneWidget);
+
+      // Future day (16) is clamped and does not fire onSelect.
+      await tester.tap(find.text('16'));
+      await tester.pump();
+      expect(selected, isEmpty);
+
+      // Next month button is disabled when already on today's month.
+      await tester.tap(find.bySemanticsLabel('Mois suivant'));
+      await tester.pump();
+      expect(find.text('Mai 2026'), findsOneWidget);
+
+      // Navigate to previous month.
+      await tester.tap(find.bySemanticsLabel('Mois précédent'));
+      await tester.pump();
+      expect(find.text('Avril 2026'), findsOneWidget);
+
+      // Navigate back to current month.
+      await tester.tap(find.bySemanticsLabel('Mois suivant'));
+      await tester.pump();
+      expect(find.text('Mai 2026'), findsOneWidget);
+
+      // Select a valid past day.
+      await tester.tap(find.text('12'));
+      await tester.pump();
+      expect(selected, [DateTime(2026, 5, 12)]);
+
+      // Quick pill Hier selects May 14.
+      await tester.tap(find.text('Hier'));
+      await tester.pump();
+      expect(selected.last, DateTime(2026, 5, 14));
+    },
+  );
+
+  testWidgets('KitCalendarPickerSheet renders in both OLED and Paper themes', (
+    tester,
+  ) async {
+    for (final brightness in KitBrightness.values) {
+      await pumpKit(
+        tester,
+        KitCalendarPickerSheet(
+          initialDate: DateTime(2026, 5, 15),
+          today: DateTime(2026, 5, 15),
+          onSelect: (_) {},
+          onDismiss: () {},
+        ),
+        brightness: brightness,
+      );
+      expect(find.text('Mai 2026'), findsOneWidget);
+      final colored = tester.widget<ColoredBox>(
+        find
+            .descendant(
+              of: find.byType(KitCalendarPickerSheet),
+              matching: find.byType(ColoredBox),
+            )
+            .first,
+      );
+      expect(colored.color, KitColors(brightness).field);
+    }
+  });
+
+  testWidgets(
+    'KitSettlementRecordSheet blocks overpayment until confirmation toggle is checked',
+    (tester) async {
+      final records = <KitEvidenceInput?>[];
+      var confirmed = false;
+
+      await pumpKit(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => KitSettlementRecordSheet(
+            transfer: 'Sam → Alex',
+            amount: euro(1500),
+            overpaymentWarning: 'Sur-paiement de +5,00 € (inversera la dette)',
+            overpaymentConfirmed: confirmed,
+            onOverpaymentConfirmedChanged: (value) =>
+                setState(() => confirmed = value),
+            canRecord: confirmed,
+            onDismiss: () {},
+            onRecord: records.add,
+          ),
+        ),
+      );
+
+      expect(
+        find.text('Sur-paiement de +5,00 € (inversera la dette)'),
+        findsOneWidget,
+      );
+
+      // Blocked before confirming.
+      await tester.tap(find.text("J'ai réglé").last);
+      await tester.pump();
+      expect(records, isEmpty);
+      expect(
+        find.text('Confirme le sur-paiement avant d’enregistrer.'),
+        findsOneWidget,
+      );
+
+      // Check confirmation toggle, then submit succeeds.
+      await tester.tap(find.text('Confirmer ce sur-paiement'));
+      await tester.pump();
+      expect(confirmed, isTrue);
+
+      await tester.tap(find.text("J'ai réglé").last);
+      await tester.pump();
+      expect(records, hasLength(1));
+    },
+  );
+}

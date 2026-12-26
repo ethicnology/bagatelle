@@ -12,6 +12,7 @@ typedef SettlementDraft = ({
   bool bitcoin,
   bool busy,
   bool recorded,
+  bool overpaymentConfirmed,
   String? status,
   String? warning,
   String? expectedPaymentHashHex,
@@ -24,6 +25,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         bitcoin: false,
         busy: false,
         recorded: false,
+        overpaymentConfirmed: false,
         status: null,
         warning: null,
         expectedPaymentHashHex: null,
@@ -37,6 +39,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     bool? bitcoin,
     bool? busy,
     bool? recorded,
+    bool? overpaymentConfirmed,
     String? status,
     String? warning,
     String? expectedPaymentHashHex,
@@ -48,12 +51,23 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         bitcoin: bitcoin ?? state.bitcoin,
         busy: busy ?? state.busy,
         recorded: recorded ?? state.recorded,
+        overpaymentConfirmed:
+            overpaymentConfirmed ?? state.overpaymentConfirmed,
         status: status,
         warning: warning ?? state.warning,
         expectedPaymentHashHex: clearPaymentHash
             ? null
             : expectedPaymentHashHex ?? state.expectedPaymentHashHex,
       ));
+    }
+  }
+
+  void setOverpaymentConfirmed(bool confirmed) =>
+      _update(overpaymentConfirmed: confirmed, status: state.status);
+
+  void resetOverpaymentConfirmation() {
+    if (state.overpaymentConfirmed) {
+      _update(overpaymentConfirmed: false, status: state.status);
     }
   }
 
@@ -138,6 +152,12 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     final useBitcoin = state.bitcoin;
     final quote = state.rate;
     if (state.busy || state.recorded || (useBitcoin && quote == null)) {
+      return false;
+    }
+    if (transfer.amount > BigInt.zero &&
+        amount > transfer.amount &&
+        !state.overpaymentConfirmed) {
+      _update(status: 'Confirme le sur-paiement avant d’enregistrer.');
       return false;
     }
     _update(busy: true);

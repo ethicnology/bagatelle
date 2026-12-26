@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart'
 import 'package:pay/pay.dart';
 import 'package:primitives/primitives.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:sync/sync.dart' show PublishResult;
 
 import 'amounts.dart';
 import 'balances/balances_cubit.dart';
@@ -234,10 +235,13 @@ class _GroupScreenState extends State<GroupScreen> {
   KitTab _tab = KitTab.expenses;
   Pocket? _expensesPocket;
   String? _message;
+  String? _toastActionLabel;
+  VoidCallback? _toastAction;
   bool _loading = true;
   RateSnapshot? _spot;
   Currency? _spotCurrency;
   Timer? _maintenance;
+  final _retentionRefreshed = <GroupId>{};
   bool _backfilling = false;
   bool _backfillAgain = false;
   Future<void>? _refreshing;
@@ -249,6 +253,9 @@ class _GroupScreenState extends State<GroupScreen> {
   KitCategoryKind? _filterCategory;
   final _quickWrites = <Object>{};
   final _pendingTransfers = <Object, (GroupProjection, SuggestedTransfer)>{};
+  final _pendingVoidedExpenses = <OpId>{};
+  Timer? _pendingVoidTimer;
+  (GroupId, OpId)? _pendingVoidTarget;
 
   @override
   void initState() {
@@ -260,8 +267,26 @@ class _GroupScreenState extends State<GroupScreen> {
     unawaited(_start());
     if (!widget.readOnly) {
       _maintenance = Timer.periodic(const Duration(seconds: 45), (_) {
-        unawaited(_backfill());
+        unawaited(_runMaintenance());
       });
+    }
+  }
+
+  Future<void> _runMaintenance() async {
+    final id = _group;
+    if (id == null || widget.readOnly) return;
+    unawaited(_backfill());
+    if (!workspace.demo) {
+      try {
+        if ((await workspace.relays(id)).isNotEmpty) {
+          unawaited(workspace.synchronize(id).catchError((Object _) => PublishResult.deferred));
+          if (_retentionRefreshed.add(id)) {
+            unawaited(workspace.refreshRetention(id).catchError((Object _) => null));
+          }
+        }
+      } on Object {
+        // Relay maintenance is best-effort; local data remains intact.
+      }
     }
   }
 
@@ -451,8 +476,10 @@ class _GroupScreenState extends State<GroupScreen> {
       for (final row in projection.expenses) {
         if (!pending.contains(row.effectiveOpId)) continue;
         final expense = row.expense;
+        final needsFinalization =
+            row.t0Rate == null || row.t0Rate!.finality == RateFinality.provisional;
         if (expense.pocket == Pocket.sats ||
-            expense.t0Rate?.finality == RateFinality.finalized ||
+            !needsFinalization ||
             projection.finalizedExpenseRates.containsKey(row.effectiveOpId)) {
           continue;
         }
@@ -466,9 +493,12 @@ class _GroupScreenState extends State<GroupScreen> {
         if (quote?.finality == RateFinality.finalized) {
           final latest = await workspace.project(id);
           if (!mounted || _group != id) return;
-          if (!latest.expenses.any(
-                (item) => item.effectiveOpId == row.effectiveOpId,
-              ) ||
+          final latestRow = latest.expenses
+              .where((item) => item.effectiveOpId == row.effectiveOpId)
+              .firstOrNull;
+          if (latestRow == null ||
+              (latestRow.t0Rate != null &&
+                  latestRow.t0Rate!.finality != RateFinality.provisional) ||
               latest.finalizedExpenseRates.containsKey(row.effectiveOpId)) {
             continue;
           }
@@ -496,6 +526,7 @@ class _GroupScreenState extends State<GroupScreen> {
   void dispose() {
     _maintenance?.cancel();
     _toast?.cancel();
+    _pendingVoidTimer?.cancel();
     _search.dispose();
     unawaited(_changes.cancel());
     unawaited(_settings.close());
@@ -508,13 +539,73 @@ class _GroupScreenState extends State<GroupScreen> {
   static const _readOnlyNotice =
       'Onglet en lecture seule (un autre onglet Bagatelle est ouvert)';
 
-  void _feedback(String? text) {
+  void _feedback(
+    String? text, {
+    String? actionLabel,
+    VoidCallback? onAction,
+    Duration duration = const Duration(seconds: 5),
+  }) {
     _toast?.cancel();
     if (!mounted) return;
-    setState(() => _message = text);
+    setState(() {
+      _message = text;
+      _toastActionLabel = text == null ? null : actionLabel;
+      _toastAction = text == null ? null : onAction;
+    });
     if (text != null) {
-      _toast = Timer(const Duration(seconds: 5), () => _feedback(null));
+      _toast = Timer(duration, () => _feedback(null));
     }
+  }
+
+  void _flushPendingVoid() {
+    if (_pendingVoidTarget case final target?) {
+      _pendingVoidTimer?.cancel();
+      _pendingVoidTimer = null;
+      _pendingVoidTarget = null;
+      unawaited(_commitVoidExpense(target.$1, target.$2));
+    }
+  }
+
+  void _scheduleVoidExpense(GroupId groupId, OpId rootOpId) {
+    _flushPendingVoid();
+    _change(() => _pendingVoidedExpenses.add(rootOpId));
+    _pendingVoidTarget = (groupId, rootOpId);
+    _pendingVoidTimer = Timer(const Duration(seconds: 4), () {
+      final target = _pendingVoidTarget;
+      _pendingVoidTimer = null;
+      _pendingVoidTarget = null;
+      if (target != null) {
+        unawaited(_commitVoidExpense(target.$1, target.$2));
+      }
+    });
+    _feedback(
+      'Dépense supprimée.',
+      actionLabel: 'Annuler',
+      duration: const Duration(seconds: 4),
+      onAction: _cancelPendingVoid,
+    );
+  }
+
+  void _cancelPendingVoid() {
+    _pendingVoidTimer?.cancel();
+    _pendingVoidTimer = null;
+    final target = _pendingVoidTarget;
+    _pendingVoidTarget = null;
+    if (target != null) {
+      _change(() => _pendingVoidedExpenses.remove(target.$2));
+    }
+    _feedback(null);
+  }
+
+  Future<void> _commitVoidExpense(GroupId groupId, OpId rootOpId) async {
+    try {
+      await workspace.append(groupId, OpVoided(targetOpId: rootOpId));
+    } on Object {
+      _change(() => _pendingVoidedExpenses.remove(rootOpId));
+      _feedback('Action impossible. Vérifiez les données ou réessayez.');
+      return;
+    }
+    _change(() => _pendingVoidedExpenses.remove(rootOpId));
   }
 
   void _change(VoidCallback action) {
@@ -554,6 +645,7 @@ class _GroupScreenState extends State<GroupScreen> {
 
   Future<T?> _sheet<T>(BuildContext anchor, WidgetBuilder content) {
     if (_message != null) _feedback(null);
+    _flushPendingVoid();
     return showModalBottomSheet<T>(
       context: anchor,
       isScrollControlled: true,
@@ -684,6 +776,8 @@ class _GroupScreenState extends State<GroupScreen> {
                         if (_message case final text?)
                           KitFloatingToast(
                             message: text,
+                            actionLabel: _toastActionLabel,
+                            onAction: _toastAction,
                             onDismiss: () => _feedback(null),
                           ),
                       ],

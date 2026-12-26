@@ -320,10 +320,7 @@ void main() {
 
       await check('1,00', 'Retiré');
       await check('2,00', 'Réception confirmée');
-      await check(
-        '3,00',
-        'Contesté — le déclarant doit retirer puis recréer avec preuve',
-      );
+      await check('3,00', 'À retirer puis recréer avec preuve');
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
@@ -806,9 +803,7 @@ void main() {
           ),
         );
         await _tap(tester, find.bySemanticsLabel('Date : Aujourd’hui'));
-        await _tap(tester, find.text('Choisir une autre date'));
-        await tester.enterText(find.byType(EditableText).last, '22/12/2026');
-        await _tap(tester, find.text('Choisir'));
+        await _tap(tester, find.text('22'));
         await _tap(tester, find.textContaining('Pour tous ›'));
         await _tap(tester, find.text('En parts'));
         await _tap(tester, find.bySemanticsLabel('Ajouter une part à Camille'));
