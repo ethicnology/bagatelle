@@ -557,7 +557,7 @@ void ledgerCases(void Function(String, void Function()) check) {
         root,
         SettlementContested(
           settlementOpId: record.opId,
-          reasonCode: 'notReceived',
+          reasonCode: 'not-received',
         ),
         parents: [record],
       );
@@ -599,7 +599,7 @@ void ledgerCases(void Function(String, void Function()) check) {
       final dispute = GroupProjector.project([...initial, contest, tooEarly]);
       same(
         dispute.contestedSettlements[record.opId]?.contestReasonCode,
-        'notReceived',
+        'not-received',
       );
       same(balance(dispute, alice, Pocket.sats), BigInt.from(100));
       final accepted = GroupProjector.project([

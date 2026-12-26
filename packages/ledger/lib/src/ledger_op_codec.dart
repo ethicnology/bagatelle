@@ -94,6 +94,19 @@ abstract final class LedgerOpCodec {
     signatureHex: signatureHex,
   );
 
+  /// For authenticated local storage of previously verified operations only.
+  /// All canonical encoding, ID, and signature-shape checks still apply.
+  static SignedLedgerOp decodePreverifiedFromAuthenticatedStore(
+    Uint8List unsignedCoreBytes, {
+    required OpId declaredOpId,
+    required String signatureHex,
+  }) => _decode(
+    unsignedCoreBytes,
+    declaredOpId: declaredOpId,
+    signatureHex: signatureHex,
+    verifySignature: false,
+  );
+
   static SignedLedgerOp _decode(
     Uint8List unsignedCoreBytes, {
     required OpId declaredOpId,
