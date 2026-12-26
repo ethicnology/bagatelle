@@ -895,7 +895,26 @@ Future<void> _redaction() async {
       target,
       openings: {label.fieldId: label, chain.fieldId: chain},
     );
-    await a.repo.merge([LedgerOpEntry(root), original]);
+    final alias = FieldOpening.fresh(
+      fieldId: CommitmentFieldId.memberAlias,
+      value: 'private alias',
+    );
+    final rename = sign(
+      root,
+      MemberUpserted(
+        member: LedgerMemberSpec(
+          id: bob,
+          defaultWeight: 2,
+          authorXOnlyPubkeyHex: pubkey(4),
+        ),
+        aliasCommitmentHex: await CommitmentManager.computeCommitmentHex(alias),
+      ),
+    );
+    final originalAlias = LedgerOpEntry(
+      rename,
+      openings: {alias.fieldId: alias},
+    );
+    await a.repo.merge([LedgerOpEntry(root), original, originalAlias]);
     final oldBackup = await backup.export(a.repo, root.groupId);
     await a.engine.noteBackupExported(oldBackup.frontier);
     check(
@@ -913,6 +932,14 @@ Future<void> _redaction() async {
           2,
       'Proof fixture never received openings',
     );
+    check(
+      (await b.repo.readOps(root.groupId))
+              .singleWhere((row) => row.op.opId == rename.opId)
+              .openings[alias.fieldId]
+              ?.value ==
+          alias.value,
+      'Alias fixture never received its opening',
+    );
     final redact = sign(
       root,
       EvidenceRedacted(targetOpId: target.opId, fieldId: label.fieldId),
@@ -925,7 +952,18 @@ Future<void> _redaction() async {
       minute: 104,
       parents: [redact],
     );
-    await a.repo.merge([LedgerOpEntry(redact), LedgerOpEntry(voided)]);
+    final redactAlias = sign(
+      root,
+      EvidenceRedacted(targetOpId: rename.opId, fieldId: alias.fieldId),
+      minute: 104,
+      author: 4,
+      parents: [rename],
+    );
+    await a.repo.merge([
+      LedgerOpEntry(redact),
+      LedgerOpEntry(voided),
+      LedgerOpEntry(redactAlias),
+    ]);
     check(
       await a.engine.publish() == PublishResult.deferred,
       'Same-second redaction bypassed the clock floor',
@@ -945,8 +983,21 @@ Future<void> _redaction() async {
     await b.engine.pull();
     final other = await BagatelleKeyManager(InMemorySecretsStore())
         .getOrCreateOuterNostrKeypair(root.groupId);
-    await _injectHistory(relay, other, [original], seq: 1, time: 1000);
+    await _injectHistory(
+      relay,
+      other,
+      [original, originalAlias],
+      seq: 1,
+      time: 1000,
+    );
     await b.engine.pull();
+    check(
+      (await b.repo.readOps(root.groupId))
+          .singleWhere((row) => row.op.opId == rename.opId)
+          .openings
+          .isEmpty,
+      'Replayed chunk resurrected the alias opening',
+    );
     await backup.importAndMerge(
       oldBackup.bytes,
       groupId: root.groupId,
@@ -957,7 +1008,11 @@ Future<void> _redaction() async {
       rows.singleWhere((row) => row.op.opId == target.opId).openings.isEmpty,
       'Replayed chunk or backup resurrected private bytes',
     );
-    check(rows.length == 4, 'Import dropped redaction history');
+    check(
+      rows.singleWhere((row) => row.op.opId == rename.opId).openings.isEmpty,
+      'Old backup resurrected the alias opening',
+    );
+    check(rows.length == 6, 'Import dropped redaction history');
     check(
       !await a.engine.backupCoversCurrentLedger(),
       'Old backup covers changed frontier',

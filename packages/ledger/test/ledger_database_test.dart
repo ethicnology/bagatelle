@@ -72,6 +72,102 @@ void main() {
   );
 
   test(
+    'only the alias author or its causally bound member can redact it',
+    () async {
+      final database = await LedgerDatabase.open(NativeDatabase.memory());
+      final repo = LedgerRepository(database);
+      addTearDown(repo.close);
+      const field = CommitmentFieldId.memberAlias;
+      final root = genesis();
+      final opening = FieldOpening(
+        fieldId: field,
+        salt32: fixtureScalar(42),
+        value: 'Lucas',
+      );
+      final target = sign(
+        root,
+        MemberUpserted(
+          member: LedgerMemberSpec(id: lucas),
+          aliasCommitmentHex: await CommitmentManager.computeCommitmentHex(
+            opening,
+          ),
+        ),
+        author: 4,
+      );
+      final claim = sign(
+        root,
+        MemberUpserted(
+          member: LedgerMemberSpec(id: lucas, authorXOnlyPubkeyHex: pubkey(5)),
+        ),
+        author: 5,
+        parents: [target],
+      );
+      final rotation = sign(
+        root,
+        MemberUpserted(
+          member: LedgerMemberSpec(id: lucas, authorXOnlyPubkeyHex: pubkey(6)),
+        ),
+        author: 5,
+        parents: [claim],
+      );
+      final payload = EvidenceRedacted(targetOpId: target.opId, fieldId: field);
+      final outsider = sign(root, payload, parents: [rotation]);
+      final unclaimed = sign(root, payload, author: 5, parents: [target]);
+      final oldKey = sign(root, payload, author: 5, parents: [rotation]);
+      final concurrent = sign(root, payload, author: 4);
+      final wrongField = sign(
+        root,
+        EvidenceRedacted(
+          targetOpId: target.opId,
+          fieldId: CommitmentFieldId.label,
+        ),
+        author: 4,
+        parents: [target],
+      );
+      final attemptedVoid = sign(
+        root,
+        OpVoided(targetOpId: target.opId),
+        author: 4,
+        parents: [rotation],
+      );
+      final original = LedgerOpEntry(target, openings: {field: opening});
+      final rejected = [
+        outsider,
+        unclaimed,
+        oldKey,
+        concurrent,
+        wrongField,
+        attemptedVoid,
+      ];
+      await repo.merge([
+        LedgerOpEntry(root),
+        original,
+        ...[claim, rotation, ...rejected].map(LedgerOpEntry.new),
+      ]);
+      final before = await repo.project(root.groupId);
+      expect(before.appliedTips, {rotation.opId});
+      expect(before.redactedFields, isEmpty);
+      expect(before.voidedOpIds, isEmpty);
+      final signer = sign(root, payload, author: 4, parents: [target]);
+      final member = sign(root, payload, author: 6, parents: [rotation]);
+      final bySigner = GroupProjector.project([root, target, signer]);
+      expect(bySigner.redactedFields[target.opId], {field});
+      await repo.append(member);
+      await repo.merge([original, original]);
+      final after = await repo.project(root.groupId);
+      expect(after.appliedTips, {member.opId});
+      expect(after.redactedFields[target.opId], {field});
+      expect(after.voidedOpIds, isEmpty);
+      expect(after.members[lucas]?.authorXOnlyPubkeyHex, pubkey(6));
+      expect(after.aliasSourceOpByMember[lucas], target.opId);
+      final row = (await repo.readOps(root.groupId))
+          .singleWhere((row) => row.op.opId == target.opId);
+      expect(row.openings, isEmpty);
+      expect(row.redactedMask, 1 << (field.wireId - 1));
+    },
+  );
+
+  test(
     'replacing, redacting and root voiding cannot resurrect revision openings',
     () async {
       final database = await LedgerDatabase.open(NativeDatabase.memory());
