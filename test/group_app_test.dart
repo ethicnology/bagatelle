@@ -245,6 +245,73 @@ void main() {
     }
   });
 
+  testWidgets('leaving the expense screen commits a pending deletion', (
+    tester,
+  ) async {
+    final deps = (await tester.runAsync(
+      () => AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
+    ))!;
+    try {
+      final (group, expense) = (await tester.runAsync(() async {
+        final workspace = deps.workspace;
+        final group = await workspace.create(
+          title: 'Voyage',
+          members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        final projection = await workspace.project(group);
+        final cubit = ExpensesCubit(
+          workspace,
+          group,
+          projection: projection,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+          fiat: Currency.eur,
+          pocket: Pocket.fiat(Currency.eur),
+          payer: MemberId('m0'),
+          members: projection.members,
+        );
+        try {
+          cubit.setDigits('12');
+          return (group, (await cubit.save('Train'))!);
+        } finally {
+          await cubit.close();
+        }
+      }))!;
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await _tap(tester, find.text('Voyage'));
+      await _tap(tester, find.text('Train'));
+      await _tap(tester, find.text('Supprimer'));
+      await _tap(tester, find.text('Supprimer la dépense'));
+      expect(find.text('Annuler'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text('Annuler'), findsOneWidget);
+      expect((await deps.ledger.project(group)).voidedOpIds, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      // Queue a marker behind writes started by dispose, without advancing
+      // the fake clock or giving the Undo timer a chance to fire.
+      Set<OpId>? voided;
+      unawaited(
+        deps.workspace.activate(group).then((_) async {
+          voided = (await deps.ledger.project(group)).voidedOpIds;
+        }),
+      );
+      for (var i = 0; i < 100 && voided == null; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+      expect(voided, contains(expense.opId));
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _close(tester, deps);
+    }
+  });
+
   testWidgets('settlement history does not offer dead lifecycle actions', (
     tester,
   ) async {
