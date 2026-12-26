@@ -24,20 +24,34 @@ final class ForexCascadeClient {
     Currency fiat, {
     required RateLeg btcLeg,
     void Function(Duration)? onRetryAfter,
-  }) => _lookup(fiat, btcLeg, onRetryAfter: onRetryAfter);
+    bool includeStaticFallback = true,
+  }) => _lookup(
+    fiat,
+    btcLeg,
+    onRetryAfter: onRetryAfter,
+    includeStaticFallback: includeStaticFallback,
+  );
 
   Future<ForexQuote?> getHistorical(
     Currency fiat, {
     required int utcMinute,
     required RateLeg btcLeg,
     void Function(Duration)? onRetryAfter,
-  }) => _lookup(fiat, btcLeg, utcMinute: utcMinute, onRetryAfter: onRetryAfter);
+    bool includeStaticFallback = true,
+  }) => _lookup(
+    fiat,
+    btcLeg,
+    utcMinute: utcMinute,
+    onRetryAfter: onRetryAfter,
+    includeStaticFallback: includeStaticFallback,
+  );
 
   Future<ForexQuote?> _lookup(
     Currency fiat,
     RateLeg btcLeg, {
     int? utcMinute,
     void Function(Duration)? onRetryAfter,
+    required bool includeStaticFallback,
   }) async {
     requireFiat(fiat);
     if (fiat == Currency.usd) {
@@ -72,6 +86,7 @@ final class ForexCascadeClient {
         ) ??
         (target == null ? await attempt(() => _open(fiat, now)) : null);
     if (leg != null) return (leg: leg, finality: RateFinality.finalized);
+    if (!includeStaticFallback) return null;
     final file = await staticFallback?.fetch(nowUtc: now, utcMinute: utcMinute);
     if (file == null) return null;
     final fallback = file.forexLeg(fiat);
@@ -160,8 +175,9 @@ final class ForexCascadeClient {
     );
   }
 
-  Future<Map<String, Object?>> _get(Uri uri) async =>
-      object(decodeRates(await _client.get(uri).timeout(timeout)));
+  Future<Map<String, Object?>> _get(Uri uri) async => object(
+    decodeRates(await _client.get(uri).timeout(timeout), now: _now().toUtc()),
+  );
 
   static void _validateDaily(
     DateTime observed,

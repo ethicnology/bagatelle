@@ -275,16 +275,25 @@ final class GroupSyncEngine {
     final ownKey = await _keys.getOrCreateOuterNostrKeypair(groupId);
     final tag = await _discoveryTag;
     final own = {...writer.previousKeys, encodeLowerHex(ownKey.xOnlyPubkey32)};
-    final matches = await Future.wait(
-      _pollRelays.map(
-        (relay) => _query(relay, {
+    final knownPeers = cursor.peers.keys.toList()..sort();
+    final matches = await Future.wait([
+      for (final relay in _pollRelays) ...[
+        _query(relay, {
           'kinds': [historyKind],
           '#t': [tag],
           '#d': [manifestDTag],
           'limit': 1024,
         }),
-      ),
-    );
+        // Keep known authors out of the public discovery result budget.
+        for (var i = 0; i < knownPeers.length; i += 64)
+          _query(relay, {
+            'kinds': [historyKind],
+            'authors': knownPeers.skip(i).take(64).toList(),
+            '#d': [manifestDTag],
+            'limit': 1024,
+          }),
+      ],
+    ]);
     final latest = <String, Map<String, _PeerManifest>>{};
     for (final event in {
       for (final event in matches.expand((view) => view.events))
@@ -303,28 +312,41 @@ final class GroupSyncEngine {
         high[event.id] = found;
       }
     }
+    Map<OpId, SignedLedgerOp>? knownOps;
     for (final entry in latest.entries) {
       final pubkey = entry.key;
       final candidates = entry.value;
       final previous = cursor.peers[pubkey];
       final next = candidates.values.first;
+      final activeAt = min(next.event.createdAt, _now());
       if (previous != null && next.seq < previous.seq) continue;
       if (candidates.length != 1 ||
           (previous?.seq == next.seq && previous?.eventId != next.event.id)) {
-        cursor.peers[pubkey] = _Peer(seq: next.seq);
+        cursor.peers[pubkey] = _Peer(seq: next.seq, activeAt: activeAt);
         await store.writeCursor(groupId, cursor.toJson());
         continue;
       }
       if (previous?.seq == next.seq && previous!.complete) continue;
       // Persist the high-water mark even when a chunk is temporarily absent.
-      cursor.peers[pubkey] = _Peer(seq: next.seq, eventId: next.event.id);
+      cursor.peers[pubkey] = _Peer(
+        seq: next.seq,
+        eventId: next.event.id,
+        activeAt: activeAt,
+      );
       await store.writeCursor(groupId, cursor.toJson());
-      if (!await _ingestChunks(cursor, pubkey, tag, next.manifest.chunks)) {
+      if (!await _ingestChunks(
+        cursor,
+        pubkey,
+        tag,
+        next.manifest.chunks,
+        knownOps ??= await _readKnownOps(),
+      )) {
         continue;
       }
       cursor.peers[pubkey] = _Peer(
         seq: next.seq,
         eventId: next.event.id,
+        activeAt: activeAt,
         frontier: next.manifest.frontier,
         acks: next.manifest.acknowledgements,
       );
@@ -366,6 +388,7 @@ final class GroupSyncEngine {
     String pubkey,
     String tag,
     List<ChunkRef> refs,
+    Map<OpId, SignedLedgerOp> knownOps,
   ) async {
     var complete = true;
     for (final ref in refs) {
@@ -411,6 +434,7 @@ final class GroupSyncEngine {
             opened.body,
             groupId: groupId,
             opIdsCount: ref.opIdsCount,
+            knownOps: knownOps,
           );
           break;
         } on Object {
@@ -421,7 +445,7 @@ final class GroupSyncEngine {
         complete = false;
         continue;
       }
-      await _mergeRemote(cursor, chunk);
+      await _mergeRemote(cursor, chunk, knownOps);
       cursor.ingestedChunks.add(key);
       if (cursor.ingestedChunks.length > _maxIngestedChunks) {
         cursor.ingestedChunks.remove(cursor.ingestedChunks.first);
@@ -450,21 +474,30 @@ final class GroupSyncEngine {
     } on Object {
       return;
     }
-    await _mergeRemote(await _readCursor(), [entry]);
+    await _mergeRemote(await _readCursor(), [entry], await _readKnownOps());
   }
 
-  Future<void> _mergeRemote(_Cursor cursor, List<LedgerOpEntry> entries) async {
-    final known = (await ledger.readEntries(groupId))
-        .map((entry) => entry.op.opId)
-        .toSet();
+  Future<Map<OpId, SignedLedgerOp>> _readKnownOps() async => {
+    for (final entry in await ledger.readEntries(groupId))
+      entry.op.opId: entry.op,
+  };
+
+  Future<void> _mergeRemote(
+    _Cursor cursor,
+    List<LedgerOpEntry> entries,
+    Map<OpId, SignedLedgerOp> knownOps,
+  ) async {
     for (final entry in entries) {
-      if (!known.contains(entry.op.opId)) {
+      if (!knownOps.containsKey(entry.op.opId)) {
         cursor.remote.add(entry.op.opId.toHex());
       }
     }
     // Record provenance before merging so a crash cannot echo received ops.
     await store.writeCursor(groupId, cursor.toJson());
     await ledger.merge(entries);
+    for (final entry in entries) {
+      knownOps.putIfAbsent(entry.op.opId, () => entry.op);
+    }
   }
 
   Future<PublishResult> _publish({bool forceRefresh = false}) async {
@@ -500,7 +533,8 @@ final class GroupSyncEngine {
       if (mustRotate || status == _WriterStatus.unreconciled) {
         // No trustworthy reservation: retire this key rather than guess a
         // sequence from an incomplete (or maliciously withheld) relay view.
-        await _deleteRetiredEvents(writer, pair, pubkey);
+        _prepareRetiredDeletions(writer, pair, pubkey);
+        await _saveWriter(writer, reserve: true);
         writer.previousKeys.addAll([
           pubkey,
           if (writer.pubkey != null) writer.pubkey!,
@@ -513,28 +547,49 @@ final class GroupSyncEngine {
     }
     _checkedWriter = pubkey;
     final now = _now();
-    final acks = <String, String>{
-      for (final entry in cursor.peers.entries)
-        entry.key: ?entry.value.frontier,
+    final activePeers =
+        cursor.peers.entries.where((peer) => peer.value.complete).toList()
+          ..sort((a, b) {
+            final byActivity = b.value.activeAt.compareTo(a.value.activeAt);
+            return byActivity == 0 ? a.key.compareTo(b.key) : byActivity;
+          });
+    final ackCandidates = {
+      for (final peer in activePeers.take(SyncManifest.maxAcknowledgements))
+        peer.key: peer.value.frontier!,
     };
-    final ackFingerprint = Bytes32.sha256(
-      jsonBytes({for (final key in acks.keys.toList()..sort()) key: acks[key]}),
-    ).toHex();
+    bool ackMatches(_Bundle bundle) =>
+        _ackFingerprint(
+          _fitAcks(
+            ackCandidates,
+            bundle.refs.map((ref) => ref.toJson()).toList(),
+          ),
+        ) ==
+        bundle.acks;
     final prior = writer.advertised;
     final pending = writer.pending;
+    if (!forceRefresh &&
+        pending == null &&
+        prior != null &&
+        (writer.retiredDeletions.isNotEmpty || writer.obsolete.isNotEmpty) &&
+        prior.snapshot == snapshot.fingerprint &&
+        ackMatches(prior) &&
+        prior.expires > now + _renewBefore &&
+        prior.event.createdAt <= now) {
+      return _advertise(writer, pair, prior);
+    }
     if (!forceRefresh &&
         pending != null &&
         pending.snapshot == snapshot.fingerprint &&
         pending.expires > now + _renewBefore &&
         pending.event.createdAt <= now &&
-        (pending.acks == ackFingerprint || pending.relays.isEmpty)) {
+        (pending.relays.isEmpty || ackMatches(pending))) {
       return _advertise(writer, pair, pending);
     }
     if (!forceRefresh &&
         pending == null &&
         prior != null &&
         prior.snapshot == snapshot.fingerprint &&
-        prior.acks == ackFingerprint &&
+        ackMatches(prior) &&
         prior.expires > now + _renewBefore &&
         prior.event.createdAt <= now &&
         prior.relays.containsAll(
@@ -550,33 +605,59 @@ final class GroupSyncEngine {
     }
     final time = max(floor, now - jitter);
     final expires = now + _retention;
-    final reuse =
+    final previous = writer.pending ?? prior;
+    final reusable =
         !forceRefresh &&
-        prior != null &&
-        prior.snapshot == snapshot.fingerprint &&
-        prior.expires > now + _renewBefore;
+            previous != null &&
+            previous.expires > now + _renewBefore
+        ? previous
+        : null;
+    var plans = await _planChunks(snapshot, reusable);
+    // Append-only batching can exhaust manifest space despite a small ledger
+    // (e.g. hundreds of single-op writes). Compact only at that wire limit,
+    // keeping the previous bundles until the replacement is accepted.
+    List<List<Object>> plannedRefs() => [
+      for (final plan in plans)
+        ['chunk:${'0' * 32}', '0' * 64, plan.body.opIdsCount],
+    ];
+    if (_manifestBytesWithoutAcks(plannedRefs()) > EnvelopeCodec.maxBodyBytes) {
+      plans = await _planChunks(snapshot, null);
+    }
+    final frame = plannedRefs();
+    if (_manifestBytesWithoutAcks(frame) > EnvelopeCodec.maxBodyBytes) {
+      throw StateError('Ledger exceeds sync manifest capacity');
+    }
+    final acks = _fitAcks(ackCandidates, frame);
     final chunks = <NostrNip01Event>[];
     final refs = <ChunkRef>[];
-    if (reuse) {
-      chunks.addAll(prior.chunks);
-      refs.addAll(prior.refs);
-    } else {
-      for (final chunk in LedgerWireCodec.splitChunks(snapshot.entries)) {
-        final sealed = await _codec.sealChunk(
-          chunk.bytes,
-          outerPubkeyHex: pubkey,
-        );
-        refs.add(
-          ChunkRef(
-            chunkDTag: sealed.dTag,
-            fullEnvelopeSha256Hex: sealed.envelopeSha256Hex,
-            opIdsCount: chunk.opIdsCount,
-          ),
-        );
-        chunks.add(
-          _historyEvent(pair, time, tag, sealed.dTag, expires, sealed.envelope),
-        );
+    final batches = <_ChunkBatch>[];
+    final chunkRelays = <String, Set<String>>{};
+    var bundleExpires = expires;
+    for (final plan in plans) {
+      batches.add(plan.batch);
+      if (plan.reuseIndex case final index?) {
+        final old = reusable!;
+        final event = old.chunks[index];
+        chunks.add(event);
+        refs.add(old.refs[index]);
+        chunkRelays[event.id] = {...old.relays, ...?old.chunkRelays[event.id]};
+        bundleExpires = min(bundleExpires, int.parse(event.tag('expiration')!));
+        continue;
       }
+      final sealed = await _codec.sealChunk(
+        plan.body.bytes,
+        outerPubkeyHex: pubkey,
+      );
+      refs.add(
+        ChunkRef(
+          chunkDTag: sealed.dTag,
+          fullEnvelopeSha256Hex: sealed.envelopeSha256Hex,
+          opIdsCount: plan.body.opIdsCount,
+        ),
+      );
+      chunks.add(
+        _historyEvent(pair, time, tag, sealed.dTag, expires, sealed.envelope),
+      );
     }
     final manifest = SyncManifest(
       groupId: groupId,
@@ -592,10 +673,12 @@ final class GroupSyncEngine {
       event: _historyEvent(pair, time, tag, manifestDTag, expires, bytes),
       chunks: chunks,
       refs: refs,
-      expires: reuse ? prior.expires : expires,
+      expires: bundleExpires,
       frontier: manifest.frontier,
       snapshot: snapshot.fingerprint,
-      acks: ackFingerprint,
+      acks: _ackFingerprint(acks),
+      batches: batches,
+      chunkRelays: chunkRelays,
     );
     final kept = chunks.map((chunk) => chunk.id).toSet();
     writer.obsolete.removeWhere((id, _) => kept.contains(id));
@@ -613,6 +696,95 @@ final class GroupSyncEngine {
     if (time > _now()) return PublishResult.deferred;
     await _saveWriter(writer, reserve: true);
     return _advertise(writer, pair, bundle);
+  }
+
+  int _manifestBytesWithoutAcks(List<List<Object>> refs) =>
+      jsonBytes([groupId.toHex(), refs, <String, String>{}]).length;
+
+  Map<String, String> _fitAcks(
+    Map<String, String> candidates,
+    List<List<Object>> refs,
+  ) {
+    var available =
+        EnvelopeCodec.maxBodyBytes - _manifestBytesWithoutAcks(refs);
+    final acks = <String, String>{};
+    for (final entry in candidates.entries) {
+      // Subtract the braces already counted in the empty map; add a comma
+      // between successive pairs.
+      available -=
+          jsonBytes({entry.key: entry.value}).length - (acks.isEmpty ? 2 : 1);
+      if (available < 0) break;
+      acks[entry.key] = entry.value;
+    }
+    return acks;
+  }
+
+  String _ackFingerprint(Map<String, String> acks) => Bytes32.sha256(
+    jsonBytes({for (final key in acks.keys.toList()..sort()) key: acks[key]}),
+  ).toHex();
+
+  Future<List<_ChunkPlan>> _planChunks(
+    _Snapshot snapshot,
+    _Bundle? reusable,
+  ) async {
+    final remaining = {
+      for (final entry in snapshot.entries) entry.op.opId.toHex(): entry,
+    };
+    final plans = <_ChunkPlan>[];
+    void addBatch(List<LedgerOpEntry> entries, {_ChunkBatch? old, int? index}) {
+      var offset = 0;
+      for (final body in LedgerWireCodec.splitChunks(entries)) {
+        final batch = _ChunkBatch(
+          entries
+              .skip(offset)
+              .take(body.opIdsCount)
+              .map((e) => e.op.opId.toHex())
+              .toList(),
+          Bytes32.sha256(body.bytes).toHex(),
+        );
+        offset += body.opIdsCount;
+        plans.add(
+          _ChunkPlan(body, batch, batch.digest == old?.digest ? index : null),
+        );
+      }
+    }
+
+    if (reusable != null) {
+      for (var index = 0; index < reusable.chunks.length; index++) {
+        final batch = reusable.batches.isEmpty
+            ? await _readLegacyBatch(reusable, index)
+            : reusable.batches[index];
+        addBatch(
+          [
+            for (final id in batch.ids)
+              ?remaining.remove(id),
+          ],
+          old: batch,
+          index: index,
+        );
+      }
+    }
+    addBatch(remaining.values.toList());
+    return plans;
+  }
+
+  Future<_ChunkBatch> _readLegacyBatch(_Bundle bundle, int index) async {
+    final event = bundle.chunks[index];
+    final ref = bundle.refs[index];
+    final opened = await _codec.open(
+      event.envelope(),
+      expectedType: SyncPayloadType.chunk,
+      outerPubkeyHex: event.pubkey,
+      kind: event.kind,
+      dTag: ref.chunkDTag,
+      expectedChunkHashHex: ref.fullEnvelopeSha256Hex,
+    );
+    // This is our own authenticated reservation. Only use IDs to locate
+    // current ledger entries; compare the whole body before reuse.
+    final entries = decodeJson(opened.body) as List<Object?>;
+    return _ChunkBatch([
+      for (final item in entries) (item as List<Object?>).first as String,
+    ], Bytes32.sha256(opened.body).toHex());
   }
 
   Future<_WriterStatus> _reconcileWriter(
@@ -659,11 +831,11 @@ final class GroupSyncEngine {
         : _WriterStatus.reconciled;
   }
 
-  Future<void> _deleteRetiredEvents(
+  void _prepareRetiredDeletions(
     _Writer writer,
     Secp256k1Keypair pair,
     String pubkey,
-  ) async {
+  ) {
     final ids = {
       if (writer.pubkey == pubkey) ...writer.obsolete.keys,
       for (final bundle in [
@@ -682,9 +854,11 @@ final class GroupSyncEngine {
           for (final id in ids.skip(offset).take(128)) ['e', id],
         ],
       );
-      // publish reports transport failure as false. Deletion is a request,
-      // not a prerequisite for retiring a writer whose reservation is unsafe.
-      await Future.wait(_pollRelays.map((relay) => _sendTo(relay, deletion)));
+      if (!writer.retiredDeletions.any(
+        (entry) => entry.event.id == deletion.id,
+      )) {
+        writer.retiredDeletions.add(_RetiredDeletion(deletion));
+      }
     }
   }
 
@@ -703,6 +877,7 @@ final class GroupSyncEngine {
     _Bundle pending,
   ) async {
     if (pending.event.createdAt > _now()) return PublishResult.deferred;
+    var chunkProgress = false;
     final accepted = await Future.wait(
       _pollRelays.map((relay) async {
         final identity = _relayIdentity(relay.url);
@@ -710,7 +885,14 @@ final class GroupSyncEngine {
         // A manifest goes only to relays that have accepted every referenced
         // chunk, never a union of disjoint partial acknowledgements.
         for (final chunk in pending.chunks) {
+          final acknowledgements = pending.chunkRelays.putIfAbsent(
+            chunk.id,
+            () => {},
+          );
+          if (acknowledgements.contains(identity)) continue;
           if (!await _sendTo(relay, chunk)) return null;
+          acknowledgements.add(identity);
+          chunkProgress = true;
         }
         return await _sendTo(relay, pending.event) ? relay : null;
       }),
@@ -719,13 +901,31 @@ final class GroupSyncEngine {
     pending.relays.addAll(
       newlyAccepted.map((relay) => _relayIdentity(relay.url)),
     );
-    if (pending.relays.isEmpty) return PublishResult.noRelayAccepted;
+    if (pending.relays.isEmpty) {
+      if (chunkProgress) await _saveWriter(writer);
+      return PublishResult.noRelayAccepted;
+    }
     writer.advertised = pending;
     if (pending.relays.containsAll(
       _relays.map((relay) => _relayIdentity(relay.url)),
     )) {
       writer.pending = null;
     }
+    await _saveWriter(writer);
+    final relayIds = _relays.map((relay) => _relayIdentity(relay.url)).toSet();
+    for (final relay in _pollRelays.toList()) {
+      final identity = _relayIdentity(relay.url);
+      if (!pending.relays.contains(identity)) continue;
+      for (final deletion in writer.retiredDeletions) {
+        if (deletion.relays.contains(identity)) continue;
+        if (!await _sendTo(relay, deletion.event)) break;
+        deletion.relays.add(identity);
+        await _saveWriter(writer);
+      }
+    }
+    writer.retiredDeletions.removeWhere(
+      (deletion) => deletion.relays.containsAll(relayIds),
+    );
     await _saveWriter(writer);
     // Bound tags and issue deletion only after this writer's replacement was
     // accepted on this relay. Never delete a replaced manifest or peer event.
@@ -826,6 +1026,7 @@ final class _Peer {
     required this.seq,
     this.eventId,
     this.frontier,
+    this.activeAt = 0,
     this.acks = const {},
   });
 
@@ -833,12 +1034,14 @@ final class _Peer {
     seq: json['seq'] as int,
     eventId: json['id'] as String?,
     frontier: json['frontier'] as String?,
+    activeAt: json['activeAt'] as int? ?? 0,
     acks: _object(json['acks']).cast<String, String>(),
   );
 
   final int seq;
   final String? eventId;
   final String? frontier;
+  final int activeAt;
   final Map<String, String> acks;
   bool get complete => frontier != null;
 
@@ -846,6 +1049,7 @@ final class _Peer {
     'seq': seq,
     'id': eventId,
     'frontier': frontier,
+    'activeAt': activeAt,
     'acks': acks,
   };
 }
@@ -889,6 +1093,9 @@ final class _Writer {
       obsolete = _object(
         json['obsolete'],
       ).map((id, relays) => MapEntry(id, _list(relays).cast<String>().toSet())),
+      retiredDeletions = _list(json['retiredDeletions'])
+          .map((entry) => _RetiredDeletion.fromJson(entry as JsonObject))
+          .toList(),
       pending = _Bundle.maybeDecode(json['pending']),
       advertised = _Bundle.maybeDecode(json['advertised']);
 
@@ -899,6 +1106,7 @@ final class _Writer {
   int time;
   final Set<String> previousKeys;
   final Map<String, Set<String>> obsolete;
+  final List<_RetiredDeletion> retiredDeletions;
   _Bundle? pending;
   _Bundle? advertised;
 
@@ -919,9 +1127,26 @@ final class _Writer {
     'time': time,
     'previousKeys': previousKeys.toList(),
     'obsolete': obsolete.map((id, relays) => MapEntry(id, relays.toList())),
+    'retiredDeletions': retiredDeletions
+        .map((entry) => entry.toJson())
+        .toList(),
     'pending': pending?.toJson(),
     'advertised': advertised?.toJson(),
   };
+}
+
+final class _RetiredDeletion {
+  _RetiredDeletion(this.event, [Set<String>? relays]) : relays = relays ?? {};
+
+  factory _RetiredDeletion.fromJson(JsonObject json) => _RetiredDeletion(
+    NostrNip01Event.fromJson(json['event']),
+    _list(json['relays']).cast<String>().toSet(),
+  );
+
+  final NostrNip01Event event;
+  final Set<String> relays;
+
+  JsonObject toJson() => {'event': event.toJson(), 'relays': relays.toList()};
 }
 
 final class _Bundle {
@@ -933,6 +1158,8 @@ final class _Bundle {
     required this.frontier,
     required this.snapshot,
     required this.acks,
+    required this.batches,
+    required this.chunkRelays,
     Set<String>? relays,
   }) : relays = relays ?? {};
 
@@ -946,6 +1173,10 @@ final class _Bundle {
           frontier: json['frontier'] as String,
           snapshot: json['snapshot'] as String,
           acks: json['acks'] as String,
+          batches: _list(json['batches']).map(_ChunkBatch.fromJson).toList(),
+          chunkRelays: _object(json['chunkRelays']).map(
+            (id, relays) => MapEntry(id, _list(relays).cast<String>().toSet()),
+          ),
           relays: _list(json['relays']).cast<String>().toSet(),
         );
 
@@ -956,6 +1187,8 @@ final class _Bundle {
   final String frontier;
   final String snapshot;
   final String acks;
+  final List<_ChunkBatch> batches;
+  final Map<String, Set<String>> chunkRelays;
   final Set<String> relays;
 
   JsonObject toJson() => {
@@ -966,8 +1199,34 @@ final class _Bundle {
     'frontier': frontier,
     'snapshot': snapshot,
     'acks': acks,
+    'batches': [for (final batch in batches) batch.toJson()],
+    'chunkRelays': chunkRelays.map(
+      (id, relays) => MapEntry(id, relays.toList()),
+    ),
     'relays': relays.toList(),
   };
+}
+
+final class _ChunkBatch {
+  _ChunkBatch(this.ids, this.digest);
+  factory _ChunkBatch.fromJson(Object? json) => switch (json) {
+    [final List<Object?> ids, final String digest] => _ChunkBatch(
+      ids.cast<String>(),
+      digest,
+    ),
+    _ => throw const FormatException('Invalid local chunk batch'),
+  };
+  final List<String> ids;
+  final String digest;
+
+  List<Object> toJson() => [ids, digest];
+}
+
+final class _ChunkPlan {
+  _ChunkPlan(this.body, this.batch, this.reuseIndex);
+  final EncodedChunkBody body;
+  final _ChunkBatch batch;
+  final int? reuseIndex;
 }
 
 JsonObject _object(Object? value) => value as JsonObject? ?? const {};

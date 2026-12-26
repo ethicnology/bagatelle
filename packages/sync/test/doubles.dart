@@ -105,6 +105,7 @@ final class TestRelay {
   bool Function(NostrNip01Event) accept = (_) => true;
   bool disconnectBeforeEose = false;
   bool ignoreTagFilter = false;
+  bool discoveryLimitFilled = false;
 
   RelayConnection connect() => RelayConnection(
     uri,
@@ -138,7 +139,12 @@ final class TestRelay {
         if (filter['kinds'] case [liveKind] when !liveSubscribed.isCompleted) {
           liveSubscribed.complete();
         }
-        if (filter['limit'] != 0) {
+        final flooded =
+            discoveryLimitFilled &&
+            filter['limit'] == 1024 &&
+            filter['#t'] != null &&
+            filter['authors'] == null;
+        if (filter['limit'] != 0 && !flooded) {
           for (final event in events.values.where(
             (event) => _matches(event, filter),
           )) {

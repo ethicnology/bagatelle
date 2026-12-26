@@ -30,37 +30,39 @@ final class StaticRatesFallbackClient {
   final Duration maxAge;
   final Duration timeout;
 
-  Future<StaticRateQuote?> fetch({
-    required DateTime nowUtc,
-    int? utcMinute,
-  }) => trySource(() async {
-    final reference = utcMinute == null
-        ? nowUtc.toUtc()
-        : utcAtMinute(utcMinute);
-    final uri = utcMinute == null ? spotUri : historyUri;
-    final data = object(decodeRates(await _client.get(uri).timeout(timeout)));
-    if (utcMinute == null) {
-      return _fresh(StaticRateQuote(data), reference);
-    }
-    final entries = data['hourly'];
-    if (entries is! List<Object?>) {
-      throw const FormatException('Expected an array of hourly static quotes');
-    }
-    StaticRateQuote? best;
-    for (final entry in entries) {
-      final quote = StaticRateQuote(object(entry));
-      final time = quote.observedAtUtc;
-      if (time.minute != 0 ||
-          time.second != 0 ||
-          time.millisecond != 0 ||
-          time.microsecond != 0 ||
-          _fresh(quote, reference) == null) {
-        continue;
-      }
-      if (best == null || time.isAfter(best.observedAtUtc)) best = quote;
-    }
-    return best;
-  });
+  Future<StaticRateQuote?> fetch({required DateTime nowUtc, int? utcMinute}) =>
+      trySource(() async {
+        final reference = utcMinute == null
+            ? nowUtc.toUtc()
+            : utcAtMinute(utcMinute);
+        final uri = utcMinute == null ? spotUri : historyUri;
+        final data = object(
+          decodeRates(await _client.get(uri).timeout(timeout), now: nowUtc),
+        );
+        if (utcMinute == null) {
+          return _fresh(StaticRateQuote(data), reference);
+        }
+        final entries = data['hourly'];
+        if (entries is! List<Object?>) {
+          throw const FormatException(
+            'Expected an array of hourly static quotes',
+          );
+        }
+        StaticRateQuote? best;
+        for (final entry in entries) {
+          final quote = StaticRateQuote(object(entry));
+          final time = quote.observedAtUtc;
+          if (time.minute != 0 ||
+              time.second != 0 ||
+              time.millisecond != 0 ||
+              time.microsecond != 0 ||
+              _fresh(quote, reference) == null) {
+            continue;
+          }
+          if (best == null || time.isAfter(best.observedAtUtc)) best = quote;
+        }
+        return best;
+      });
 
   StaticRateQuote? _fresh(StaticRateQuote quote, DateTime reference) {
     final age = reference.difference(quote.observedAtUtc);
