@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:group/group.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
@@ -143,6 +145,46 @@ void main() {
     },
   );
 
+  test('a write during sync stays pending until a relay accepts it', () async {
+    final firstStarted = Completer<void>();
+    final firstResult = Completer<PublishResult>();
+    final retried = Completer<void>();
+    var calls = 0;
+    final workspace = makeWorkspace(
+      syncDebounce: const Duration(milliseconds: 20),
+      deferredSyncRetry: const Duration(milliseconds: 40),
+      synchronizeGroup: (_, {bool force = false}) async {
+        switch (++calls) {
+          case 1:
+            firstStarted.complete();
+            return firstResult.future;
+          case 2:
+            return PublishResult.noRelayAccepted;
+          default:
+            if (!retried.isCompleted) retried.complete();
+            return PublishResult.advertised;
+        }
+      },
+    );
+    final group = await workspace.create(
+      title: 'Concurrent writes',
+      members: [(name: 'Alix', weight: 1)],
+      currency: Currency.eur,
+      policy: AccountingPolicy.twoPocketFiatPreserved,
+    );
+    await workspace.configureRelays(group, [
+      Uri.parse('wss://relay.example.com'),
+    ]);
+    await firstStarted.future.timeout(const Duration(seconds: 2));
+    try {
+      await workspace.addOpenMember(group, 'Sam');
+    } finally {
+      firstResult.complete(PublishResult.advertised);
+    }
+    await retried.future.timeout(const Duration(seconds: 2));
+    expect(calls, 3);
+  });
+
   test(
     'SettlementCubit blocks overpayment until confirmed and resets on edit',
     () async {
@@ -180,18 +222,37 @@ void main() {
     },
   );
 
-  test('addMember assigns sequential non-colliding low MemberIds', () async {
-    final workspace = makeWorkspace();
-    final group = await workspace.create(
-      title: 'Hues',
-      members: [(name: 'Alix', weight: 1), (name: 'Dom', weight: 1)],
-      currency: Currency.eur,
-      policy: AccountingPolicy.twoPocketFiatPreserved,
-    );
-    final added1 = await workspace.addOpenMember(group, 'Sam');
-    final added2 = await workspace.addOpenMember(group, 'Lou');
-    expect(added1, MemberId('m2'));
-    expect(added2, MemberId('m3'));
-    expect(added1.hueSlot, isNot(added2.hueSlot));
-  });
+  test(
+    'offline member allocations use 128-bit randomness and unused cues',
+    () async {
+      final workspace = makeWorkspace();
+      final peer = makeWorkspace();
+      final group = await workspace.create(
+        title: 'Hues',
+        members: [(name: 'Alix', weight: 1), (name: 'Dom', weight: 1)],
+        currency: Currency.eur,
+        policy: AccountingPolicy.twoPocketFiatPreserved,
+      );
+      final invite = await workspace.inviteLink(group);
+      await peer.join(invite.fragment);
+      await peer.claim(group, MemberId('m1'));
+
+      final [added1, peerAdded] = await Future.wait([
+        workspace.addOpenMember(group, 'Sam'),
+        peer.addOpenMember(group, 'Eli'),
+      ]);
+      final added2 = await workspace.addOpenMember(group, 'Lou');
+      final ids = [added1, peerAdded, added2];
+      expect(ids.toSet(), hasLength(ids.length));
+      for (final id in ids) {
+        expect(id.index, greaterThan(BigInt.from(64)));
+        expect(id.index.bitLength, lessThanOrEqualTo(128));
+      }
+      expect(added1.hueSlot, isNot(added2.hueSlot));
+      expect(
+        added1.index % BigInt.from(64),
+        isNot(added2.index % BigInt.from(64)),
+      );
+    },
+  );
 }
