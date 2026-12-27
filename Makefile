@@ -1,4 +1,4 @@
-export FLUTTER_ROOT := /home/debian/fvm/versions/3.50.3
+export FLUTTER_ROOT := /home/debian/fvm/versions/3.50.4
 export JAVA_HOME := /home/debian/.local/lib/jvm/jdk-21.0.13.1+2
 export ANDROID_HOME := /home/debian/Android/Sdk
 export ANDROID_SDK_ROOT := $(ANDROID_HOME)

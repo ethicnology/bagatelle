@@ -4,7 +4,7 @@ This is the v3.1 implementation contract, not a claim that the integrated applic
 
 ## Workspace and composition
 
-The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`). The seven prefix-free packages and the single `features/group` package share one root lockfile under the pinned Flutter 3.50.3 toolchain. The feature's `expenses`, `balances`, `settlement`, `invite`, and `settings` folders are not workspace members.
+The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`). The seven prefix-free packages and the single `features/group` package share one root lockfile under the pinned Flutter 3.50.4 toolchain. The feature's `expenses`, `balances`, `settlement`, `invite`, and `settings` folders are not workspace members.
 
 | Workspace member | Internal dependencies | Responsibility |
 | --- | --- | --- |
