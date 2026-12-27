@@ -109,14 +109,56 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
   try {
     await tester.pumpWidget(BagatelleApp(dependencies: deps));
     await _tap(tester, find.text('+ Créer un groupe'));
-    await tester.enterText(find.byType(EditableText).at(0), 'Auberge');
-    await tester.enterText(find.byType(EditableText).at(1), 'Alex');
-    await tester.enterText(find.byType(EditableText).at(2), 'Sam');
+    final currency = find.bySemanticsLabel('Devise : € EUR');
+    await _tap(tester, currency);
+    expect(find.bySemanticsLabel('CRC'), findsOneWidget);
+    final satsOption = find.bySemanticsLabel('sats');
+    expect(
+      find.descendant(of: satsOption, matching: find.byType(KitSatoshiGlyph)),
+      findsOneWidget,
+    );
+    expect(find.byType(KitBitcoinGlyph), findsNothing);
+    final name = find.widgetWithText(KitTextInput, 'Ton prénom');
+    expect(tester.widget<KitTextInput>(name).outlined, isTrue);
+    final memberOutline = find.byKey(
+      const ValueKey('new-group-member-outline'),
+    );
+    final decoration =
+        tester.widget<DecoratedBox>(memberOutline).decoration as BoxDecoration;
+    expect(
+      decoration.border,
+      Border.all(color: const KitColors(KitBrightness.oled).hairline),
+    );
+    await _tap(tester, satsOption);
+    expect(find.bySemanticsLabel('Devise : sats'), findsOneWidget);
+    expect(find.textContaining('sats sats', findRichText: true), findsNothing);
+    Finder input(String label) => find.byWidgetPredicate(
+      (widget) => widget is KitTextInput && widget.label == label,
+    );
+    for (final (label, value) in [
+      ('Par ex : Week-end Lyon', 'Auberge'),
+      ('Ton prénom', 'Alex'),
+    ]) {
+      await _tap(tester, input(label));
+      await tester.enterText(input(label), value);
+      expect(tester.widget<KitTextInput>(input(label)).controller.text, value);
+    }
+    await _tap(tester, memberOutline);
+    await tester.enterText(memberOutline, 'Sam');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('Alex'), findsOneWidget);
+    expect(
+      tester.widget<KitTextInput>(input('Ton prénom')).controller.text,
+      'Alex',
+    );
     expect(find.text('Sam ×'), findsOneWidget);
-    expect(find.text('Auberge'), findsOneWidget);
+    expect(
+      tester
+          .widget<KitTextInput>(input('Par ex : Week-end Lyon'))
+          .controller
+          .text,
+      'Auberge',
+    );
     expect(find.text('Nouveau groupe'), findsOneWidget);
     final button = find.ancestor(
       of: find.text('Créer le groupe'),
@@ -532,6 +574,29 @@ void main() {
             tester.pumpWidget(const BagatelleApp(initialRoute: '/prototype')),
       );
       await _awaitWidget(tester, find.byType(KitStaySummaryStrip));
+      final otherPocket = find.bySemanticsLabel('Tu dois aussi 2 300 sats');
+      expect(
+        find.descendant(
+          of: otherPocket,
+          matching: find.byType(KitSatoshiGlyph),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(KitBitcoinGlyph), findsNothing);
+      expect(
+        find.textContaining('sats sats', findRichText: true),
+        findsNothing,
+      );
+      for (final title in ['Pastéis de Belém', 'Dîner à la terrasse']) {
+        final tile = find.ancestor(
+          of: find.text(title),
+          matching: find.byType(KitExpenseListTile),
+        );
+        expect(
+          tester.widget<KitExpenseListTile>(tile).categoryKind,
+          KitCategoryKind.food,
+        );
+      }
       await tester.scrollUntilVisible(
         find.text('Appartement · Alfama'),
         250,
@@ -542,7 +607,25 @@ void main() {
             )
             .first,
       );
+      final lodging = find.ancestor(
+        of: find.text('Appartement · Alfama'),
+        matching: find.byType(KitExpenseListTile),
+      );
+      expect(
+        tester.widget<KitExpenseListTile>(lodging).categoryKind,
+        KitCategoryKind.lodging,
+      );
       expect(find.byType(KitTotemSculpture), findsNothing);
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      final btcSetting = find.ancestor(
+        of: find.text('Et si gardé en BTC'),
+        matching: find.byType(KitTextControl),
+      );
+      expect(
+        find.descendant(of: btcSetting, matching: find.byType(KitBitcoinGlyph)),
+        findsOneWidget,
+      );
+      await _tap(tester, find.bySemanticsLabel('Fermer'));
       await _tap(tester, find.text('Soldes'));
       expect(find.byType(KitTotemSculpture), findsOneWidget);
       await tester.binding.setSurfaceSize(const Size(1024, 768));

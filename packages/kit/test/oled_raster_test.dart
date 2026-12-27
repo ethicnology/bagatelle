@@ -140,6 +140,46 @@ void main() {
     });
   }
 
+  testWidgets('Outlined fields and a compact sats pill keep OLED black', (
+    tester,
+  ) async {
+    final controllers = List.generate(2, (_) => TextEditingController());
+    addTearDown(() {
+      for (final controller in controllers) {
+        controller.dispose();
+      }
+    });
+    await pumpKit(
+      tester,
+      ColoredBox(
+        color: const KitColors(KitBrightness.oled).field,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const KitPocketLabel(
+                KitPocket.sats,
+                style: TextStyle(fontSize: 14),
+              ),
+              KitTextInput(
+                controller: controllers[0],
+                label: 'Ton prénom',
+                outlined: true,
+              ),
+              KitTextInput(
+                controller: controllers[1],
+                label: 'Ajouter un participant',
+                outlined: true,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await auditRaster(tester, 'sats and outlined inputs', .90);
+  });
+
   for (final count in [1, 2, 3, 4, 5, 6, 9]) {
     testWidgets('Sculpture: $count bars leave at least 50% pure field', (
       tester,
