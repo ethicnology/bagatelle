@@ -144,7 +144,7 @@ BigInt? parseBitcoinDraft(
       .replaceAll(' ', '')
       .replaceAll('.', ',');
   if (unit == BitcoinUnit.sats) {
-    if (!RegExp(r'^\d{1,18}$').hasMatch(normalized)) return null;
+    if (!RegExp(r'^\d{1,19}$').hasMatch(normalized)) return null;
     final amount = BigInt.parse(normalized);
     try {
       return amount > BigInt.zero || allowZero ? Int64Wire.check(amount) : null;

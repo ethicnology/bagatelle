@@ -50,7 +50,7 @@ BigInt? parseAmount(
 }
 
 /// Converts a draft string losslessly when switching between sats and BTC.
-/// Returns the original [text] unchanged if empty or invalid.
+/// Preserves invalid text only when the new unit also rejects it.
 String convertBitcoinDraft(
   String text, {
   required BitcoinUnit from,
@@ -59,7 +59,9 @@ String convertBitcoinDraft(
 }) {
   if (from == to || text.trim().isEmpty) return text;
   final sats = parseBitcoinDraft(text, from, allowZero: true);
-  if (sats == null) return text;
+  if (sats == null) {
+    return parseBitcoinDraft(text, to, allowZero: true) == null ? text : '';
+  }
   return switch (to) {
     BitcoinUnit.sats => sats.toString(),
     BitcoinUnit.btc => formatBtcDraft(sats, decimalSeparator: decimalSeparator),
