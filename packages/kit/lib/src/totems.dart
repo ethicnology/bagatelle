@@ -74,6 +74,7 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     final hasNonZero = widget.balances.any((item) => item.extent != 0);
     final flat = widget.emptyGroup || !hasNonZero;
     final candidates = widget.balances;
@@ -96,14 +97,14 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
         if (!visible.contains(i)) item,
     ];
     final statuses = [
-      if (widget.emptyGroup) 'Rien à régler',
-      if (widget.provisional) 'Soldes provisoires',
-      if (widget.awaitingConfirmation) 'Réception à confirmer',
+      if (widget.emptyGroup) strings.nothingToSettle,
+      if (widget.provisional) strings.provisionalBalances,
+      if (widget.awaitingConfirmation) strings.awaitingConfirmation,
       if (flat &&
           !widget.emptyGroup &&
           !widget.provisional &&
           !widget.awaitingConfirmation)
-        'On est quittes.',
+        strings.allSettled,
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -217,15 +218,17 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                   children: [
                     KitTextControl(
                       '‹',
-                      label: 'Participant précédent',
+                      label: strings.previousParticipant,
                       onTap: index > 0
                           ? () => setState(() => _active = items[index - 1].id)
                           : null,
                     ),
                     Expanded(
                       child: KitControl(
-                        label:
-                            '${items[index].name}, ${items[index].amount.spoken}. Pourquoi ce montant ?',
+                        label: strings.participantBalanceExplainLabel(
+                          items[index].name,
+                          items[index].amount.spoken,
+                        ),
                         onTap: () => widget.onExplain(items[index].id),
                         child: Wrap(
                           spacing: 8,
@@ -239,7 +242,7 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                     ),
                     KitTextControl(
                       '›',
-                      label: 'Participant suivant',
+                      label: strings.nextParticipant,
                       onTap: index < items.length - 1
                           ? () => setState(() => _active = items[index + 1].id)
                           : null,
@@ -248,7 +251,7 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                 ),
               if (!flat && others.isNotEmpty) ...[
                 KitTextControl(
-                  '+ ${others.length} autres',
+                  strings.moreOthers(others.length),
                   trailing: KitChevronIcon(up: _showOthers),
                   toggled: _showOthers,
                   size: 13,
@@ -257,8 +260,10 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                 if (_showOthers)
                   for (final item in others)
                     KitControl(
-                      label:
-                          '${item.name}, ${item.amount.spoken}. Pourquoi ce montant ?',
+                      label: strings.participantBalanceExplainLabel(
+                        item.name,
+                        item.amount.spoken,
+                      ),
                       onTap: () => widget.onExplain(item.id),
                       child: Wrap(
                         spacing: 8,
@@ -314,10 +319,14 @@ class _TotemColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     const horizon = KitTotemSculpture.stageHeight / 2;
     const belowHorizon = horizon + KitTotemSculpture._horizonThickness;
     return KitControl(
-      label: '${item.name}, ${item.amount.spoken}. Pourquoi ce montant ?',
+      label: strings.participantBalanceExplainLabel(
+        item.name,
+        item.amount.spoken,
+      ),
       onTap: onTap,
       child: _Morph(
         value: item.extent,
@@ -434,6 +443,7 @@ class KitParticipantTotemChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final included = participant.weight > 0;
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     final height = visualHeight(
       count: participantCount,
       weight: participant.weight,
@@ -448,7 +458,8 @@ class KitParticipantTotemChip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           KitControl(
-            label: '${participant.name}, ${included ? 'inclus' : 'exclu'}',
+            label:
+                '${participant.name}, ${included ? strings.included : strings.excluded}',
             toggled: included,
             onTap: () =>
                 onWeightChanged(included ? 0 : participant.defaultWeight),
@@ -483,8 +494,11 @@ class KitParticipantTotemChip extends StatelessWidget {
             ),
           ),
           KitTextControl(
-            included ? '${participant.weight}×' : 'Exclu',
-            label: 'Poids de ${participant.name} : ${participant.weight}',
+            included ? '${participant.weight}×' : strings.excludedCap,
+            label: strings.participantWeightLabel(
+              participant.name,
+              participant.weight,
+            ),
             onTap: included ? increment : null,
             size: 12,
           ),

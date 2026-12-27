@@ -308,20 +308,21 @@ class KitCategoryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
           if (showAll && onClear != null)
             KitTextControl(
-              'Toutes',
+              strings.allCategories,
               selected: selected == null,
               size: 13,
               onTap: onClear,
             ),
           for (final kind in KitCategoryKind.values)
             KitControl(
-              label: kind.label,
+              label: strings.categoryLabel(kind),
               selected: selected == kind,
               padding: const EdgeInsets.symmetric(horizontal: 8),
               onTap: () => onSelected(kind),
@@ -350,7 +351,7 @@ class KitCategoryStrip extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        kind.label,
+                        strings.categoryLabel(kind),
                         style: type.style(
                           13,
                           weight: selected == kind ? 700 : 500,

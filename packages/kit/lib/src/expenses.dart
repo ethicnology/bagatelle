@@ -26,6 +26,7 @@ class KitStaySummaryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     final hasGroupTotal = groupTotal != null || groupTotalFormatted != null;
     final Widget summary = hasGroupTotal
         ? Row(
@@ -35,7 +36,7 @@ class KitStaySummaryStrip extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Total du groupe', style: type.caption),
+                    Text(strings.groupTotal, style: type.caption),
                     if (groupTotal case final total?)
                       KitFormattedAmount(amount: total)
                     else
@@ -52,7 +53,7 @@ class KitStaySummaryStrip extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Ma part', style: type.caption),
+                    Text(strings.myShare, style: type.caption),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -69,7 +70,10 @@ class KitStaySummaryStrip extends StatelessWidget {
         : Row(
             children: [
               Flexible(
-                child: Text('Ta part du séjour · ', style: type.style(15)),
+                child: Text(
+                  strings.yourStaySharePrefix,
+                  style: type.style(15),
+                ),
               ),
               Flexible(child: KitFormattedAmount(amount: share)),
               if (onOpenBreakdown != null) Text(' ›', style: type.body),
@@ -81,8 +85,11 @@ class KitStaySummaryStrip extends StatelessWidget {
         if (onOpenBreakdown != null)
           KitControl(
             label: hasGroupTotal
-                ? 'Total du groupe ${groupTotal?.spoken ?? groupTotalFormatted}. Ma part, ${share.spoken}'
-                : 'Ta part du séjour, ${share.spoken}',
+                ? strings.groupTotalAndShareLabel(
+                    groupTotal?.spoken ?? groupTotalFormatted!,
+                    share.spoken,
+                  )
+                : strings.yourStayShareLabel(share.spoken),
             onTap: onOpenBreakdown,
             alignment: Alignment.centerLeft,
             child: summary,
@@ -114,7 +121,7 @@ class _TimeTravelDisclosureState extends State<_TimeTravelDisclosure> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       KitTextControl(
-        'Et si gardé en bitcoin',
+        KitTheme.stringsOf(context).whatIfKeptInBitcoin,
         trailing: KitChevronIcon(up: _expanded),
         onTap: () => setState(() => _expanded = !_expanded),
         toggled: _expanded,
@@ -143,6 +150,7 @@ class KitTimeTravelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     return Container(
       decoration: BoxDecoration(
         color: type.colors.field,
@@ -152,16 +160,16 @@ class KitTimeTravelCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Hypothèse · n’affecte pas les soldes', style: type.caption),
+          Text(strings.timeTravelDisclaimer, style: type.caption),
           const SizedBox(height: 12),
-          _amount(type, 'Au moment de la dépense', frozen),
+          _amount(type, strings.atTimeOfExpense, frozen),
           if (frozenRate case final rate?) Text(rate, style: type.caption),
           const SizedBox(height: 12),
-          _amount(type, 'Valeur aujourd’hui', current),
+          _amount(type, strings.valueToday, current),
           const SizedBox(height: 8),
           KitFormattedAmount(
             amount: delta,
-            suffix: ' d’écart',
+            suffix: strings.deltaSuffix,
             style: type.body,
           ),
         ],
@@ -210,22 +218,24 @@ class KitExpenseListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     final resolvedCategory = categoryKind ?? KitCategoryKind.tryParse(category);
-    final displayTitle = redacted ? '[Libellé purgé]' : title;
+    final displayTitle = redacted ? strings.redactedTitle : title;
     final tag = switch (kind) {
       ExpenseKind.expense => '',
-      ExpenseKind.advance => ' · Avance',
-      ExpenseKind.refund => ' · Remboursement',
+      ExpenseKind.advance => strings.advanceTag,
+      ExpenseKind.refund => strings.refundTag,
     };
     final status = switch (verification) {
       VerificationStatus.none => null,
-      VerificationStatus.unverifiedRef => 'Réf.',
-      VerificationStatus.preimageVerified => 'Preimage vérifiée',
-      VerificationStatus.payeeConfirmed => 'Confirmé',
-      VerificationStatus.contested => 'Contesté',
+      VerificationStatus.unverifiedRef => strings.verificationUnverifiedRef,
+      VerificationStatus.preimageVerified =>
+        strings.verificationPreimageVerified,
+      VerificationStatus.payeeConfirmed => strings.verificationPayeeConfirmed,
+      VerificationStatus.contested => strings.verificationContested,
     };
     final subtitle =
-        '${kind == ExpenseKind.refund ? 'Reçu' : 'Payé'} par $payer$tag';
+        '${kind == ExpenseKind.refund ? strings.receivedBy(payer) : strings.paidBy(payer)}$tag';
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 60),
       child: Padding(
@@ -272,11 +282,15 @@ class KitExpenseListTile extends StatelessWidget {
       ),
     );
     final label = [
-      if (resolvedCategory != null) resolvedCategory.label else ?category,
+      if (resolvedCategory != null)
+        strings.categoryLabel(resolvedCategory)
+      else
+        ?category,
       displayTitle,
       subtitle,
       amount.spoken,
-      if (frozenSats case final frozen?) 'Cours figé : ${frozen.spoken}',
+      if (frozenSats case final frozen?)
+        strings.frozenRateSemantic(frozen.spoken),
       ?frozenRateLabel,
       ?status,
     ].join('. ');
@@ -318,6 +332,7 @@ class _KitExpenseFilterBarState extends State<KitExpenseFilterBar> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = KitTheme.stringsOf(context);
     final hasQuery = widget.searchController.text.isNotEmpty;
     final showInput = _searchOpen || hasQuery;
     return Column(
@@ -330,20 +345,20 @@ class _KitExpenseFilterBarState extends State<KitExpenseFilterBar> {
               Expanded(
                 child: KitTextInput(
                   controller: widget.searchController,
-                  label: 'Rechercher une dépense…',
+                  label: strings.searchExpensePlaceholder,
                   onChanged: widget.onSearchChanged,
                 ),
               )
             else
               KitTextControl(
-                'Rechercher',
+                strings.search,
                 size: 13,
                 onTap: () => setState(() => _searchOpen = true),
               ),
             if (showInput)
               KitTextControl(
                 '×',
-                label: 'Effacer la recherche',
+                label: strings.clearSearch,
                 size: 20,
                 onTap: () {
                   widget.searchController.clear();
@@ -360,7 +375,7 @@ class _KitExpenseFilterBarState extends State<KitExpenseFilterBar> {
             child: Row(
               children: [
                 KitTextControl(
-                  'Tous',
+                  strings.allParticipants,
                   size: 13,
                   selected: widget.selectedParticipant == null,
                   onTap: () => widget.onParticipantSelected!(null),

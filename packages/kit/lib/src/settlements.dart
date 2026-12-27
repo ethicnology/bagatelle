@@ -5,13 +5,15 @@ import 'package:primitives/primitives.dart';
 import 'amount.dart';
 import 'controls.dart';
 import 'icons.dart';
+import 'strings.dart';
 import 'theme.dart';
 
-String _recordLabel(bool? viewerIsPayer) => switch (viewerIsPayer) {
-  true => "J'ai payé",
-  false => "J'ai reçu",
-  null => "J'ai réglé",
-};
+String _recordLabel(bool? viewerIsPayer, [KitStrings strings = const KitStrings.fr()]) =>
+    switch (viewerIsPayer) {
+      true => strings.iPaid,
+      false => strings.iReceived,
+      null => strings.iSettled,
+    };
 
 /// Feature code provides the notification and recording actions separately.
 class KitSettlementActionCard extends StatelessWidget {
@@ -21,7 +23,7 @@ class KitSettlementActionCard extends StatelessWidget {
     required this.to,
     required this.amount,
     this.onQuickMarkPaid,
-    this.quickMarkPaidLabel = 'Marquer comme payé',
+    this.quickMarkPaidLabel,
     this.onRequest,
     this.onRecord,
     this.onReminder,
@@ -34,7 +36,7 @@ class KitSettlementActionCard extends StatelessWidget {
   final String to;
   final KitAmount amount;
   final VoidCallback? onQuickMarkPaid;
-  final String quickMarkPaidLabel;
+  final String? quickMarkPaidLabel;
   final VoidCallback? onRequest;
   final VoidCallback? onRecord;
   final VoidCallback? onReminder;
@@ -46,6 +48,9 @@ class KitSettlementActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
+    final effectiveRecordLabel =
+        _customRecordLabel ?? _recordLabel(viewerIsPayer, strings);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: type.colors.hairline)),
@@ -68,7 +73,7 @@ class KitSettlementActionCard extends StatelessWidget {
                 liveRegion: true,
                 child: KitFormattedAmount(
                   amount: remaining,
-                  prefix: 'Demande ouverte · ',
+                  prefix: strings.openRequestPrefix,
                   style: type.caption,
                 ),
               ),
@@ -77,20 +82,22 @@ class KitSettlementActionCard extends StatelessWidget {
               children: [
                 if (onQuickMarkPaid case final quick?)
                   KitTextControl(
-                    quickMarkPaidLabel,
+                    quickMarkPaidLabel ?? strings.markAsPaid,
                     primary: true,
                     onTap: quick,
                   ),
                 if (onRequest case final request?)
-                  KitTextControl('Demander', onTap: request),
+                  KitTextControl(strings.request, onTap: request),
                 if (onRecord case final record?)
                   KitTextControl(
-                    onQuickMarkPaid != null ? 'Détails / Bitcoin' : recordLabel,
+                    onQuickMarkPaid != null
+                        ? strings.detailsOrBitcoin
+                        : effectiveRecordLabel,
                     onTap: record,
                   ),
                 if (onReminder case final reminder?)
                   KitTextControl(
-                    'Copier / partager un rappel',
+                    strings.copyOrShareReminder,
                     onTap: reminder,
                   ),
               ],
@@ -136,7 +143,7 @@ class KitWhyAmountSheet extends StatelessWidget {
         child: Column(
           children: [
             KitSheetHeader(
-              title: 'Pourquoi ce montant ?',
+              title: KitTheme.stringsOf(context).whyThisAmount,
               onDismiss: onDismiss,
               onBack: onBack,
             ),
@@ -222,7 +229,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.recordStatus,
     this.onEvidenceChanged,
     this.canRecord = true,
-    this.recordError = 'Vérifie le montant et la preuve.',
+    this.recordError,
     this.busy = false,
     this.viewerIsPayer,
     this.expectedPaymentHashHex,
@@ -247,7 +254,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final String? recordStatus;
   final ValueChanged<KitEvidenceInput?>? onEvidenceChanged;
   final bool canRecord;
-  final String recordError;
+  final String? recordError;
   final bool busy;
   final bool? viewerIsPayer;
 
@@ -352,17 +359,20 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
+    final effectiveRecordLabel =
+        widget._customRecordLabel ?? _recordLabel(widget.viewerIsPayer, strings);
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final matchingHash = _matchingHash(_text);
     final input = _input(matchingHash);
     final validation = !widget.amount.hasPositiveAmount
-        ? 'Saisis un montant supérieur à 0'
+        ? strings.enterPositiveAmount
         : widget.overpayment != null && !widget.overpaymentConfirmed
-        ? 'Confirme le sur-paiement avant d’enregistrer.'
+        ? strings.confirmOverpaymentBeforeRecording
         : _text.isNotEmpty && input == null
-        ? 'Choisis un type de preuve valide.'
+        ? strings.chooseValidEvidenceType
         : !widget.canRecord
-        ? widget.recordError
+        ? (widget.recordError ?? strings.defaultRecordError)
         : null;
     return ColoredBox(
       color: type.colors.field,
@@ -373,7 +383,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               KitSheetHeader(
-                title: widget.recordLabel,
+                title: effectiveRecordLabel,
                 onDismiss: widget.onDismiss,
                 onBack: widget.onBack,
               ),
@@ -392,8 +402,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                           ? KitControl(
                               label: KitTheme.bitcoinUnitOf(context) ==
                                       BitcoinUnit.sats
-                                  ? 'Basculer en BTC'
-                                  : 'Basculer en sats',
+                                  ? strings.switchToBtc
+                                  : strings.switchToSats,
                               onTap: widget.onToggleBitcoinUnit,
                               child: KitFormattedAmount(
                                 amount: widget.amount,
@@ -410,8 +420,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       Center(
                         child: KitTextControl(
                           KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
-                              ? 'Afficher en BTC'
-                              : 'Afficher en sats',
+                              ? strings.showInBtc
+                              : strings.showInSats,
                           size: 13,
                           onTap: widget.onToggleBitcoinUnit,
                         ),
@@ -419,7 +429,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                     if (widget.amountController case final controller?)
                       KitTextInput(
                         controller: controller,
-                        label: 'Montant déjà réglé',
+                        label: strings.amountAlreadySettled,
                         keyboardType: TextInputType.numberWithOptions(
                           decimal: widget.amount.pocket.decimals > 0 ||
                               (widget.amount.pocket.isSats &&
@@ -433,7 +443,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         liveRegion: true,
                         child: KitFormattedAmount(
                           amount: remaining,
-                          prefix: 'Reste dû : ',
+                          prefix: strings.remainingDuePrefix,
                           style: type.caption,
                         ),
                       ),
@@ -443,8 +453,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         liveRegion: true,
                         child: KitFormattedAmount(
                           amount: overpayment,
-                          prefix: 'Sur-paiement de ',
-                          suffix: ' (inversera la dette)',
+                          prefix: strings.overpaymentPrefix,
+                          suffix: strings.overpaymentSuffix,
                           style: type.style(
                             14,
                             weight: 600,
@@ -453,7 +463,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         ),
                       ),
                       KitControl(
-                        label: 'Confirmer ce sur-paiement',
+                        label: strings.confirmOverpayment,
                         role: SemanticsRole.none,
                         toggled: widget.overpaymentConfirmed,
                         onTap:
@@ -474,7 +484,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                'Confirmer ce sur-paiement',
+                                strings.confirmOverpayment,
                                 style: type.body,
                               ),
                             ),
@@ -488,7 +498,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         child: Text(status, style: type.body),
                       ),
                     KitTextControl(
-                      'Options Bitcoin & Preuve (optionnel)',
+                      strings.bitcoinAndEvidenceOptions,
                       trailing: KitChevronIcon(up: _showBitcoinOptions),
                       toggled: _showBitcoinOptions,
                       size: 14,
@@ -502,12 +512,12 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                           alignment: WrapAlignment.center,
                           children: [
                             KitTextControl(
-                              'En ${widget.amount.pocket.code}',
+                              strings.inCurrency(widget.amount.pocket.code),
                               onTap: widget.busy ? null : () => choose(false),
                               selected: !widget.useBitcoin,
                             ),
                             KitTextControl(
-                              'En sats · Au cours actuel',
+                              strings.inSatsAtCurrentRate,
                               onTap: widget.busy ? null : () => choose(true),
                               selected: widget.useBitcoin,
                             ),
@@ -522,7 +532,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                               style: type.caption,
                             ),
                             null => Text(
-                              'Recherche du taux actuel…',
+                              strings.fetchingCurrentRate,
                               style: type.caption,
                               textAlign: TextAlign.center,
                             ),
@@ -530,8 +540,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         ),
                       KitTextControl(
                         !_showEvidence && _text.isNotEmpty && input == null
-                            ? 'Preuve à préciser'
-                            : 'Joindre une preuve',
+                            ? strings.evidenceToSpecify
+                            : strings.attachEvidence,
                         trailing: KitChevronIcon(up: _showEvidence),
                         toggled: _showEvidence,
                         onTap: () =>
@@ -540,7 +550,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       if (_showEvidence) ...[
                         KitTextInput(
                           controller: _evidence,
-                          label: 'Preuve (optionnelle)',
+                          label: strings.evidenceOptional,
                           onChanged: (_) {
                             setState(() {
                               _hexChoice = null;
@@ -557,7 +567,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    'Préimage vérifiée',
+                                    strings.preimageVerified,
                                     style: type.caption.copyWith(
                                       color: type.colors.proven,
                                     ),
@@ -572,23 +582,23 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                           Wrap(
                             spacing: 12,
                             children: [
-                              _choice(_HexEvidence.preimage, 'Préimage'),
+                              _choice(_HexEvidence.preimage, strings.preimage),
                               _choice(
                                 _HexEvidence.paymentHash,
-                                'Hash de paiement',
+                                strings.paymentHash,
                               ),
-                              _choice(_HexEvidence.txid, 'Txid'),
+                              _choice(_HexEvidence.txid, strings.txid),
                             ],
                           ),
                           if (_hexChoice == _HexEvidence.preimage)
                             Text(
-                              'Saisissez la facture ou le hash de paiement, puis la préimage.',
+                              strings.enterInvoiceOrHashThenPreimage,
                               style: type.caption,
                             ),
                         ],
                         if (input?.kind == KitEvidenceKind.onChainReference)
                           KitControl(
-                            label: 'Partager txid avec le groupe',
+                            label: strings.shareTxidWithGroup,
                             role: SemanticsRole.none,
                             toggled: _shareTxid,
                             onTap: () {
@@ -602,7 +612,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    'Partager txid avec le groupe',
+                                    strings.shareTxidWithGroup,
                                     style: type.body,
                                   ),
                                 ),
@@ -622,7 +632,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                     if (_triedRecord && validation != null && !widget.busy)
                       Semantics(liveRegion: true, child: Text(validation)),
                     KitTextControl(
-                      widget.recordLabel,
+                      effectiveRecordLabel,
                       primary: true,
                       busy: widget.busy,
                       onTap: () {

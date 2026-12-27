@@ -66,6 +66,7 @@ class KitInvitePass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     final ticket = KitTypography(const KitColors(KitBrightness.paper));
     final containsInvite =
         summary.contains(invite.link.fragment) ||
@@ -94,7 +95,7 @@ class KitInvitePass extends StatelessWidget {
                     const SizedBox(height: 12),
                     KitQrCode._(invite: invite, group: group),
                     const SizedBox(height: 8),
-                    Text('Invitation au groupe', style: ticket.caption),
+                    Text(strings.groupInvitation, style: ticket.caption),
                   ],
                 ),
               ),
@@ -104,12 +105,12 @@ class KitInvitePass extends StatelessWidget {
         const SizedBox(height: 12),
         if (invite.link.scheme == 'http')
           Text(
-            'Lien local non sécurisé : ouvrez-le sur le même réseau.',
+            strings.localLinkWarning,
             style: type.caption,
             textAlign: TextAlign.center,
           ),
         KitTextControl(
-          'Copier le lien',
+          strings.copyLink,
           onTap: () => onCopyLink(invite.link),
           primary: true,
         ),
@@ -125,13 +126,13 @@ class KitInvitePass extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Résumé texte (WhatsApp / Signal)',
+                    strings.textSummaryTitle,
                     style: type.style(15, weight: 700),
                   ),
                   Text(summary, style: type.body),
                   if (onShareSummary case final share?)
                     KitTextControl(
-                      'Partager le résumé',
+                      strings.shareSummary,
                       onTap: () => share(summary),
                     ),
                 ],
@@ -181,17 +182,18 @@ class _KitQrCodeState extends State<KitQrCode> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = KitTheme.stringsOf(context);
     final image = _image;
     if (image == null) {
       return Text(
-        'QR indisponible · copie le lien',
+        strings.qrUnavailable,
         style: const KitTypography(KitColors(KitBrightness.paper)).caption,
       );
     }
     final scale = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
     return Semantics(
       image: true,
-      label: 'Code QR d’invitation au groupe ${widget.group}',
+      label: strings.qrSemanticLabel(widget.group),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 248),
         child: AspectRatio(

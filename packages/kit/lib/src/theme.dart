@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:primitives/primitives.dart';
 
+import 'strings.dart';
+
 enum KitBrightness { oled, paper }
 
 enum KitEdgePattern {
@@ -59,6 +61,7 @@ final class KitTypography {
     double? letterSpacing,
   }) => TextStyle(
     fontFamily: 'GolosText',
+    fontFamilyFallback: const ['NotoSansArmenian'],
     package: 'kit',
     fontSize: size,
     height: lineHeight == null ? null : lineHeight / size,
@@ -106,11 +109,13 @@ class KitTheme extends InheritedWidget {
     super.key,
     this.brightness = KitBrightness.oled,
     this.bitcoinUnit = BitcoinUnit.sats,
+    this.strings = const KitStrings.fr(),
     required super.child,
   });
 
   final KitBrightness brightness;
   final BitcoinUnit bitcoinUnit;
+  final KitStrings strings;
   static KitColors colorsOf(BuildContext context) => KitColors(
     context.dependOnInheritedWidgetOfExactType<KitTheme>()?.brightness ??
         KitBrightness.oled,
@@ -118,11 +123,15 @@ class KitTheme extends InheritedWidget {
   static BitcoinUnit bitcoinUnitOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<KitTheme>()?.bitcoinUnit ??
       BitcoinUnit.sats;
+  static KitStrings stringsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KitTheme>()?.strings ??
+      const KitStrings.fr();
   static KitTypography typeOf(BuildContext context) =>
       KitTypography(colorsOf(context));
 
   @override
   bool updateShouldNotify(KitTheme oldWidget) =>
       brightness != oldWidget.brightness ||
-      bitcoinUnit != oldWidget.bitcoinUnit;
+      bitcoinUnit != oldWidget.bitcoinUnit ||
+      strings != oldWidget.strings;
 }

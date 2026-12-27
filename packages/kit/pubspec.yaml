@@ -22,7 +22,11 @@ flutter:
   assets:
     - assets/bitcoin-icons-LICENSE-MIT.txt
     - assets/fonts/OFL.txt
+    - assets/fonts/OFL-NotoSansArmenian.txt
   fonts:
     - family: GolosText
       fonts:
         - asset: assets/fonts/GolosText.ttf
+    - family: NotoSansArmenian
+      fonts:
+        - asset: assets/fonts/NotoSansArmenian.ttf

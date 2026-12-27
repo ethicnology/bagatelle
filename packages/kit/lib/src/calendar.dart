@@ -2,24 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'controls.dart';
 import 'icons.dart';
+import 'strings.dart';
 import 'theme.dart';
-
-const _monthNames = [
-  'Janvier',
-  'Février',
-  'Mars',
-  'Avril',
-  'Mai',
-  'Juin',
-  'Juillet',
-  'Août',
-  'Septembre',
-  'Octobre',
-  'Novembre',
-  'Décembre',
-];
-
-const _weekdayHeaders = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 
 /// Bauhaus month-grid date picker clamping selection to `<= today`.
 class KitCalendarPickerSheet extends StatefulWidget {
@@ -29,14 +13,14 @@ class KitCalendarPickerSheet extends StatefulWidget {
     required this.today,
     required this.onSelect,
     required this.onDismiss,
-    this.title = 'Date de la dépense',
+    this.title,
   });
 
   final DateTime initialDate;
   final DateTime today;
   final ValueChanged<DateTime> onSelect;
   final VoidCallback onDismiss;
-  final String title;
+  final String? title;
 
   @override
   State<KitCalendarPickerSheet> createState() => _KitCalendarPickerSheetState();
@@ -97,6 +81,7 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final colors = type.colors;
+    final strings = KitTheme.stringsOf(context);
     final yesterday = _dateOnly(
       DateTime(_todayDay.year, _todayDay.month, _todayDay.day - 1),
     );
@@ -118,7 +103,10 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            KitSheetHeader(title: widget.title, onDismiss: widget.onDismiss),
+            KitSheetHeader(
+              title: widget.title ?? strings.expenseDateTitle,
+              onDismiss: widget.onDismiss,
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Column(
@@ -130,12 +118,12 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
                     runSpacing: 8,
                     children: [
                       KitTextControl(
-                        'Aujourd’hui',
+                        strings.today,
                         selected: _selectedDay == _todayDay,
                         onTap: () => _pickDay(_todayDay),
                       ),
                       KitTextControl(
-                        'Hier',
+                        strings.yesterday,
                         selected: _selectedDay == yesterday,
                         onTap: () => _pickDay(yesterday),
                       ),
@@ -145,7 +133,7 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
                   Row(
                     children: [
                       KitControl(
-                        label: 'Mois précédent',
+                        label: strings.previousMonth,
                         onTap: _canGoPrevMonth ? _previousMonth : null,
                         child: Opacity(
                           opacity: _canGoPrevMonth ? 1 : 0.35,
@@ -157,13 +145,13 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
                       ),
                       Expanded(
                         child: Text(
-                          '${_monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
+                          '${strings.monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
                           style: type.style(16, weight: 700),
                           textAlign: TextAlign.center,
                         ),
                       ),
                       KitControl(
-                        label: 'Mois suivant',
+                        label: strings.nextMonth,
                         onTap: _canGoNextMonth ? _nextMonth : null,
                         child: Opacity(
                           opacity: _canGoNextMonth ? 1 : 0.35,
@@ -178,11 +166,13 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      for (final header in _weekdayHeaders)
+                      for (final header in strings.weekdayHeaders)
                         Expanded(
                           child: Center(
                             child: Text(
                               header,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: type.style(
                                 12,
                                 weight: 700,
@@ -201,6 +191,7 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
                           Expanded(
                             child: _dayCell(
                               type: type,
+                              strings: strings,
                               cellIndex: row * 7 + col,
                               leadingBlanks: leadingBlanks,
                               daysInMonth: daysInMonth,
@@ -219,6 +210,7 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
 
   Widget _dayCell({
     required KitTypography type,
+    required KitStrings strings,
     required int cellIndex,
     required int leadingBlanks,
     required int daysInMonth,
@@ -241,8 +233,11 @@ class _KitCalendarPickerSheetState extends State<KitCalendarPickerSheet> {
       button: true,
       enabled: !disabled,
       selected: selected,
-      label:
-          '$dayNumber ${_monthNames[_displayedMonth.month - 1]} ${_displayedMonth.year}',
+      label: strings.formatCalendarDayLabel(
+        dayNumber,
+        _displayedMonth.month,
+        _displayedMonth.year,
+      ),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: disabled ? null : () => _pickDay(date),
