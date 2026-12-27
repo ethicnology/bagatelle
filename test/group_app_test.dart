@@ -3,8 +3,10 @@ import 'dart:typed_data';
 
 import 'package:bagatelle/bootstrap.dart';
 import 'package:bagatelle/navigation.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart'
-    show LogicalKeyboardKey, PlatformException;
+    show LogicalKeyboardKey, MethodCall, PlatformException, StandardMethodCodec;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
@@ -690,6 +692,57 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, joined);
       await _close(tester, creator);
+    }
+  });
+
+  testWidgets('an Android invite arriving while open joins its group', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      final creator = (await tester.runAsync(
+        () => AppDependencies.open(inMemory: true),
+      ))!;
+      final joined = (await tester.runAsync(
+        () =>
+            AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
+      ))!;
+      try {
+        final group = (await tester.runAsync(
+          () => creator.workspace.create(
+            title: 'Invitation Android',
+            members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+            reserveSlots: true,
+          ),
+        ))!;
+        final link = (await tester.runAsync(
+          () => creator.workspace.inviteLink(
+            group,
+            targetMemberId: MemberId('m1'),
+          ),
+        ))!;
+        await tester.pumpWidget(BagatelleApp(dependencies: joined));
+        await _awaitWidget(tester, find.text('+ Créer un groupe'));
+        unawaited(
+          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+            'org.ethicnology.bagatelle/deeplink',
+            const StandardMethodCodec().encodeMethodCall(
+              MethodCall('onLink', 'bagatelle://invite?${link.fragment}'),
+            ),
+            null,
+          ),
+        );
+        await _awaitWidget(tester, find.text('+ Première dépense'));
+        expect(await joined.workspace.currentMember(group), MemberId('m1'));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _close(tester, joined);
+        await _close(tester, creator);
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
     }
   });
 
