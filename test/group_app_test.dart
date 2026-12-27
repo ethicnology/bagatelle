@@ -760,7 +760,7 @@ void main() {
           tester.binding.defaultBinaryMessenger.handlePlatformMessage(
             'org.ethicnology.bagatelle/deeplink',
             const StandardMethodCodec().encodeMethodCall(
-              MethodCall('onLink', 'bagatelle://invite?${link.fragment}'),
+              MethodCall('onLink', '#${link.fragment}'),
             ),
             null,
           ),

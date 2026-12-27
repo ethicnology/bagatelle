@@ -11,12 +11,13 @@ void main() {
   });
 
   test(
-    'cold-start fragments and query parameters use the same format',
+    'cold-start accepts fragments but never query or path invites',
     () async {
       final pending = [
         'bagatelle://invite#bagatelle=v1.first',
         'bagatelle://invite?bagatelle=v1.second',
         'bagatelle://invite?bagatelle=v1.first&bagatelle=v1.second',
+        'https://bagatelle.app/bagatelle=v1.path',
       ];
       binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
@@ -25,7 +26,8 @@ void main() {
         return pending.isEmpty ? null : pending.removeAt(0);
       });
       expect(await consumeInitialAndroidInvite(), '#bagatelle=v1.first');
-      expect(await consumeInitialAndroidInvite(), '#bagatelle=v1.second');
+      expect(await consumeInitialAndroidInvite(), isNull);
+      expect(await consumeInitialAndroidInvite(), isNull);
       expect(await consumeInitialAndroidInvite(), isNull);
       expect(await consumeInitialAndroidInvite(), isNull);
     },
