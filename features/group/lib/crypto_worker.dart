@@ -7,6 +7,7 @@ import 'src/ledger_signer_shared.dart';
 
 extension type SigningRequest._(JSObject _) implements JSObject {
   external SigningRequest({
+    required int id,
     required JSUint8Array secretKey,
     required String? groupId,
     required JSArray<JSString> causalParents,
@@ -15,6 +16,7 @@ extension type SigningRequest._(JSObject _) implements JSObject {
     required String payload,
   });
 
+  external int get id;
   external JSUint8Array get secretKey;
   external String? get groupId;
   external JSArray<JSString> get causalParents;
@@ -25,14 +27,16 @@ extension type SigningRequest._(JSObject _) implements JSObject {
 
 extension type SigningReply._(JSObject _) implements JSObject {
   external SigningReply({
+    required int id,
     required JSUint8Array core,
     required String opId,
     required String signature,
   });
 
-  external JSUint8Array get core;
-  external String get opId;
-  external String get signature;
+  external JSAny? get id;
+  external JSAny? get core;
+  external JSAny? get opId;
+  external JSAny? get signature;
 }
 
 extension type SigningMessage._(JSObject _) implements JSObject {
@@ -74,6 +78,7 @@ void startCryptoWorker() {
       }
       _postMessage(
         SigningReply(
+          id: request.id,
           core: op.unsignedCoreBytes.toJS,
           opId: op.opId.toHex(),
           signature: op.signatureHex,
