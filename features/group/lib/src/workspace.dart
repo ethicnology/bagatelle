@@ -117,6 +117,34 @@ final class GroupWorkspace {
     return value == null ? null : GroupId.fromHex(utf8.decode(value));
   }
 
+  Future<Map<String, String>> readUiPreferences() async {
+    try {
+      final raw = await secrets.read('workspace.v1/uiPreferences');
+      if (raw == null) return const {};
+      final decoded = jsonDecode(utf8.decode(raw));
+      if (decoded is! Map) return const {};
+      return {
+        for (final entry in decoded.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+      };
+    } on Object {
+      return const {};
+    }
+  }
+
+  Future<void> saveUiPreferences({
+    required String brightness,
+    required String bitcoinUnit,
+  }) async {
+    await secrets.write(
+      'workspace.v1/uiPreferences',
+      utf8.encode(
+        jsonEncode({'brightness': brightness, 'bitcoinUnit': bitcoinUnit}),
+      ),
+    );
+  }
+
   Future<void> activate(GroupId group) async {
     final now = clock().microsecondsSinceEpoch;
     _activeTimes[group] = now;

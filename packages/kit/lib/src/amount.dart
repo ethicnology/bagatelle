@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:primitives/primitives.dart';
 
 import 'theme.dart';
 
@@ -56,14 +57,16 @@ double _strokeWeight(TextStyle style) {
 @immutable
 final class KitAmount {
   KitAmount(BigInt units, this.pocket, {bool signed = false})
-    : sign = units.isNegative
+    : exactUnits = units,
+      sign = units.isNegative
           ? '−'
           : (signed && units > BigInt.zero ? '+' : ''),
       raw = _formatUnits(units.abs(), pocket.decimals);
 
   /// [raw] is an unsigned, ungrouped French decimal draft, not a saved amount.
-  const KitAmount.draft(this.raw, this.pocket) : sign = '';
+  const KitAmount.draft(this.raw, this.pocket) : exactUnits = null, sign = '';
 
+  final BigInt? exactUnits;
   final String raw;
   final String sign;
   final KitPocket pocket;
@@ -77,16 +80,43 @@ final class KitAmount {
     return '${digits.substring(0, split)},${digits.substring(split)}';
   }
 
-  String digits([String separator = '\u202F']) {
-    final point = raw.indexOf(',');
-    final integer = point == -1 ? raw : raw.substring(0, point);
-    return '${_groupDigits(integer.isEmpty ? '0' : integer, separator)}'
-        '${point == -1 ? '' : raw.substring(point)}';
+  String _rawFor(BitcoinUnit unit) {
+    if (!pocket.isSats || unit == BitcoinUnit.sats) return raw;
+    final exact = exactUnits;
+    if (exact == null) return raw;
+    return _formatUnits(exact.abs(), 8);
   }
 
-  String get spoken => '$sign${digits(' ')} ${pocket.spokenUnit}';
-  String get displayUnit => pocket.isSats ? 'sats' : pocket.symbol;
-  String get plainText => '$sign${digits()} $displayUnit';
+  String digitsFor(BitcoinUnit unit, [String separator = '\u202F']) {
+    final source = _rawFor(unit);
+    final point = source.indexOf(',');
+    final integer = point == -1 ? source : source.substring(0, point);
+    return '${_groupDigits(integer.isEmpty ? '0' : integer, separator)}'
+        '${point == -1 ? '' : source.substring(point)}';
+  }
+
+  String digits([String separator = '\u202F']) =>
+      digitsFor(BitcoinUnit.sats, separator);
+
+  String spokenFor(BitcoinUnit unit) {
+    final spokenUnit = pocket.isSats
+        ? (unit == BitcoinUnit.btc ? 'BTC' : 'sats')
+        : pocket.spokenUnit;
+    return '$sign${digitsFor(unit, ' ')} $spokenUnit';
+  }
+
+  String get spoken => spokenFor(BitcoinUnit.sats);
+
+  String displayUnitFor(BitcoinUnit unit) => pocket.isSats
+      ? (unit == BitcoinUnit.btc ? 'BTC' : 'sats')
+      : pocket.symbol;
+
+  String get displayUnit => displayUnitFor(BitcoinUnit.sats);
+
+  String plainTextFor(BitcoinUnit unit) =>
+      '$sign${digitsFor(unit)} ${displayUnitFor(unit)}';
+
+  String get plainText => plainTextFor(BitcoinUnit.sats);
 }
 
 class KitFormattedAmount extends StatelessWidget {
@@ -110,11 +140,12 @@ class KitFormattedAmount extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
     final textStyle = type.style(16, weight: 700).merge(style);
     final spokenPrefix = semanticPrefix ?? prefix?.trim();
     return Semantics(
       label:
-          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spoken}${suffix ?? ''}',
+          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spokenFor(bitcoinUnit)}${suffix ?? ''}',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -125,11 +156,12 @@ class KitFormattedAmount extends StatelessWidget {
             double.infinity,
           );
           final leading = '${prefix ?? ''}${amount.sign}';
-          final digits = amount.digits();
+          final digits = amount.digitsFor(bitcoinUnit);
           final useVector = amount.pocket.isSats;
+          final isBtc = useVector && bitcoinUnit == BitcoinUnit.btc;
           final beforeDigits = useVector ? '\u202F' : '';
           final afterDigits =
-              '${useVector ? '' : '\u00A0${amount.displayUnit}'}${suffix ?? ''}';
+              '${useVector ? '' : '\u00A0${amount.displayUnitFor(bitcoinUnit)}'}${suffix ?? ''}';
           var size = nominal;
           while (true) {
             final sized = textStyle.copyWith(fontSize: size);
@@ -142,9 +174,12 @@ class KitFormattedAmount extends StatelessWidget {
               textScaler: scaler,
               maxLines: 1,
             )..layout();
+            final glyphWidthEm = isBtc
+                ? KitBitcoinGlyph._widthEm
+                : KitSatoshiGlyph._widthEm;
             final width =
                 painter.width +
-                (useVector ? KitSatoshiGlyph._widthEm * scaler.scale(size) : 0);
+                (useVector ? glyphWidthEm * scaler.scale(size) : 0);
             final height = painter.height;
             painter.dispose();
             if ((width <= constraints.maxWidth &&
@@ -158,11 +193,16 @@ class KitFormattedAmount extends StatelessWidget {
                       WidgetSpan(
                         alignment: PlaceholderAlignment.aboveBaseline,
                         baseline: TextBaseline.alphabetic,
-                        child: KitSatoshiGlyph(
-                          fontSize: size,
-                          weight: _strokeWeight(sized),
-                          color: sized.color,
-                        ),
+                        child: isBtc
+                            ? KitBitcoinGlyph(
+                                fontSize: size,
+                                color: sized.color,
+                              )
+                            : KitSatoshiGlyph(
+                                fontSize: size,
+                                weight: _strokeWeight(sized),
+                                color: sized.color,
+                              ),
                       ),
                     TextSpan(text: '$beforeDigits$digits$afterDigits'),
                   ],
@@ -181,7 +221,7 @@ class KitFormattedAmount extends StatelessWidget {
   }
 }
 
-/// A pocket selector label, with a decorative satoshi mark when applicable.
+/// A pocket selector label, with a decorative satoshi or BTC mark when applicable.
 class KitPocketLabel extends StatelessWidget {
   const KitPocketLabel(this.pocket, {super.key, this.style, this.prefix = ''});
 
@@ -195,6 +235,8 @@ class KitPocketLabel extends StatelessWidget {
     if (!pocket.isSats) {
       return Text('$prefix${pocket.displayLabel}', style: textStyle);
     }
+    final isBtc = KitTheme.bitcoinUnitOf(context) == BitcoinUnit.btc;
+    final unitCode = isBtc ? 'BTC' : pocket.code;
     return Text.rich(
       TextSpan(
         children: [
@@ -202,16 +244,21 @@ class KitPocketLabel extends StatelessWidget {
           WidgetSpan(
             alignment: PlaceholderAlignment.aboveBaseline,
             baseline: TextBaseline.alphabetic,
-            child: KitSatoshiGlyph(
-              fontSize: textStyle.fontSize!,
-              weight: _strokeWeight(textStyle),
-              color: textStyle.color,
-            ),
+            child: isBtc
+                ? KitBitcoinGlyph(
+                    fontSize: textStyle.fontSize!,
+                    color: textStyle.color,
+                  )
+                : KitSatoshiGlyph(
+                    fontSize: textStyle.fontSize!,
+                    weight: _strokeWeight(textStyle),
+                    color: textStyle.color,
+                  ),
           ),
-          TextSpan(text: '\u202F${pocket.code}'),
+          TextSpan(text: '\u202F$unitCode'),
         ],
       ),
-      semanticsLabel: '$prefix${pocket.code}',
+      semanticsLabel: '$prefix$unitCode',
       style: textStyle,
     );
   }
@@ -298,12 +345,14 @@ class KitBitcoinGlyph extends StatelessWidget {
   final double fontSize;
   final Color? color;
 
+  static const _widthEm = .46;
+
   @override
   Widget build(BuildContext context) {
     final ink = color ?? KitTheme.colorsOf(context).ink;
     return ExcludeSemantics(
       child: CustomPaint(
-        size: Size(fontSize * .46, fontSize * .73),
+        size: Size(fontSize * _widthEm, fontSize * .73),
         painter: _BitcoinPainter(ink),
       ),
     );

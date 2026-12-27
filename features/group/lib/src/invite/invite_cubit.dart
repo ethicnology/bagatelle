@@ -44,8 +44,9 @@ String formatGroupSummary(
   String title,
   Pocket pocket,
   GroupProjection projection,
-  Map<MemberId, String> names,
-) {
+  Map<MemberId, String> names, {
+  BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+}) {
   // Users control local labels; omit pasted invite URLs from shareable text.
   String safe(String input) => input
       .replaceAll(
@@ -60,16 +61,16 @@ String formatGroupSummary(
   final transfers = projection.simplifyPocketDebts(pocket);
   return [
     safe(title),
-    'Total du groupe : ${kitAmount(total, pocket).plainText}',
+    'Total du groupe : ${kitAmount(total, pocket).plainTextFor(bitcoinUnit)}',
     'Soldes :',
     for (final item
         in (projection.netBalancesByPocket[pocket] ??
                 const <MemberId, BigInt>{})
             .entries)
-      '${name(item.key)} : ${kitAmount(item.value, pocket, signed: true).plainText}',
+      '${name(item.key)} : ${kitAmount(item.value, pocket, signed: true).plainTextFor(bitcoinUnit)}',
     'Remboursements :',
     if (transfers.isEmpty) 'Aucun remboursement à prévoir.',
     for (final item in transfers)
-      '${name(item.debtorId)} → ${name(item.creditorId)} : ${kitAmount(item.amount, pocket).plainText}',
+      '${name(item.debtorId)} → ${name(item.creditorId)} : ${kitAmount(item.amount, pocket).plainTextFor(bitcoinUnit)}',
   ].join('\n');
 }

@@ -21,7 +21,15 @@ KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
 KitAmount kitAmount(BigInt value, Pocket pocket, {bool signed = false}) =>
     KitAmount(value, kitPocket(pocket), signed: signed);
 
-BigInt? parseAmount(String text, Pocket pocket, {bool allowZero = false}) {
+BigInt? parseAmount(
+  String text,
+  Pocket pocket, {
+  bool allowZero = false,
+  BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+}) {
+  if (pocket == Pocket.sats) {
+    return parseBitcoinDraft(text, bitcoinUnit, allowZero: allowZero);
+  }
   final normalized = text.trim().replaceAll('.', ',');
   if (!RegExp(r'^\d{1,18}(,\d{0,3})?$').hasMatch(normalized)) return null;
   final parts = normalized.split(',');
@@ -36,6 +44,36 @@ BigInt? parseAmount(String text, Pocket pocket, {bool allowZero = false}) {
   } on ArgumentError {
     return null;
   }
+}
+
+/// Converts a draft string losslessly when switching between sats and BTC.
+/// Returns the original [text] unchanged if empty or invalid.
+String convertBitcoinDraft(
+  String text, {
+  required BitcoinUnit from,
+  required BitcoinUnit to,
+}) {
+  if (from == to || text.trim().isEmpty) return text;
+  final sats = parseBitcoinDraft(text, from, allowZero: true);
+  if (sats == null) return text;
+  return switch (to) {
+    BitcoinUnit.sats => sats.toString(),
+    BitcoinUnit.btc => formatBtcDraft(sats),
+  };
+}
+
+/// Formats exact minor units as an editable draft string.
+String formatAmountDraft(
+  BigInt units,
+  Pocket pocket, {
+  BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+}) {
+  if (pocket == Pocket.sats) {
+    return bitcoinUnit == BitcoinUnit.btc
+        ? formatBtcDraft(units)
+        : units.toString();
+  }
+  return KitAmount(units, kitPocket(pocket)).raw;
 }
 
 String verificationLabel(VerificationStatus status) => switch (status) {

@@ -62,6 +62,7 @@ extension _ExpensesView on _GroupScreenState {
           onChanged: (pocket) => _change(
             () => _expensesPocket = pocket.isSats ? Pocket.sats : fiat,
           ),
+          onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
           durability: data.durability,
         ),
         if (!widget.readOnly && data.me == null && !data.lostClaim)
@@ -77,6 +78,9 @@ extension _ExpensesView on _GroupScreenState {
                 ? 'Tu dois'
                 : 'Ton solde',
             balance: kitAmount(balance, balancePocket, signed: true),
+            onTapBalance: balancePocket == Pocket.sats
+                ? _settings.toggleBitcoinUnit
+                : null,
             otherPocketLabel: otherBalance > BigInt.zero
                 ? 'On te doit aussi'
                 : 'Tu dois aussi',
@@ -291,6 +295,7 @@ extension _ExpensesView on _GroupScreenState {
       evidenceOpenings: editing == null
           ? const {}
           : data.ops[editing.effectiveOpId]?.openings ?? const {},
+      bitcoinUnit: _settings.state.bitcoinUnit,
     );
     final sourceRow = data.ops[(editing ?? duplicate)?.effectiveOpId];
     try {
@@ -299,6 +304,10 @@ extension _ExpensesView on _GroupScreenState {
         (sheet) => _ExpenseForm(
           cubit: cubit,
           names: Map.of(data.names),
+          onToggleBitcoinUnit: () {
+            _settings.toggleBitcoinUnit();
+            cubit.setBitcoinUnit(_settings.state.bitcoinUnit);
+          },
           initialLabel:
               sourceRow?.openings[CommitmentFieldId.label]?.value ?? '',
           dateLabel: _dayLabel,
@@ -510,6 +519,7 @@ class _ExpenseForm extends StatefulWidget {
   const _ExpenseForm({
     required this.cubit,
     required this.names,
+    required this.onToggleBitcoinUnit,
     required this.pick,
     required this.paste,
     required this.initialLabel,
@@ -519,6 +529,7 @@ class _ExpenseForm extends StatefulWidget {
   });
   final ExpensesCubit cubit;
   final Map<MemberId, String> names;
+  final VoidCallback onToggleBitcoinUnit;
   final Future<MemberId?> Function(BuildContext, String, Iterable<MemberId>)
   pick;
   final Future<String?> Function() paste;
@@ -597,6 +608,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           cubit.togglePocket();
           unawaited(cubit.refreshQuote());
         },
+        onToggleBitcoinUnit: widget.onToggleBitcoinUnit,
         onPasteBolt11: () async {
           final text = await widget.paste();
           if (!mounted || text == null) return;

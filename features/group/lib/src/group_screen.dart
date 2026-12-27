@@ -268,6 +268,7 @@ class _GroupScreenState extends State<GroupScreen> {
     _changes = workspace.changes.listen((group) {
       if (group == _group) unawaited(_refresh());
     });
+    unawaited(_settings.loadPreferences());
     unawaited(_start());
     if (!widget.readOnly) {
       _maintenance = Timer.periodic(_maintenanceInterval, (_) {
@@ -679,10 +680,11 @@ class _GroupScreenState extends State<GroupScreen> {
       elevation: 0,
       constraints: const BoxConstraints(maxWidth: 560),
       useSafeArea: true,
-      builder: (context) => BlocBuilder<GroupSettingsCubit, KitBrightness>(
+      builder: (context) => BlocBuilder<GroupSettingsCubit, GroupSettingsState>(
         bloc: _settings,
-        builder: (context, brightness) => KitTheme(
-          brightness: brightness,
+        builder: (context, settings) => KitTheme(
+          brightness: settings.brightness,
+          bitcoinUnit: settings.bitcoinUnit,
           child: Builder(
             builder: (context) {
               final type = KitTheme.typeOf(context);
@@ -748,10 +750,11 @@ class _GroupScreenState extends State<GroupScreen> {
 
   @override
   Widget build(BuildContext context) =>
-      BlocBuilder<GroupSettingsCubit, KitBrightness>(
+      BlocBuilder<GroupSettingsCubit, GroupSettingsState>(
         bloc: _settings,
-        builder: (context, brightness) => KitTheme(
-          brightness: brightness,
+        builder: (context, settings) => KitTheme(
+          brightness: settings.brightness,
+          bitcoinUnit: settings.bitcoinUnit,
           child: Builder(
             builder: (context) {
               final type = KitTheme.typeOf(context);

@@ -7,15 +7,30 @@ extension _SettingsView on _GroupScreenState {
       context,
       'Réglages',
       (sheet) => [
-        StreamBuilder<KitBrightness>(
+        StreamBuilder<GroupSettingsState>(
           stream: _settings.stream,
           initialData: _settings.state,
-          builder: (context, snapshot) => KitTextControl(
-            snapshot.data == KitBrightness.oled
-                ? 'Activer Bauhaus Paper'
-                : 'Activer OLED',
-            onTap: _settings.toggleTheme,
-          ),
+          builder: (context, snapshot) {
+            final current = snapshot.data ?? _settings.state;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                KitTextControl(
+                  current.brightness == KitBrightness.oled
+                      ? 'Activer Bauhaus Paper'
+                      : 'Activer OLED',
+                  onTap: _settings.toggleTheme,
+                ),
+                KitTextControl(
+                  'Unité Bitcoin',
+                  label:
+                      'Unité Bitcoin : ${current.bitcoinUnit == BitcoinUnit.btc ? 'BTC' : 'sats'}',
+                  trailing: const KitPocketLabel(KitPocket.sats),
+                  onTap: _settings.toggleBitcoinUnit,
+                ),
+              ],
+            );
+          },
         ),
         KitDurabilityPill(state: data.durability),
         if (_canWrite)

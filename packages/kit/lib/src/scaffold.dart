@@ -294,6 +294,7 @@ class KitPocketSelector extends StatelessWidget {
     required this.pockets,
     required this.active,
     required this.onChanged,
+    this.onToggleBitcoinUnit,
     this.durability,
     this.onToggleTheme,
   });
@@ -301,12 +302,14 @@ class KitPocketSelector extends StatelessWidget {
   final List<KitPocket> pockets;
   final KitPocket active;
   final ValueChanged<KitPocket> onChanged;
+  final VoidCallback? onToggleBitcoinUnit;
   final DurabilityState? durability;
   final VoidCallback? onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -316,8 +319,18 @@ class KitPocketSelector extends StatelessWidget {
           for (final pocket in pockets)
             KitControl(
               selected: pocket.code == active.code,
-              label: pocket.spokenUnit,
-              onTap: () => onChanged(pocket),
+              label: pocket.isSats
+                  ? (bitcoinUnit == BitcoinUnit.btc ? 'BTC' : 'sats')
+                  : pocket.spokenUnit,
+              onTap: () {
+                if (pocket.isSats &&
+                    pocket.code == active.code &&
+                    onToggleBitcoinUnit != null) {
+                  onToggleBitcoinUnit!();
+                } else {
+                  onChanged(pocket);
+                }
+              },
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: DecoratedBox(
                 decoration: BoxDecoration(

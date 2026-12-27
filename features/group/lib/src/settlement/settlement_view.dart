@@ -74,7 +74,7 @@ extension _SettlementView on _GroupScreenState {
               _act(
                 () => io.copy(
                   '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)} : '
-                  '${kitAmount(request.remainingAmount, transfer.pocket).plainText} à régler hors Bagatelle.',
+                  '${kitAmount(request.remainingAmount, transfer.pocket).plainTextFor(_settings.state.bitcoinUnit)} à régler hors Bagatelle.',
                 ),
                 done: 'Rappel copié.',
               ),
@@ -131,6 +131,8 @@ extension _SettlementView on _GroupScreenState {
               transfer.pocket != Pocket.sats &&
               data.created.accountingPolicy ==
                   AccountingPolicy.twoPocketFiatPreserved,
+          bitcoinUnit: _settings.state.bitcoinUnit,
+          onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
         ),
       );
       if (message != null) {
@@ -265,12 +267,16 @@ class _SettlementForm extends StatefulWidget {
     required this.title,
     required this.viewerIsPayer,
     required this.canConvert,
+    required this.bitcoinUnit,
+    required this.onToggleBitcoinUnit,
   });
   final SettlementCubit cubit;
   final SuggestedTransfer transfer;
   final String title;
   final bool viewerIsPayer;
   final bool canConvert;
+  final BitcoinUnit bitcoinUnit;
+  final VoidCallback onToggleBitcoinUnit;
 
   @override
   State<_SettlementForm> createState() => _SettlementFormState();
@@ -278,7 +284,11 @@ class _SettlementForm extends StatefulWidget {
 
 class _SettlementFormState extends State<_SettlementForm> {
   late final _amount = TextEditingController(
-    text: kitAmount(widget.transfer.amount, widget.transfer.pocket).raw,
+    text: formatAmountDraft(
+      widget.transfer.amount,
+      widget.transfer.pocket,
+      bitcoinUnit: widget.bitcoinUnit,
+    ),
   );
 
   @override
@@ -301,7 +311,12 @@ class _SettlementFormState extends State<_SettlementForm> {
         bloc: widget.cubit,
         builder: (context, state) {
           final pocket = widget.transfer.pocket;
-          final amount = parseAmount(_amount.text, pocket);
+          final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
+          final amount = parseAmount(
+            _amount.text,
+            pocket,
+            bitcoinUnit: bitcoinUnit,
+          );
           final suggested = state.suggestedAmount ?? widget.transfer.amount;
           final isOverpayment = amount != null && amount > suggested;
           final remainingDue =
@@ -352,6 +367,19 @@ class _SettlementFormState extends State<_SettlementForm> {
               onUseBitcoin: widget.canConvert
                   ? (enabled) =>
                         unawaited(widget.cubit.convert(enabled, pocket))
+                  : null,
+              onToggleBitcoinUnit: pocket == Pocket.sats
+                  ? () {
+                      final next = bitcoinUnit == BitcoinUnit.sats
+                          ? BitcoinUnit.btc
+                          : BitcoinUnit.sats;
+                      _amount.text = convertBitcoinDraft(
+                        _amount.text,
+                        from: bitcoinUnit,
+                        to: next,
+                      );
+                      widget.onToggleBitcoinUnit();
+                    }
                   : null,
               useBitcoin: state.bitcoin,
               busy: state.busy,

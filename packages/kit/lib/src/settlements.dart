@@ -214,6 +214,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
     required this.onRecord,
     this.onBack,
     this.onUseBitcoin,
+    this.onToggleBitcoinUnit,
     this.useBitcoin = false,
     this.nowQuote,
     this.amountController,
@@ -238,6 +239,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final VoidCallback? onBack;
   final ValueChanged<KitEvidenceInput?> onRecord;
   final ValueChanged<bool>? onUseBitcoin;
+  final VoidCallback? onToggleBitcoinUnit;
   final bool useBitcoin;
   final KitAmount? nowQuote;
   final TextEditingController? amountController;
@@ -385,17 +387,44 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       textAlign: TextAlign.center,
                     ),
                     Center(
-                      child: KitFormattedAmount(
-                        amount: widget.amount,
-                        style: type.amountLarge,
-                      ),
+                      child: widget.amount.pocket.isSats &&
+                              widget.onToggleBitcoinUnit != null
+                          ? KitControl(
+                              label: KitTheme.bitcoinUnitOf(context) ==
+                                      BitcoinUnit.sats
+                                  ? 'Basculer en BTC'
+                                  : 'Basculer en sats',
+                              onTap: widget.onToggleBitcoinUnit,
+                              child: KitFormattedAmount(
+                                amount: widget.amount,
+                                style: type.amountLarge,
+                              ),
+                            )
+                          : KitFormattedAmount(
+                              amount: widget.amount,
+                              style: type.amountLarge,
+                            ),
                     ),
+                    if (widget.amount.pocket.isSats &&
+                        widget.onToggleBitcoinUnit != null)
+                      Center(
+                        child: KitTextControl(
+                          KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
+                              ? 'Afficher en BTC'
+                              : 'Afficher en sats',
+                          size: 13,
+                          onTap: widget.onToggleBitcoinUnit,
+                        ),
+                      ),
                     if (widget.amountController case final controller?)
                       KitTextInput(
                         controller: controller,
                         label: 'Montant déjà réglé',
                         keyboardType: TextInputType.numberWithOptions(
-                          decimal: widget.amount.pocket.decimals > 0,
+                          decimal: widget.amount.pocket.decimals > 0 ||
+                              (widget.amount.pocket.isSats &&
+                                  KitTheme.bitcoinUnitOf(context) ==
+                                      BitcoinUnit.btc),
                         ),
                         onChanged: widget.onAmountChanged,
                       ),

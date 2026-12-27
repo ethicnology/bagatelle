@@ -105,18 +105,24 @@ class KitTheme extends InheritedWidget {
   const KitTheme({
     super.key,
     this.brightness = KitBrightness.oled,
+    this.bitcoinUnit = BitcoinUnit.sats,
     required super.child,
   });
 
   final KitBrightness brightness;
+  final BitcoinUnit bitcoinUnit;
   static KitColors colorsOf(BuildContext context) => KitColors(
     context.dependOnInheritedWidgetOfExactType<KitTheme>()?.brightness ??
         KitBrightness.oled,
   );
+  static BitcoinUnit bitcoinUnitOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<KitTheme>()?.bitcoinUnit ??
+      BitcoinUnit.sats;
   static KitTypography typeOf(BuildContext context) =>
       KitTypography(colorsOf(context));
 
   @override
   bool updateShouldNotify(KitTheme oldWidget) =>
-      brightness != oldWidget.brightness;
+      brightness != oldWidget.brightness ||
+      bitcoinUnit != oldWidget.bitcoinUnit;
 }

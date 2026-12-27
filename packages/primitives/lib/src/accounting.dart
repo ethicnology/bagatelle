@@ -51,16 +51,85 @@ enum Currency {
   );
 }
 
-/// Plain-text satoshi amount with narrow no-break digit grouping.
-String formatSats(BigInt sats) {
-  Int64Wire.check(sats);
-  final digits = sats.abs().toString();
-  final out = StringBuffer(sats.isNegative ? '-' : '');
+/// Local display and input preference for Bitcoin amounts.
+/// Ledger storage and wire format always use exact integer [BigInt] satoshis.
+enum BitcoinUnit { sats, btc }
+
+final BigInt _satsPerBtcBigInt = BigInt.from(100000000);
+
+String _groupIntegerDigits(String digits) {
+  final out = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
     if (i != 0 && (digits.length - i) % 3 == 0) out.write('\u202f');
     out.write(digits[i]);
   }
-  return (out..write(' sats')).toString();
+  return out.toString();
+}
+
+/// Plain-text satoshi amount with narrow no-break digit grouping.
+String formatSats(BigInt sats) {
+  Int64Wire.check(sats);
+  final grouped = _groupIntegerDigits(sats.abs().toString());
+  return '${sats.isNegative ? '-' : ''}$grouped sats';
+}
+
+/// Plain-text BTC amount with French decimal comma and exact 8 decimal places.
+String formatBtc(BigInt sats) {
+  Int64Wire.check(sats);
+  final abs = sats.abs();
+  final whole = abs ~/ _satsPerBtcBigInt;
+  final frac = (abs % _satsPerBtcBigInt).toString().padLeft(8, '0');
+  final grouped = _groupIntegerDigits(whole.toString());
+  return '${sats.isNegative ? '-' : ''}$grouped,$frac BTC';
+}
+
+/// Plain-text Bitcoin amount in the requested [unit].
+String formatBitcoin(BigInt sats, BitcoinUnit unit) => switch (unit) {
+  BitcoinUnit.sats => formatSats(sats),
+  BitcoinUnit.btc => formatBtc(sats),
+};
+
+/// Ungrouped French decimal draft for [sats] in BTC mode without trailing zeros.
+String formatBtcDraft(BigInt sats) {
+  Int64Wire.check(sats);
+  if (sats == BigInt.zero) return '0';
+  final abs = sats.abs();
+  final whole = abs ~/ _satsPerBtcBigInt;
+  final frac = (abs % _satsPerBtcBigInt)
+      .toString()
+      .padLeft(8, '0')
+      .replaceFirst(RegExp(r'0+$'), '');
+  final sign = sats.isNegative ? '-' : '';
+  return frac.isEmpty ? '$sign$whole' : '$sign$whole,$frac';
+}
+
+/// Parses an unsigned French decimal or integer Bitcoin draft into exact sats.
+BigInt? parseBitcoinDraft(
+  String text,
+  BitcoinUnit unit, {
+  bool allowZero = false,
+}) {
+  final normalized = text.trim().replaceAll('.', ',');
+  if (unit == BitcoinUnit.sats) {
+    if (!RegExp(r'^\d{1,18}$').hasMatch(normalized)) return null;
+    final amount = BigInt.parse(normalized);
+    try {
+      return amount > BigInt.zero || allowZero ? Int64Wire.check(amount) : null;
+    } on ArgumentError {
+      return null;
+    }
+  }
+  if (!RegExp(r'^\d{1,11}(,\d{0,8})?$').hasMatch(normalized)) return null;
+  final parts = normalized.split(',');
+  final whole = BigInt.parse(parts.first);
+  final fraction = parts.length == 1 ? '' : parts.last;
+  final frac = BigInt.parse(fraction.padRight(8, '0'));
+  final amount = whole * _satsPerBtcBigInt + frac;
+  try {
+    return amount > BigInt.zero || allowZero ? Int64Wire.check(amount) : null;
+  } on ArgumentError {
+    return null;
+  }
 }
 
 final class Pocket {

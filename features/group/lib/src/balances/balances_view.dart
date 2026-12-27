@@ -51,6 +51,7 @@ extension _BalancesView on _GroupScreenState {
           active: kitPocket(pocket),
           onChanged: (value) =>
               _balance.select(value.isSats ? Pocket.sats : fiat),
+          onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
         ),
         if (satsStandard) const Text('Étalon sats · T0'),
         if (provisional)

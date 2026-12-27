@@ -395,6 +395,7 @@ class KitPersonalBalance extends StatelessWidget {
     super.key,
     required this.eyebrow,
     required this.balance,
+    this.onTapBalance,
     this.otherPocketLabel,
     this.otherPocket,
     this.onOpenOtherPocket,
@@ -404,6 +405,7 @@ class KitPersonalBalance extends StatelessWidget {
 
   final String eyebrow;
   final KitAmount balance;
+  final VoidCallback? onTapBalance;
   final String? otherPocketLabel;
   final KitAmount? otherPocket;
   final VoidCallback? onOpenOtherPocket;
@@ -413,15 +415,28 @@ class KitPersonalBalance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
+    final heroAmount = KitFormattedAmount(
+      amount: balance,
+      style: type.amountBalanceHero,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(eyebrow, style: type.caption),
-        KitFormattedAmount(amount: balance, style: type.amountBalanceHero),
+        if (onTapBalance case final tap?)
+          KitControl(
+            alignment: Alignment.centerLeft,
+            label: balance.spokenFor(bitcoinUnit),
+            onTap: tap,
+            child: heroAmount,
+          )
+        else
+          heroAmount,
         if (otherPocket case final amount?)
           KitControl(
             alignment: Alignment.centerLeft,
-            label: '${otherPocketLabel ?? ''} ${amount.spoken}',
+            label: '${otherPocketLabel ?? ''} ${amount.spokenFor(bitcoinUnit)}',
             onTap: onOpenOtherPocket,
             child: KitFormattedAmount(
               amount: amount,

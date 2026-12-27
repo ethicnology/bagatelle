@@ -75,6 +75,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
     required this.onDismiss,
     this.onBack,
     this.onPocket,
+    this.onToggleBitcoinUnit,
     this.onPasteBolt11,
     this.onPayer,
     this.onBeneficiary,
@@ -120,6 +121,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
   final VoidCallback onDismiss;
   final VoidCallback? onBack;
   final VoidCallback? onPocket;
+  final VoidCallback? onToggleBitcoinUnit;
   final VoidCallback? onPasteBolt11;
   final VoidCallback? onPayer;
   final VoidCallback? onBeneficiary;
@@ -245,9 +247,13 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     return KeyEventResult.handled;
   }
 
+  int _effectiveDecimals(KitPocket pocket) => pocket.isSats
+      ? (KitTheme.bitcoinUnitOf(context) == BitcoinUnit.btc ? 8 : 0)
+      : pocket.decimals;
+
   void _type(String? key) {
     final raw = widget.amount.raw;
-    final precision = widget.amount.pocket.decimals;
+    final precision = _effectiveDecimals(widget.amount.pocket);
     if (key == null) {
       if (raw.isNotEmpty) {
         widget.onDigitsChanged(raw.substring(0, raw.length - 1));
@@ -396,8 +402,22 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                   size: 13,
                   onTap: widget.onPickDate,
                 ),
+              if (pocket.isSats && widget.onToggleBitcoinUnit != null)
+                KitControl(
+                  label: KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
+                      ? 'Basculer en BTC'
+                      : 'Basculer en sats',
+                  onTap: widget.onToggleBitcoinUnit,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
+                        ? 'BTC'
+                        : 'sats',
+                    style: type.style(12, weight: 700, color: type.colors.secondary),
+                  ),
+                ),
               KitControl(
-                label: 'Poche : ${pocket.spokenUnit}',
+                label: 'Poche : ${pocket.isSats ? (KitTheme.bitcoinUnitOf(context) == BitcoinUnit.btc ? 'BTC' : 'sats') : pocket.spokenUnit}',
                 onTap: widget.onPocket,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: KitPocketLabel(
@@ -415,12 +435,26 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              KitKineticAmount(
-                amount: widget.amount,
-                frozenEquivalent: widget.frozenEquivalent,
-                rateLabel: widget.rateLabel,
-                provisionalOffline: widget.provisionalOffline,
-              ),
+              if (pocket.isSats && widget.onToggleBitcoinUnit != null)
+                KitControl(
+                  label: KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
+                      ? 'Montant en sats — toucher pour basculer en BTC'
+                      : 'Montant en BTC — toucher pour basculer en sats',
+                  onTap: widget.onToggleBitcoinUnit,
+                  child: KitKineticAmount(
+                    amount: widget.amount,
+                    frozenEquivalent: widget.frozenEquivalent,
+                    rateLabel: widget.rateLabel,
+                    provisionalOffline: widget.provisionalOffline,
+                  ),
+                )
+              else
+                KitKineticAmount(
+                  amount: widget.amount,
+                  frozenEquivalent: widget.frozenEquivalent,
+                  rateLabel: widget.rateLabel,
+                  provisionalOffline: widget.provisionalOffline,
+                ),
               Row(
                 key: const ValueKey('kit-entry-shortcuts'),
                 children: [
@@ -474,7 +508,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               _keyRow(type, ['1', '2', '3']),
               _keyRow(type, ['4', '5', '6']),
               _keyRow(type, ['7', '8', '9']),
-              _keyRow(type, [pocket.decimals == 0 ? '000' : ',', '0', null]),
+              _keyRow(type, [_effectiveDecimals(pocket) == 0 ? '000' : ',', '0', null]),
               const SizedBox(height: 8),
               if (_triedSubmit && _validation != null)
                 Semantics(liveRegion: true, child: Text(_validation!)),
@@ -502,7 +536,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   };
 
   BigInt _parseDraftUnits(KitAmount amount) {
-    final decimals = amount.pocket.decimals;
+    final decimals = _effectiveDecimals(amount.pocket);
     final clean = amount.raw.replaceAll(RegExp(r'[^0-9,]'), '');
     if (clean.isEmpty) return BigInt.zero;
     final parts = clean.split(',');

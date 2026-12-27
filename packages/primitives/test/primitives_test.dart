@@ -62,6 +62,29 @@ void main() {
     expect(formatSats(BigInt.from(-7000)), '-7\u202f000 sats');
     expect(formatSats(BigInt.from(2300)), '2\u202f300 sats');
     expect(formatSats(BigInt.zero), '0 sats');
+    expect(formatBtc(BigInt.zero), '0,00000000 BTC');
+    expect(formatBtc(BigInt.one), '0,00000001 BTC');
+    expect(formatBtc(BigInt.from(2300)), '0,00002300 BTC');
+    expect(formatBtc(BigInt.from(-2300)), '-0,00002300 BTC');
+    expect(formatBtc(BigInt.from(100000000)), '1,00000000 BTC');
+    expect(
+      formatBtc(BigInt.parse('9007199254740993')),
+      '90\u202f071\u202f992,54740993 BTC',
+    );
+    expect(formatBitcoin(BigInt.from(2300), BitcoinUnit.sats), '2\u202f300 sats');
+    expect(formatBitcoin(BigInt.from(2300), BitcoinUnit.btc), '0,00002300 BTC');
+    expect(formatBtcDraft(BigInt.from(2300)), '0,000023');
+    expect(formatBtcDraft(BigInt.from(100000000)), '1');
+    expect(formatBtcDraft(BigInt.one), '0,00000001');
+    expect(parseBitcoinDraft('2300', BitcoinUnit.sats), BigInt.from(2300));
+    expect(parseBitcoinDraft('2300,5', BitcoinUnit.sats), isNull);
+    expect(parseBitcoinDraft('0,000023', BitcoinUnit.btc), BigInt.from(2300));
+    expect(parseBitcoinDraft('0,00000001', BitcoinUnit.btc), BigInt.one);
+    expect(parseBitcoinDraft('0,000000001', BitcoinUnit.btc), isNull);
+    expect(
+      parseBitcoinDraft('90071992,54740993', BitcoinUnit.btc),
+      BigInt.parse('9007199254740993'),
+    );
   });
 
   test('half-even pricing is symmetric across signed ties and neither leg is rounded', () {

@@ -40,7 +40,9 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     GroupProjection? projection,
     this.authorPublicKey,
     this.evidenceOpenings = const {},
+    BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
   }) : _members = Map.of(members),
+       _bitcoinUnit = bitcoinUnit,
        _source = editing ?? duplicate,
        _projection = projection,
        _previewClock = projection == null
@@ -51,10 +53,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
          kind: (editing ?? duplicate)?.expense.kind ?? ExpenseKind.expense,
          digits: (editing ?? duplicate) == null
              ? ''
-             : kitAmount(
+             : formatAmountDraft(
                  (editing ?? duplicate)!.expense.amount,
                  (editing ?? duplicate)!.expense.pocket,
-               ).raw,
+                 bitcoinUnit: bitcoinUnit,
+               ),
          payer: (editing ?? duplicate)?.expense.payerId ?? payer,
          weights: Map.unmodifiable(
            (editing ?? duplicate) == null
@@ -74,7 +77,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
            if ((editing ?? duplicate)?.expense case final expense?)
              for (final share in expense.participants)
                if (share.exactShareOverride case final value?)
-                 share.memberId: kitAmount(value, expense.pocket).raw,
+                 share.memberId: formatAmountDraft(
+                   value,
+                   expense.pocket,
+                   bitcoinUnit: bitcoinUnit,
+                 ),
          },
          percentages: {
            if (_originalMode((editing ?? duplicate)?.expense) ==
@@ -232,8 +239,28 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     }
   }
 
+  BitcoinUnit _bitcoinUnit;
+  BitcoinUnit get bitcoinUnit => _bitcoinUnit;
+
+  void setBitcoinUnit(BitcoinUnit unit) {
+    if (_bitcoinUnit == unit) return;
+    final from = _bitcoinUnit;
+    _bitcoinUnit = unit;
+    if (state.pocket != Pocket.sats) return;
+    final nextDigits = convertBitcoinDraft(state.digits, from: from, to: unit);
+    final nextExact = {
+      for (final entry in state.exact.entries)
+        entry.key: convertBitcoinDraft(entry.value, from: from, to: unit),
+    };
+    _update(digits: nextDigits, exact: nextExact);
+  }
+
   KitQuote get equivalent {
-    final amount = parseAmount(state.digits, state.pocket);
+    final amount = parseAmount(
+      state.digits,
+      state.pocket,
+      bitcoinUnit: _bitcoinUnit,
+    );
     final quote = state.quote;
     if (amount == null || quote == null) return (sats: null, finalized: false);
     try {
@@ -268,7 +295,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
         parsed.status == Bolt11PasteStatus.expiredPastReceipt) {
       _update(
         pocket: Pocket.sats,
-        digits: parsed.suggestedSats!.toString(),
+        digits: formatAmountDraft(
+          parsed.suggestedSats!,
+          Pocket.sats,
+          bitcoinUnit: _bitcoinUnit,
+        ),
         time: CoarseHlc.utcMinute(parsed.timestampUtc!),
         evidence: WireLightningEvidence(
           paymentHash: parsed.paymentHash!,
@@ -292,7 +323,12 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   Map<MemberId, BigInt> get exactAmounts => {
     for (final id in included)
       id:
-          parseAmount(state.exact[id] ?? '', state.pocket, allowZero: true) ??
+          parseAmount(
+            state.exact[id] ?? '',
+            state.pocket,
+            allowZero: true,
+            bitcoinUnit: _bitcoinUnit,
+          ) ??
           BigInt.zero,
   };
 
@@ -309,7 +345,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   BigInt? get remaining {
-    final total = parseAmount(state.digits, state.pocket);
+    final total = parseAmount(
+      state.digits,
+      state.pocket,
+      bitcoinUnit: _bitcoinUnit,
+    );
     return total == null
         ? null
         : SplitCalculator.remainingToAllocate(
@@ -319,7 +359,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   List<ExpenseShareSpec>? get shares {
-    final amount = parseAmount(state.digits, state.pocket);
+    final amount = parseAmount(
+      state.digits,
+      state.pocket,
+      bitcoinUnit: _bitcoinUnit,
+    );
     if (amount == null) return null;
     if (state.kind == ExpenseKind.advance) {
       return beneficiary == null
@@ -346,7 +390,13 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           included.any((id) {
             final raw = state.exact[id] ?? '';
             return raw.isNotEmpty &&
-                parseAmount(raw, state.pocket, allowZero: true) == null;
+                parseAmount(
+                      raw,
+                      state.pocket,
+                      allowZero: true,
+                      bitcoinUnit: _bitcoinUnit,
+                    ) ==
+                    null;
           })) {
         return null;
       }
@@ -409,7 +459,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   ExpenseRevision _payload(ExpenseDraft draft, List<ExpenseShareSpec> shares) {
-    final amount = parseAmount(draft.digits, draft.pocket)!;
+    final amount = parseAmount(
+      draft.digits,
+      draft.pocket,
+      bitcoinUnit: _bitcoinUnit,
+    )!;
     if (editing case final previous?) {
       return ExpenseUpdated(
         targetExpenseOpId: previous.rootOpId,
@@ -488,7 +542,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   ({Pocket pocket, Map<MemberId, BigInt> amounts})?
   _partialPercentagePreview() {
     final pocket = state.pocket;
-    final amount = parseAmount(state.digits, pocket);
+    final amount = parseAmount(state.digits, pocket, bitcoinUnit: _bitcoinUnit);
     if (amount == null) return null;
     final frozen = equivalent;
     final sats = policy == AccountingPolicy.satsStandardAtT0 && frozen.finalized
