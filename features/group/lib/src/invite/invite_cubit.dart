@@ -73,31 +73,57 @@ String formatGroupSummary(
       )
       .replaceAll(RegExp(r'[\r\n]'), ' ');
   String name(MemberId id) => safe(names[id] ?? id.value);
-  final shares =
-      projection.stayShareByPocket[pocket] ?? const <MemberId, BigInt>{};
-  final total = shares.values.fold(BigInt.zero, (sum, part) => sum + part);
-  final transfers = projection.simplifyPocketDebts(pocket);
-  String amount(BigInt value, {bool signed = false}) => localizedAmountText(
-    kitAmount(value, pocket, signed: signed),
-    bitcoinUnit,
-    t,
-  );
+  final created = projection.genesis?.payload as GroupCreated?;
+  final satsStandard =
+      created?.accountingPolicy == AccountingPolicy.satsStandardAtT0;
+  BigInt total(Pocket unit) =>
+      (projection.stayShareByPocket[unit] ?? const <MemberId, BigInt>{}).values
+          .fold(BigInt.zero, (sum, part) => sum + part);
+  Map<MemberId, BigInt> balances(Pocket unit) =>
+      projection.netBalancesByPocket[unit] ?? const {};
+  final pockets = [
+    if (satsStandard)
+      Pocket.sats
+    else ...[
+      pocket,
+      for (final other in {
+        ...projection.stayShareByPocket.keys,
+        ...projection.netBalancesByPocket.keys,
+      })
+        if (other != pocket &&
+            (total(other) != BigInt.zero ||
+                balances(other).values.any((value) => value != BigInt.zero)))
+          other,
+    ],
+  ];
+  final transfers = [
+    for (final unit in pockets) ...projection.simplifyPocketDebts(unit),
+  ];
+  String amount(BigInt value, Pocket pocket, {bool signed = false}) =>
+      localizedAmountText(
+        kitAmount(value, pocket, signed: signed),
+        bitcoinUnit,
+        t,
+      );
   return [
     safe(title),
-    t.groupSummaryTotal(amount(total)),
+    for (final unit in pockets) t.groupSummaryTotal(amount(total(unit), unit)),
     t.balancesHeading,
-    for (final item
-        in (projection.netBalancesByPocket[pocket] ??
-                const <MemberId, BigInt>{})
-            .entries)
-      t.summaryMemberBalance(name(item.key), amount(item.value, signed: true)),
+    for (final unit in pockets)
+      for (final item in balances(unit).entries)
+        t.summaryMemberBalance(
+          name(item.key),
+          amount(item.value, unit, signed: true),
+        ),
     t.repaymentsHeading,
     if (transfers.isEmpty) t.noRepaymentsPlanned,
     for (final item in transfers)
       t.summaryRepayment(
         name(item.debtorId),
         name(item.creditorId),
-        amount(item.amount),
+        amount(item.amount, item.pocket),
       ),
+    if (satsStandard && projection.provisionalExpenses.isNotEmpty)
+      t.summaryPendingT0Expenses(projection.provisionalExpenses.length),
   ].join('\n');
 }
