@@ -120,4 +120,38 @@ void main() {
       '2300',
     );
   });
+
+  test(
+    'a unit toggle neither loses Int64 precision nor reinterprets overflow',
+    () {
+      const maximumSats = '9223372036854775807';
+      const maximumBtc = '92233720368,54775807';
+      expect(
+        convertBitcoinDraft(
+          maximumSats,
+          from: BitcoinUnit.sats,
+          to: BitcoinUnit.btc,
+        ),
+        maximumBtc,
+      );
+      expect(
+        convertBitcoinDraft(
+          maximumBtc,
+          from: BitcoinUnit.btc,
+          to: BitcoinUnit.sats,
+        ),
+        maximumSats,
+      );
+      // This is out of range as BTC, but would be a valid and unrelated
+      // amount if the original draft were simply copied to the sats field.
+      expect(
+        convertBitcoinDraft(
+          '100000000000',
+          from: BitcoinUnit.btc,
+          to: BitcoinUnit.sats,
+        ),
+        isEmpty,
+      );
+    },
+  );
 }
