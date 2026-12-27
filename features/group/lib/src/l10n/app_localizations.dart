@@ -1114,6 +1114,12 @@ abstract class BagatelleLocalizations {
   /// **'Group total: {amount}'**
   String groupSummaryTotal(String amount);
 
+  /// Number of provisional expenses not included in the shared group totals.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} expense is waiting for a final T0 rate.} other{{count} expenses are waiting for a final T0 rate.}}'**
+  String summaryPendingT0Expenses(int count);
+
   /// User-facing message: balancesHeading.
   ///
   /// In en, this message translates to:

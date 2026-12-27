@@ -567,6 +567,18 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   }
 
   @override
+  String summaryPendingT0Expenses(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count gastos están pendientes de un tipo de cambio T0 definitivo.',
+      one: '$count gasto está pendiente de un tipo de cambio T0 definitivo.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get balancesHeading => 'Saldos:';
 
   @override

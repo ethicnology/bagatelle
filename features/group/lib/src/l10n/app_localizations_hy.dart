@@ -568,6 +568,11 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   }
 
   @override
+  String summaryPendingT0Expenses(int count) {
+    return '$count ծախս սպասում է T0 վերջնական փոխարժեքին։';
+  }
+
+  @override
   String get balancesHeading => 'Հաշվեկշիռներ՝';
 
   @override

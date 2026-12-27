@@ -576,6 +576,17 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   }
 
   @override
+  String summaryPendingT0Expenses(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dépenses attendent un cours T0 définitif.',
+      one: '$count dépense attend un cours T0 définitif.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get balancesHeading => 'Soldes :';
 
   @override
