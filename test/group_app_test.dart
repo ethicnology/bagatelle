@@ -26,6 +26,7 @@ class _Io extends GroupIo {
   String? clipboard = _invoice;
   bool clipboardDenied = false;
   Uint8List? backup;
+  BackupSaveOutcome backupOutcome = BackupSaveOutcome.confirmedSaved;
   String? shared;
   @override
   Future<String?> readClipboard() async {
@@ -36,13 +37,13 @@ class _Io extends GroupIo {
   @override
   Future<void> copy(String text) async => clipboard = text;
   @override
-  Future<bool> saveBackup(
+  Future<BackupSaveOutcome> saveBackup(
     Uint8List bytes,
     Rect? origin, {
     String name = 'group.bagatelle',
   }) async {
     backup = bytes;
-    return true;
+    return backupOutcome;
   }
 
   @override
@@ -1361,6 +1362,19 @@ void main() {
         ),
       );
       await _awaitWidget(tester, find.bySemanticsLabel('Ajouter une dépense'));
+      io.backupOutcome = BackupSaveOutcome.handedOffUnconfirmed;
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      await _tap(tester, find.text('Exporter .bagatelle'));
+      for (var attempt = 0; attempt < 100 && io.backup == null; attempt++) {
+        await tester.pump(const Duration(milliseconds: 45));
+        await tester.runAsync(
+          () async => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+      }
+      expect(io.backup, isNotNull);
+      await tester.pumpAndSettle();
+      expect(find.text('Sauvegarde .bagatelle exportée.'), findsNothing);
+      io.backupOutcome = BackupSaveOutcome.confirmedSaved;
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Exporter .bagatelle'));
       await _awaitWidget(tester, find.text('Sauvegarde .bagatelle exportée.'));
