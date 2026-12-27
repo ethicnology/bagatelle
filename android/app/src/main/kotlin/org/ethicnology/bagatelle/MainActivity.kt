@@ -12,7 +12,13 @@ class MainActivity : FlutterActivity() {
     private var linkChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        pendingLink = acceptedLink(intent)
+        val launch = intent
+        if (savedInstanceState == null &&
+            ((launch?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
+        ) {
+            pendingLink = acceptedLink(launch)
+        }
+        scrubIntent(launch)
         super.onCreate(savedInstanceState)
     }
 
@@ -35,8 +41,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        val link = acceptedLink(intent)
+        scrubIntent(intent)
         super.onNewIntent(intent)
-        val link = acceptedLink(intent) ?: return
+        if (link == null) return
         pendingLink = link
         val revision = ++linkRevision
         linkChannel?.invokeMethod("onLink", link, object : MethodChannel.Result {
@@ -51,11 +59,16 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun acceptedLink(intent: Intent?): String? {
-        val data = intent?.data ?: return null
-        val link = intent.dataString ?: return null
-        return link.takeIf {
-            (data.scheme == "bagatelle" || data.scheme == "https") &&
-                link.contains("bagatelle=")
-        }
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        if (uri.scheme != "bagatelle" && uri.scheme != "https") return null
+        val fragment = uri.fragment ?: return null
+        return if (fragment.startsWith("bagatelle=")) "#$fragment" else null
+    }
+
+    private fun scrubIntent(delivered: Intent?) {
+        delivered?.data = null
+        intent?.data = null
+        setIntent(Intent(Intent.ACTION_MAIN))
     }
 }
