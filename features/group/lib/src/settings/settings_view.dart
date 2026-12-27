@@ -172,6 +172,8 @@ extension _SettingsView on _GroupScreenState {
                   await _settings.markSaved(group, backup.frontier);
                   await _refresh();
                   _feedback(_t.backupExported);
+                } else if (outcome == BackupSaveOutcome.handedOffUnconfirmed) {
+                  _feedback(_t.backupHandedOff);
                 }
               }),
             );

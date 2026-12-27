@@ -73,21 +73,21 @@ class GroupIo {
       platformDownloadBackup(bytes, name);
       return BackupSaveOutcome.handedOffUnconfirmed;
     }
-    final file = XFile.fromData(
-      bytes,
-      mimeType: 'application/octet-stream',
-      name: name,
-    );
     if (!platformIsAndroid) {
       try {
         final location = await getSaveLocation(suggestedName: name);
         if (location == null) return BackupSaveOutcome.cancelled;
-        await file.saveTo(location.path);
+        await platformWriteBackup(location.path, bytes);
         return BackupSaveOutcome.confirmedSaved;
       } on UnsupportedError {
         // Mobile file selectors can delegate export to the system share sheet.
       }
     }
+    final file = XFile.fromData(
+      bytes,
+      mimeType: 'application/octet-stream',
+      name: name,
+    );
     final result = await SharePlus.instance.share(
       ShareParams(
         files: [file],
@@ -95,11 +95,10 @@ class GroupIo {
         sharePositionOrigin: origin,
       ),
     );
-    return switch (result.status) {
-      ShareResultStatus.success => BackupSaveOutcome.confirmedSaved,
-      ShareResultStatus.unavailable => BackupSaveOutcome.handedOffUnconfirmed,
-      ShareResultStatus.dismissed => BackupSaveOutcome.cancelled,
-    };
+    // Selecting a share target does not confirm it saved the file.
+    return result.status == ShareResultStatus.dismissed
+        ? BackupSaveOutcome.cancelled
+        : BackupSaveOutcome.handedOffUnconfirmed;
   }
 
   Future<Uint8List?> openBackup() async {
