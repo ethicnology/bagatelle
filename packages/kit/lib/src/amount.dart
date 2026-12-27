@@ -63,7 +63,7 @@ final class KitAmount {
           : (signed && units > BigInt.zero ? '+' : ''),
       raw = _formatUnits(units.abs(), pocket.decimals);
 
-  /// [raw] is an unsigned, ungrouped French decimal draft, not a saved amount.
+  /// [raw] is an unsigned, ungrouped decimal draft, not a saved amount.
   const KitAmount.draft(this.raw, this.pocket) : exactUnits = null, sign = '';
 
   final BigInt? exactUnits;
@@ -113,6 +113,11 @@ final class KitAmount {
   }
 
   String get spoken => spokenFor(BitcoinUnit.sats);
+
+  String spokenIn(BuildContext context) => spokenFor(
+    KitTheme.bitcoinUnitOf(context),
+    decimalSeparator: KitTheme.stringsOf(context).decimalSeparator,
+  );
 
   String displayUnitFor(BitcoinUnit unit) => pocket.isSats
       ? (unit == BitcoinUnit.btc ? 'BTC' : 'sats')

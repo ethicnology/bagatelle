@@ -55,13 +55,14 @@ String convertBitcoinDraft(
   String text, {
   required BitcoinUnit from,
   required BitcoinUnit to,
+  String decimalSeparator = ',',
 }) {
   if (from == to || text.trim().isEmpty) return text;
   final sats = parseBitcoinDraft(text, from, allowZero: true);
   if (sats == null) return text;
   return switch (to) {
     BitcoinUnit.sats => sats.toString(),
-    BitcoinUnit.btc => formatBtcDraft(sats),
+    BitcoinUnit.btc => formatBtcDraft(sats, decimalSeparator: decimalSeparator),
   };
 }
 
@@ -70,13 +71,44 @@ String formatAmountDraft(
   BigInt units,
   Pocket pocket, {
   BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+  String decimalSeparator = ',',
 }) {
   if (pocket == Pocket.sats) {
     return bitcoinUnit == BitcoinUnit.btc
-        ? formatBtcDraft(units)
+        ? formatBtcDraft(units, decimalSeparator: decimalSeparator)
         : units.toString();
   }
-  return KitAmount(units, kitPocket(pocket)).raw;
+  return KitAmount(
+    units,
+    kitPocket(pocket),
+  ).raw.replaceAll(',', decimalSeparator);
+}
+
+String localizedAmountText(
+  KitAmount amount,
+  BitcoinUnit bitcoinUnit,
+  BagatelleLocalizations l10n,
+) {
+  final separators = numberSeparatorsForLocale(l10n.localeName);
+  return amount.plainTextFor(
+    bitcoinUnit,
+    decimalSeparator: separators.decimalSeparator,
+    groupSeparator: separators.groupSeparator,
+  );
+}
+
+String formatPercentageDigits(
+  int points, {
+  required String decimalSeparator,
+  bool trimZeros = false,
+}) {
+  final fraction = points % 100;
+  final whole = points ~/ 100;
+  if (trimZeros && fraction == 0) return '$whole';
+  if (trimZeros && fraction % 10 == 0) {
+    return '$whole$decimalSeparator${fraction ~/ 10}';
+  }
+  return '$whole$decimalSeparator${fraction.toString().padLeft(2, '0')}';
 }
 
 String verificationLabel(

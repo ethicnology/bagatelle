@@ -23,7 +23,11 @@ final class InviteCubit extends Cubit<InvitePresentation?> {
   final BagatelleLocalizations _l10n;
   int _selection = 0;
 
-  Future<void> load(Pocket pocket, {MemberId? targetMemberId}) async {
+  Future<void> load(
+    Pocket pocket, {
+    MemberId? targetMemberId,
+    BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+  }) async {
     final selection = ++_selection;
     if (!isClosed) emit(null);
     final link = await workspace.inviteLink(
@@ -43,6 +47,7 @@ final class InviteCubit extends Cubit<InvitePresentation?> {
       pocket,
       projection,
       names,
+      bitcoinUnit: bitcoinUnit,
       l10n: _l10n,
     );
     if (!isClosed && selection == _selection) {
@@ -72,25 +77,27 @@ String formatGroupSummary(
       projection.stayShareByPocket[pocket] ?? const <MemberId, BigInt>{};
   final total = shares.values.fold(BigInt.zero, (sum, part) => sum + part);
   final transfers = projection.simplifyPocketDebts(pocket);
+  String amount(BigInt value, {bool signed = false}) => localizedAmountText(
+    kitAmount(value, pocket, signed: signed),
+    bitcoinUnit,
+    t,
+  );
   return [
     safe(title),
-    t.groupSummaryTotal(kitAmount(total, pocket).plainTextFor(bitcoinUnit)),
+    t.groupSummaryTotal(amount(total)),
     t.balancesHeading,
     for (final item
         in (projection.netBalancesByPocket[pocket] ??
                 const <MemberId, BigInt>{})
             .entries)
-      t.summaryMemberBalance(
-        name(item.key),
-        kitAmount(item.value, pocket, signed: true).plainTextFor(bitcoinUnit),
-      ),
+      t.summaryMemberBalance(name(item.key), amount(item.value, signed: true)),
     t.repaymentsHeading,
     if (transfers.isEmpty) t.noRepaymentsPlanned,
     for (final item in transfers)
       t.summaryRepayment(
         name(item.debtorId),
         name(item.creditorId),
-        kitAmount(item.amount, pocket).plainTextFor(bitcoinUnit),
+        amount(item.amount),
       ),
   ].join('\n');
 }

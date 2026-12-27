@@ -22,7 +22,10 @@ extension _InviteView on _GroupScreenState {
             load: () async {
               final targets = await workspace.inviteTargets(data.local.groupId);
               if (!cubit.isClosed) {
-                await cubit.load(pocket);
+                await cubit.load(
+                  pocket,
+                  bitcoinUnit: _settings.state.bitcoinUnit,
+                );
               }
               return targets;
             },
@@ -58,6 +61,8 @@ extension _InviteView on _GroupScreenState {
                                       await cubit.load(
                                         pocket,
                                         targetMemberId: member,
+                                        bitcoinUnit:
+                                            _settings.state.bitcoinUnit,
                                       );
                                     } on Object {
                                       if (context.mounted &&

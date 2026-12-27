@@ -62,8 +62,11 @@ class GroupIo {
     );
   }
 
-  Future<bool> saveBackup(Uint8List bytes, Rect? origin) async {
-    const name = 'groupe.bagatelle';
+  Future<bool> saveBackup(
+    Uint8List bytes,
+    Rect? origin, {
+    String name = 'group.bagatelle',
+  }) async {
     if (kIsWeb) {
       platformDownloadBackup(bytes, name);
       return true;
@@ -86,7 +89,7 @@ class GroupIo {
     final result = await SharePlus.instance.share(
       ShareParams(
         files: [file],
-        fileNameOverrides: const [name],
+        fileNameOverrides: [name],
         sharePositionOrigin: origin,
       ),
     );

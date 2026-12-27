@@ -81,10 +81,11 @@ extension _SettlementView on _GroupScreenState {
                   t.settlementReminder(
                     _name(transfer.debtorId),
                     _name(transfer.creditorId),
-                    kitAmount(
-                      request.remainingAmount,
-                      transfer.pocket,
-                    ).plainTextFor(_settings.state.bitcoinUnit),
+                    localizedAmountText(
+                      kitAmount(request.remainingAmount, transfer.pocket),
+                      _settings.state.bitcoinUnit,
+                      t,
+                    ),
                   ),
                 ),
                 done: t.reminderCopied,
@@ -129,11 +130,8 @@ extension _SettlementView on _GroupScreenState {
     SuggestedTransfer transfer,
   ) async {
     _feedback(null);
-    final cubit = SettlementCubit(
-      workspace,
-      data.local.groupId,
-      l10n: _l10n(context),
-    );
+    final t = _l10n(context);
+    final cubit = SettlementCubit(workspace, data.local.groupId, l10n: t);
     try {
       final message = await _sheet<String>(
         context,
@@ -147,6 +145,8 @@ extension _SettlementView on _GroupScreenState {
               data.created.accountingPolicy ==
                   AccountingPolicy.twoPocketFiatPreserved,
           bitcoinUnit: _settings.state.bitcoinUnit,
+          decimalSeparator: numberSeparatorsForLocale(t.localeName)
+              .decimalSeparator,
           onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
         ),
       );
@@ -286,6 +286,7 @@ class _SettlementForm extends StatefulWidget {
     required this.viewerIsPayer,
     required this.canConvert,
     required this.bitcoinUnit,
+    required this.decimalSeparator,
     required this.onToggleBitcoinUnit,
   });
   final SettlementCubit cubit;
@@ -294,6 +295,7 @@ class _SettlementForm extends StatefulWidget {
   final bool viewerIsPayer;
   final bool canConvert;
   final BitcoinUnit bitcoinUnit;
+  final String decimalSeparator;
   final VoidCallback onToggleBitcoinUnit;
 
   @override
@@ -306,6 +308,7 @@ class _SettlementFormState extends State<_SettlementForm> {
       widget.transfer.amount,
       widget.transfer.pocket,
       bitcoinUnit: widget.bitcoinUnit,
+      decimalSeparator: widget.decimalSeparator,
     ),
   );
 
@@ -394,6 +397,7 @@ class _SettlementFormState extends State<_SettlementForm> {
                     _amount.text,
                     from: bitcoinUnit,
                     to: next,
+                    decimalSeparator: widget.decimalSeparator,
                   );
                   widget.onToggleBitcoinUnit();
                 }

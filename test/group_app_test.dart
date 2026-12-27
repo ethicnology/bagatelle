@@ -36,7 +36,11 @@ class _Io extends GroupIo {
   @override
   Future<void> copy(String text) async => clipboard = text;
   @override
-  Future<bool> saveBackup(Uint8List bytes, Rect? origin) async {
+  Future<bool> saveBackup(
+    Uint8List bytes,
+    Rect? origin, {
+    String name = 'group.bagatelle',
+  }) async {
     backup = bytes;
     return true;
   }

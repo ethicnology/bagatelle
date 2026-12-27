@@ -83,10 +83,10 @@ class KitStaySummaryStrip extends StatelessWidget {
           KitControl(
             label: hasGroupTotal
                 ? strings.groupTotalAndShareLabel(
-                    groupTotal?.spoken ?? groupTotalFormatted!,
-                    share.spoken,
+                    groupTotal?.spokenIn(context) ?? groupTotalFormatted!,
+                    share.spokenIn(context),
                   )
-                : strings.yourStayShareLabel(share.spoken),
+                : strings.yourStayShareLabel(share.spokenIn(context)),
             onTap: onOpenBreakdown,
             alignment: Alignment.centerLeft,
             child: summary,
@@ -285,9 +285,9 @@ class KitExpenseListTile extends StatelessWidget {
         ?category,
       displayTitle,
       subtitle,
-      amount.spoken,
+      amount.spokenIn(context),
       if (frozenSats case final frozen?)
-        strings.frozenRateSemantic(frozen.spoken),
+        strings.frozenRateSemantic(frozen.spokenIn(context)),
       ?frozenRateLabel,
       ?status,
     ].join('. ');
@@ -427,7 +427,6 @@ class KitPersonalBalance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
-    final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
     final heroAmount = KitFormattedAmount(
       amount: balance,
       style: type.amountBalanceHero,
@@ -439,7 +438,7 @@ class KitPersonalBalance extends StatelessWidget {
         if (onTapBalance case final tap?)
           KitControl(
             alignment: Alignment.centerLeft,
-            label: balance.spokenFor(bitcoinUnit),
+            label: balance.spokenIn(context),
             onTap: tap,
             child: heroAmount,
           )
@@ -448,7 +447,7 @@ class KitPersonalBalance extends StatelessWidget {
         if (otherPocket case final amount?)
           KitControl(
             alignment: Alignment.centerLeft,
-            label: '${otherPocketLabel ?? ''} ${amount.spokenFor(bitcoinUnit)}',
+            label: '${otherPocketLabel ?? ''} ${amount.spokenIn(context)}',
             onTap: onOpenOtherPocket,
             child: KitFormattedAmount(
               amount: amount,

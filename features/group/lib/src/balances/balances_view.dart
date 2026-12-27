@@ -64,10 +64,11 @@ extension _BalancesView on _GroupScreenState {
               child: Text(
                 t.settlementRequestFrom(
                   _name(item.request.creditorId),
-                  kitAmount(
-                    item.remainingAmount,
-                    pocket,
-                  ).plainTextFor(_settings.state.bitcoinUnit),
+                  localizedAmountText(
+                    kitAmount(item.remainingAmount, pocket),
+                    _settings.state.bitcoinUnit,
+                    t,
+                  ),
                 ),
               ),
             ),

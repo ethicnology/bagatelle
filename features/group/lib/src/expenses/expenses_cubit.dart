@@ -28,6 +28,9 @@ typedef ExpenseDraft = ({
   int labelRevision,
 });
 
+String _decimalSeparator(BagatelleLocalizations? l10n) =>
+    numberSeparatorsForLocale(l10n?.localeName ?? 'fr').decimalSeparator;
+
 final class ExpensesCubit extends Cubit<ExpenseDraft> {
   ExpensesCubit(
     this.workspace,
@@ -61,6 +64,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
                  (editing ?? duplicate)!.expense.amount,
                  (editing ?? duplicate)!.expense.pocket,
                  bitcoinUnit: bitcoinUnit,
+                 decimalSeparator: _decimalSeparator(l10n),
                ),
          payer: (editing ?? duplicate)?.expense.payerId ?? payer,
          weights: Map.unmodifiable(
@@ -85,14 +89,17 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
                    value,
                    expense.pocket,
                    bitcoinUnit: bitcoinUnit,
+                   decimalSeparator: _decimalSeparator(l10n),
                  ),
          },
          percentages: {
            if (_originalMode((editing ?? duplicate)?.expense) ==
                SplitMode.percentages)
              for (final share in (editing ?? duplicate)!.expense.participants)
-               share.memberId:
-                   '${share.weight ~/ 100},${(share.weight % 100).toString().padLeft(2, '0')}',
+               share.memberId: formatPercentageDigits(
+                 share.weight,
+                 decimalSeparator: _decimalSeparator(l10n),
+               ),
          },
          time: editing?.expense.occurredAtUtcMinute ?? workspace.nowMinute,
          evidence: editing?.expense.evidence,
@@ -228,7 +235,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     _digitsByPocket[state.pocket] = digits;
     _update(
       pocket: pocket,
-      digits: _digitsByPocket[pocket] ?? digits.split(',').first,
+      digits: _digitsByPocket[pocket] ?? digits.split(RegExp(r'[,.]')).first,
       clearEvidence: true,
     );
   }
@@ -251,10 +258,16 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     final from = _bitcoinUnit;
     _bitcoinUnit = unit;
     if (state.pocket != Pocket.sats) return;
-    final nextDigits = convertBitcoinDraft(state.digits, from: from, to: unit);
+    final separator = _decimalSeparator(_l10n);
+    String convert(String text) => convertBitcoinDraft(
+      text,
+      from: from,
+      to: unit,
+      decimalSeparator: separator,
+    );
+    final nextDigits = convert(state.digits);
     final nextExact = {
-      for (final entry in state.exact.entries)
-        entry.key: convertBitcoinDraft(entry.value, from: from, to: unit),
+      for (final entry in state.exact.entries) entry.key: convert(entry.value),
     };
     _update(digits: nextDigits, exact: nextExact);
   }
@@ -303,6 +316,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           parsed.suggestedSats!,
           Pocket.sats,
           bitcoinUnit: _bitcoinUnit,
+          decimalSeparator: _decimalSeparator(_l10n),
         ),
         time: CoarseHlc.utcMinute(parsed.timestampUtc!),
         evidence: WireLightningEvidence(

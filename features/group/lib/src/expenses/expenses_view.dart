@@ -3,14 +3,6 @@ part of '../group_screen.dart';
 KitCategoryKind _kitCategory(ExpenseCategory category) =>
     KitCategoryKind.values.byName(category.name);
 
-String _percentageDigits(int points, {bool trimZeros = false}) {
-  final fraction = points % 100;
-  final whole = points ~/ 100;
-  if (trimZeros && fraction == 0) return '$whole';
-  if (trimZeros && fraction % 10 == 0) return '$whole,${fraction ~/ 10}';
-  return '$whole,${fraction.toString().padLeft(2, '0')}';
-}
-
 extension _ExpensesView on _GroupScreenState {
   Widget _expenses(
     BuildContext context,
@@ -566,6 +558,23 @@ class _ExpenseFormState extends State<_ExpenseForm> {
 
   void _updateLabel() => unawaited(widget.cubit.updateLabel(_label.text));
 
+  void _syncExactControllers(ExpenseDraft draft) {
+    for (final MapEntry(key: id, value: controller) in _exact.entries) {
+      final text = draft.exact[id] ?? '';
+      if (controller.text == text) continue;
+      final selection = controller.selection;
+      controller.value = TextEditingValue(
+        text: text,
+        selection: selection.isValid
+            ? selection.copyWith(
+                baseOffset: selection.baseOffset.clamp(0, text.length),
+                extentOffset: selection.extentOffset.clamp(0, text.length),
+              )
+            : TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
+
   @override
   void dispose() {
     _label.dispose();
@@ -578,8 +587,10 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   @override
   Widget build(
     BuildContext context,
-  ) => BlocBuilder<ExpensesCubit, ExpenseDraft>(
+  ) => BlocConsumer<ExpensesCubit, ExpenseDraft>(
     bloc: widget.cubit,
+    listenWhen: (before, after) => !identical(before.exact, after.exact),
+    listener: (_, draft) => _syncExactControllers(draft),
     builder: (context, draft) {
       final cubit = widget.cubit;
       final keys = cubit.defaults.keys;
@@ -594,6 +605,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         (sum, value) => sum + (value ?? 0),
       );
       final t = _l10n(context);
+      final separator = numberSeparatorsForLocale(t.localeName)
+          .decimalSeparator;
       return KitKineticKeypadSheet(
         amount: KitAmount.draft(draft.digits, kitPocket(draft.pocket)),
         titleController: _label,
@@ -684,9 +697,15 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         participantPercentageDigits: {
           for (final entry in percentages.entries)
             if (entry.value case final value?)
-              entry.key: _percentageDigits(value, trimZeros: true),
+              entry.key: formatPercentageDigits(
+                value,
+                decimalSeparator: separator,
+                trimZeros: true,
+              ),
         },
-        totalPercentageLabel: t.totalPercentage(_percentageDigits(points)),
+        totalPercentageLabel: t.totalPercentage(
+          formatPercentageDigits(points, decimalSeparator: separator),
+        ),
         percentageIsComplete:
             points == 10000 && !percentages.containsValue(null),
         onAddParticipant: () async {

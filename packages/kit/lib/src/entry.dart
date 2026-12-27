@@ -55,15 +55,7 @@ class KitKineticAmount extends StatelessWidget {
 }
 
 /// Split allocation mode inside [KitKineticKeypadSheet].
-enum KitSplitMode {
-  equal('Équitablement'),
-  parts('En parts'),
-  exactAmounts('Montants'),
-  percentages('%');
-
-  const KitSplitMode(this.label);
-  final String label;
-}
+enum KitSplitMode { equal, parts, exactAmounts, percentages }
 
 /// One opaque sheet with controlled draft values and in-place sub-views.
 class KitKineticKeypadSheet extends StatefulWidget {
@@ -246,7 +238,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     if (character == null || !RegExp(r'^[0-9,.]$').hasMatch(character)) {
       return KeyEventResult.ignored;
     }
-    _type(character == '.' ? ',' : character);
+    _type(character);
     return KeyEventResult.handled;
   }
 
@@ -265,7 +257,8 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     }
     if (key == ',' || key == '.') {
       if (precision > 0 && !raw.contains(',') && !raw.contains('.')) {
-        widget.onDigitsChanged('${raw.isEmpty ? '0' : raw},');
+        final separator = KitTheme.stringsOf(context).decimalSeparator;
+        widget.onDigitsChanged('${raw.isEmpty ? '0' : raw}$separator');
       }
       return;
     }
@@ -784,7 +777,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
         child: switch (widget.splitMode) {
           KitSplitMode.equal => KitControl(
             label:
-                '${participant.name}, ${included ? strings.included : strings.excluded}${share == null ? '' : ', ${share.spoken}'}',
+                '${participant.name}, ${included ? strings.included : strings.excluded}${share == null ? '' : ', ${share.spokenIn(context)}'}',
             toggled: included,
             alignment: Alignment.centerLeft,
             onTap: changeWeight == null
@@ -893,7 +886,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                     controller: ctrl,
                     label: '0',
                     keyboardType: TextInputType.numberWithOptions(
-                      decimal: widget.amount.pocket.decimals > 0,
+                      decimal: _effectiveDecimals(widget.amount.pocket) > 0,
                     ),
                     onChanged: (v) =>
                         widget.onExactAmountChanged?.call(participant.id, v),
