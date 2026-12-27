@@ -110,6 +110,7 @@ class _KitControlState extends State<KitControl> {
   @override
   Widget build(BuildContext context) {
     final colors = KitTheme.colorsOf(context);
+    final strings = KitTheme.stringsOf(context);
     final enabled = _enabled;
     final filled = widget.primary && (widget.onTap != null || _busy);
     final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
@@ -122,7 +123,7 @@ class _KitControlState extends State<KitControl> {
       toggled: widget.toggled,
       label: widget.label,
       liveRegion: _busy,
-      value: _busy ? 'En cours…' : null,
+      value: _busy ? strings.busyValue : null,
       onTap: enabled ? _activate : null,
       onLongPress: enabled ? widget.onLongPress : null,
       child: FocusableActionDetector(
@@ -377,6 +378,7 @@ class _KitSheetHeaderState extends State<KitSheetHeader> {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       excludeFromSemantics: true,
@@ -404,7 +406,7 @@ class _KitSheetHeaderState extends State<KitSheetHeader> {
             children: [
               KitTextControl(
                 widget.onBack == null ? '×' : '‹',
-                label: widget.onBack == null ? 'Fermer' : 'Retour',
+                label: widget.onBack == null ? strings.close : strings.back,
                 size: 26,
                 onTap: widget.onBack ?? widget.onDismiss,
               ),
@@ -509,6 +511,7 @@ class _KitTextInputState extends State<KitTextInput> {
                 : null,
             child: Localizations.override(
               context: context,
+              locale: materialDelegates.isNotEmpty ? const Locale('en') : null,
               delegates: materialDelegates,
               child: material.Material(
                 type: material.MaterialType.transparency,
@@ -554,6 +557,9 @@ class _KitTextInputState extends State<KitTextInput> {
                       }
                       return Localizations.override(
                         context: context,
+                        locale: materialDelegates.isNotEmpty
+                            ? const Locale('en')
+                            : null,
                         delegates: materialDelegates,
                         child:
                             material.AdaptiveTextSelectionToolbar.editableText(
@@ -633,7 +639,7 @@ class KitFloatingToast extends StatelessWidget {
                       if (onDismiss != null)
                         KitTextControl(
                           '×',
-                          label: 'Fermer la notification',
+                          label: KitTheme.stringsOf(context).dismissNotification,
                           size: 18,
                           onTap: onDismiss,
                         ),

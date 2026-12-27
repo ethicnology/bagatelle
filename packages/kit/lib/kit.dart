@@ -16,5 +16,6 @@ export 'src/icons.dart';
 export 'src/invite.dart';
 export 'src/scaffold.dart';
 export 'src/settlements.dart';
+export 'src/strings.dart';
 export 'src/theme.dart';
 export 'src/totems.dart';

@@ -41,6 +41,7 @@ class AdaptiveScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     return ColoredBox(
       color: theme.colors.field,
       child: DefaultTextStyle(
@@ -70,7 +71,7 @@ class AdaptiveScaffold extends StatelessWidget {
                             Expanded(
                               child: KitTextControl(
                                 groupName,
-                                label: 'Groupe $groupName. Changer de groupe',
+                                label: strings.groupSwitcherLabel(groupName),
                                 alignment: Alignment.centerLeft,
                                 size: 19,
                                 onTap: onOpenGroups,
@@ -78,10 +79,10 @@ class AdaptiveScaffold extends StatelessWidget {
                               ),
                             ),
                             if (onExitPrototype case final exit?)
-                              KitTextControl('← Quitter la démo', onTap: exit),
+                              KitTextControl(strings.exitDemo, onTap: exit),
                             KitTextControl(
                               '···',
-                              label: 'Menu',
+                              label: strings.menu,
                               size: 24,
                               onTap: onOpenMenu,
                             ),
@@ -99,7 +100,11 @@ class AdaptiveScaffold extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Expanded(
-                                    child: _pane(theme, 'Soldes', balances),
+                                    child: _pane(
+                                      theme,
+                                      strings.balancesTab,
+                                      balances,
+                                    ),
                                   ),
                                   const SizedBox(width: 23),
                                   _VerticalRule(color: theme.colors.hairline),
@@ -107,10 +112,10 @@ class AdaptiveScaffold extends StatelessWidget {
                                   Expanded(
                                     child: _pane(
                                       theme,
-                                      'Dépenses',
+                                      strings.expensesTab,
                                       desktopExpenses ?? expenses,
                                       trailing: KitTextControl(
-                                        '+ Nouvelle dépense',
+                                        strings.newExpenseButton,
                                         primary: true,
                                         onTap: onAddExpense,
                                       ),
@@ -207,6 +212,7 @@ class KitBottomCommandBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KitTheme.colorsOf(context);
+    final strings = KitTheme.stringsOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.field,
@@ -228,8 +234,8 @@ class KitBottomCommandBar extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        _tab(KitTab.expenses, 'Dépenses'),
-                        _tab(KitTab.balances, 'Soldes'),
+                        Flexible(child: _tab(KitTab.expenses, strings.expensesTab)),
+                        Flexible(child: _tab(KitTab.balances, strings.balancesTab)),
                       ],
                     ),
                   ),
@@ -237,7 +243,7 @@ class KitBottomCommandBar extends StatelessWidget {
                 SizedBox.square(
                   dimension: 48,
                   child: KitControl(
-                    label: 'Ajouter une dépense',
+                    label: strings.addExpenseLabel,
                     primary: true,
                     onTap: onAddExpense,
                     child: CustomPaint(
@@ -354,8 +360,8 @@ class KitPocketSelector extends StatelessWidget {
           KitTextControl(
             type.colors.isOled ? 'OLED' : 'Paper',
             label: type.colors.isOled
-                ? 'Activer le thème Paper'
-                : 'Activer le thème OLED',
+                ? KitTheme.stringsOf(context).switchToPaperTheme
+                : KitTheme.stringsOf(context).switchToOledTheme,
             onTap: toggle,
           ),
       ],
@@ -371,15 +377,22 @@ class KitDurabilityPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
     final (label, hint) = switch (state) {
       DurabilityState.temporaryBrowserSession => (
-        'Session temporaire',
-        'Fermer cet onglet peut faire perdre les données.',
+        strings.durabilityTemporary,
+        strings.durabilityTemporaryHint,
       ),
-      DurabilityState.savedLocally => ('Enregistré sur cet appareil', null),
-      DurabilityState.relayed => ('Relayé', null),
-      DurabilityState.syncedWithPeers => ('Synchronisé avec les pairs', null),
-      DurabilityState.backupExported => ('Sauvegarde exportée', null),
+      DurabilityState.savedLocally => (strings.durabilitySavedLocally, null),
+      DurabilityState.relayed => (strings.durabilityRelayed, null),
+      DurabilityState.syncedWithPeers => (
+        strings.durabilitySyncedWithPeers,
+        null,
+      ),
+      DurabilityState.backupExported => (
+        strings.durabilityBackupExported,
+        null,
+      ),
     };
     return Semantics(
       hint: hint,

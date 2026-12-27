@@ -87,22 +87,31 @@ final class KitAmount {
     return _formatUnits(exact.abs(), 8);
   }
 
-  String digitsFor(BitcoinUnit unit, [String separator = '\u202F']) {
-    final source = _rawFor(unit);
+  String digitsFor(
+    BitcoinUnit unit, [
+    String separator = '\u202F',
+    String decimalSeparator = ',',
+  ]) {
+    final source = _rawFor(unit).replaceAll('.', ',');
     final point = source.indexOf(',');
     final integer = point == -1 ? source : source.substring(0, point);
+    final fraction = point == -1
+        ? ''
+        : '$decimalSeparator${source.substring(point + 1)}';
     return '${_groupDigits(integer.isEmpty ? '0' : integer, separator)}'
-        '${point == -1 ? '' : source.substring(point)}';
+        '$fraction';
   }
 
-  String digits([String separator = '\u202F']) =>
-      digitsFor(BitcoinUnit.sats, separator);
+  String digits([
+    String separator = '\u202F',
+    String decimalSeparator = ',',
+  ]) => digitsFor(BitcoinUnit.sats, separator, decimalSeparator);
 
-  String spokenFor(BitcoinUnit unit) {
+  String spokenFor(BitcoinUnit unit, {String decimalSeparator = ','}) {
     final spokenUnit = pocket.isSats
         ? (unit == BitcoinUnit.btc ? 'BTC' : 'sats')
         : pocket.spokenUnit;
-    return '$sign${digitsFor(unit, ' ')} $spokenUnit';
+    return '$sign${digitsFor(unit, ' ', decimalSeparator)} $spokenUnit';
   }
 
   String get spoken => spokenFor(BitcoinUnit.sats);
@@ -113,8 +122,12 @@ final class KitAmount {
 
   String get displayUnit => displayUnitFor(BitcoinUnit.sats);
 
-  String plainTextFor(BitcoinUnit unit) =>
-      '$sign${digitsFor(unit)} ${displayUnitFor(unit)}';
+  String plainTextFor(
+    BitcoinUnit unit, {
+    String groupSeparator = '\u202F',
+    String decimalSeparator = ',',
+  }) =>
+      '$sign${digitsFor(unit, groupSeparator, decimalSeparator)} ${displayUnitFor(unit)}';
 
   String get plainText => plainTextFor(BitcoinUnit.sats);
 }
@@ -141,11 +154,12 @@ class KitFormattedAmount extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
+    final strings = KitTheme.stringsOf(context);
     final textStyle = type.style(16, weight: 700).merge(style);
     final spokenPrefix = semanticPrefix ?? prefix?.trim();
     return Semantics(
       label:
-          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spokenFor(bitcoinUnit)}${suffix ?? ''}',
+          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spokenFor(bitcoinUnit, decimalSeparator: strings.decimalSeparator)}${suffix ?? ''}',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -156,7 +170,11 @@ class KitFormattedAmount extends StatelessWidget {
             double.infinity,
           );
           final leading = '${prefix ?? ''}${amount.sign}';
-          final digits = amount.digitsFor(bitcoinUnit);
+          final digits = amount.digitsFor(
+            bitcoinUnit,
+            strings.groupSeparator,
+            strings.decimalSeparator,
+          );
           final useVector = amount.pocket.isSats;
           final isBtc = useVector && bitcoinUnit == BitcoinUnit.btc;
           final beforeDigits = useVector ? '\u202F' : '';

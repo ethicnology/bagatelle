@@ -57,40 +57,67 @@ enum BitcoinUnit { sats, btc }
 
 final BigInt _satsPerBtcBigInt = BigInt.from(100000000);
 
-String _groupIntegerDigits(String digits) {
+/// Decimal and grouping separators for supported display locales.
+({String decimalSeparator, String groupSeparator}) numberSeparatorsForLocale(
+  String languageCode,
+) => switch (languageCode.toLowerCase().split(RegExp(r'[-_]')).first) {
+  'en' => (decimalSeparator: '.', groupSeparator: ','),
+  'es' => (decimalSeparator: ',', groupSeparator: '.'),
+  'hy' => (decimalSeparator: ',', groupSeparator: '\u202f'),
+  'ru' || 'uk' || 'fr' || _ => (
+    decimalSeparator: ',',
+    groupSeparator: '\u202f',
+  ),
+};
+
+String _groupIntegerDigits(String digits, [String separator = '\u202f']) {
   final out = StringBuffer();
   for (var i = 0; i < digits.length; i++) {
-    if (i != 0 && (digits.length - i) % 3 == 0) out.write('\u202f');
+    if (i != 0 && (digits.length - i) % 3 == 0) out.write(separator);
     out.write(digits[i]);
   }
   return out.toString();
 }
 
-/// Plain-text satoshi amount with narrow no-break digit grouping.
-String formatSats(BigInt sats) {
+/// Plain-text satoshi amount with locale-aware digit grouping.
+String formatSats(BigInt sats, {String groupSeparator = '\u202f'}) {
   Int64Wire.check(sats);
-  final grouped = _groupIntegerDigits(sats.abs().toString());
+  final grouped = _groupIntegerDigits(sats.abs().toString(), groupSeparator);
   return '${sats.isNegative ? '-' : ''}$grouped sats';
 }
 
-/// Plain-text BTC amount with French decimal comma and exact 8 decimal places.
-String formatBtc(BigInt sats) {
+/// Plain-text BTC amount with locale-aware decimal and grouping separators and
+/// exact 8 decimal places.
+String formatBtc(
+  BigInt sats, {
+  String decimalSeparator = ',',
+  String groupSeparator = '\u202f',
+}) {
   Int64Wire.check(sats);
   final abs = sats.abs();
   final whole = abs ~/ _satsPerBtcBigInt;
   final frac = (abs % _satsPerBtcBigInt).toString().padLeft(8, '0');
-  final grouped = _groupIntegerDigits(whole.toString());
-  return '${sats.isNegative ? '-' : ''}$grouped,$frac BTC';
+  final grouped = _groupIntegerDigits(whole.toString(), groupSeparator);
+  return '${sats.isNegative ? '-' : ''}$grouped$decimalSeparator$frac BTC';
 }
 
 /// Plain-text Bitcoin amount in the requested [unit].
-String formatBitcoin(BigInt sats, BitcoinUnit unit) => switch (unit) {
-  BitcoinUnit.sats => formatSats(sats),
-  BitcoinUnit.btc => formatBtc(sats),
+String formatBitcoin(
+  BigInt sats,
+  BitcoinUnit unit, {
+  String decimalSeparator = ',',
+  String groupSeparator = '\u202f',
+}) => switch (unit) {
+  BitcoinUnit.sats => formatSats(sats, groupSeparator: groupSeparator),
+  BitcoinUnit.btc => formatBtc(
+    sats,
+    decimalSeparator: decimalSeparator,
+    groupSeparator: groupSeparator,
+  ),
 };
 
-/// Ungrouped French decimal draft for [sats] in BTC mode without trailing zeros.
-String formatBtcDraft(BigInt sats) {
+/// Ungrouped decimal draft for [sats] in BTC mode without trailing zeros.
+String formatBtcDraft(BigInt sats, {String decimalSeparator = ','}) {
   Int64Wire.check(sats);
   if (sats == BigInt.zero) return '0';
   final abs = sats.abs();
@@ -100,16 +127,22 @@ String formatBtcDraft(BigInt sats) {
       .padLeft(8, '0')
       .replaceFirst(RegExp(r'0+$'), '');
   final sign = sats.isNegative ? '-' : '';
-  return frac.isEmpty ? '$sign$whole' : '$sign$whole,$frac';
+  return frac.isEmpty ? '$sign$whole' : '$sign$whole$decimalSeparator$frac';
 }
 
-/// Parses an unsigned French decimal or integer Bitcoin draft into exact sats.
+/// Parses an unsigned decimal or integer Bitcoin draft into exact sats.
+/// Accepts both `.` and `,` as decimal separators in every locale.
 BigInt? parseBitcoinDraft(
   String text,
   BitcoinUnit unit, {
   bool allowZero = false,
 }) {
-  final normalized = text.trim().replaceAll('.', ',');
+  final normalized = text
+      .trim()
+      .replaceAll('\u202f', '')
+      .replaceAll('\u00a0', '')
+      .replaceAll(' ', '')
+      .replaceAll('.', ',');
   if (unit == BitcoinUnit.sats) {
     if (!RegExp(r'^\d{1,18}$').hasMatch(normalized)) return null;
     final amount = BigInt.parse(normalized);
