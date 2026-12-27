@@ -136,11 +136,16 @@ final class GroupWorkspace {
   Future<void> saveUiPreferences({
     required String brightness,
     required String bitcoinUnit,
+    String? languageCode,
   }) async {
     await secrets.write(
       'workspace.v1/uiPreferences',
       utf8.encode(
-        jsonEncode({'brightness': brightness, 'bitcoinUnit': bitcoinUnit}),
+        jsonEncode({
+          'brightness': brightness,
+          'bitcoinUnit': bitcoinUnit,
+          'languageCode': ?languageCode,
+        }),
       ),
     );
   }

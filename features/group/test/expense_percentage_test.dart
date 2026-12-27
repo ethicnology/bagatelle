@@ -51,6 +51,9 @@ void main() {
     try {
       await tester.pumpWidget(
         MaterialApp(
+          locale: const Locale('fr'),
+          localizationsDelegates: BagatelleLocalizations.localizationsDelegates,
+          supportedLocales: BagatelleLocalizations.supportedLocales,
           home: KitTheme(
             brightness: KitBrightness.oled,
             child: GroupScreen(workspace: workspace, initialGroup: group),

@@ -6,18 +6,19 @@ extension _InviteView on _GroupScreenState {
     _GroupData data,
     Pocket pocket,
   ) async {
-    final cubit = InviteCubit(workspace, data.local.groupId);
+    final t = _l10n(context);
+    final cubit = InviteCubit(workspace, data.local.groupId, l10n: t);
     String? selectionError;
     var selection = 0;
     var advanced = false;
     try {
       await _listSheet<void>(
         context,
-        'Inviter des amis',
+        t.inviteFriends,
         (sheet) => [
           _SheetLoad<List<MemberId>>(
-            loading: 'Préparation de l’invitation…',
-            error: 'Impossible de préparer cette invitation.',
+            loading: t.preparingInvitation,
+            error: t.invitePreparationError,
             load: () async {
               final targets = await workspace.inviteTargets(data.local.groupId);
               if (!cubit.isClosed) {
@@ -34,7 +35,7 @@ extension _InviteView on _GroupScreenState {
                       children: [
                         if (targets.isNotEmpty)
                           KitTextControl(
-                            'Avancé',
+                            t.advanced,
                             trailing: KitChevronIcon(up: advanced),
                             onTap: () => update(() => advanced = !advanced),
                           ),
@@ -45,8 +46,8 @@ extension _InviteView on _GroupScreenState {
                               for (final member in [...targets, null])
                                 KitTextControl(
                                   member == null
-                                      ? 'Lien du groupe'
-                                      : 'Lien réservé · ${_name(member)}',
+                                      ? t.groupLink
+                                      : t.reservedGroupLink(_name(member)),
                                   selected:
                                       invite != null &&
                                       invite.targetMemberId == member,
@@ -62,7 +63,8 @@ extension _InviteView on _GroupScreenState {
                                       if (context.mounted &&
                                           request == selection) {
                                         update(
-                                          () => selectionError = 'Impossible de préparer cette invitation. Réessaie.',
+                                          () => selectionError =
+                                              t.invitePreparationRetry,
                                         );
                                       }
                                     }
@@ -73,12 +75,12 @@ extension _InviteView on _GroupScreenState {
                         if (selectionError case final error?)
                           Semantics(liveRegion: true, child: Text(error))
                         else if (invite == null)
-                          const _SheetActivity('Préparation de l’invitation…'),
+                          _SheetActivity(t.preparingInvitation),
                         if (invite != null) ...[
                           KitTextControl(
                             invite.targetMemberId == null
-                                ? 'Partager le lien du groupe'
-                                : 'Partager le lien réservé',
+                                ? t.shareGroupLink
+                                : t.shareReservedLink,
                             primary: true,
                             onTap: () {
                               if (cubit.state != invite) return;
@@ -100,14 +102,14 @@ extension _InviteView on _GroupScreenState {
                               unawaited(
                                 _act(
                                   () => io.copy(uri.toString()),
-                                  done: 'Lien d’invitation copié.',
+                                  done: t.invitationLinkCopied,
                                 ),
                               );
                             },
                             summary: invite.summary,
                           ),
                           KitTextControl(
-                            'Partager un récapitulatif texte',
+                            t.shareTextSummary,
                             onTap: () => unawaited(
                               _act(() async {
                                 if (await io.shareSummary(
@@ -115,9 +117,7 @@ extension _InviteView on _GroupScreenState {
                                   _shareOrigin(sheet),
                                 )) {
                                   if (sheet.mounted) Navigator.pop(sheet);
-                                  _feedback(
-                                    'Résumé copié dans le presse-papiers',
-                                  );
+                                  _feedback(t.summaryCopied);
                                 }
                               }),
                             ),
@@ -131,7 +131,7 @@ extension _InviteView on _GroupScreenState {
         ],
       );
     } on Object {
-      _feedback('Impossible de préparer cette invitation.');
+      _feedback(t.invitePreparationError);
     } finally {
       await cubit.close();
     }

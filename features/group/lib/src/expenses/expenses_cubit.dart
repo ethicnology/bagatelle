@@ -1,9 +1,11 @@
 import 'package:bloc/bloc.dart';
+import 'package:flutter/widgets.dart';
 import 'package:ledger/ledger.dart';
 import 'package:pay/pay.dart';
 import 'package:primitives/primitives.dart';
 
 import '../amounts.dart';
+import '../l10n/app_localizations.dart';
 import '../workspace.dart';
 
 typedef ExpenseDraft = ({
@@ -41,8 +43,10 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     this.authorPublicKey,
     this.evidenceOpenings = const {},
     BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+    BagatelleLocalizations? l10n,
   }) : _members = Map.of(members),
        _bitcoinUnit = bitcoinUnit,
+       _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
        _source = editing ?? duplicate,
        _projection = projection,
        _previewClock = projection == null
@@ -108,6 +112,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   final Map<CommitmentFieldId, FieldOpening> evidenceOpenings;
   final AccountingPolicy policy;
   final String? authorPublicKey;
+  final BagatelleLocalizations _l10n;
   GroupProjection? _projection;
   CoarseHlc? _previewClock;
 
@@ -186,8 +191,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   void setPercentage(MemberId id, String raw) =>
       _update(percentages: {...state.percentages, id: raw});
   void setBeneficiary(MemberId id) => _update(beneficiary: id);
-  void participantError() =>
-      _update(message: 'Impossible d’ajouter ce participant.');
+  void participantError() => _update(message: _l10n.participantAddError);
 
   Future<MemberId> addParticipant(String name) async {
     final id = await workspace.addOpenMember(group, name);
@@ -290,7 +294,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       now: workspace.clock(),
       existingPaymentHashes: hashes,
     );
-    final status = invoiceMessage(parsed.status);
+    final status = invoiceMessage(parsed.status, _l10n);
     if (parsed.status == Bolt11PasteStatus.valid ||
         parsed.status == Bolt11PasteStatus.expiredPastReceipt) {
       _update(
@@ -596,19 +600,13 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       }
       return null;
     } on StaleExpenseEdit {
-      _update(
-        saving: false,
-        message: 'Cette dépense a été modifiée. Ferme et rouvre le détail.',
-      );
+      _update(saving: false, message: _l10n.staleExpenseEdit);
       return null;
     } on ExpenseFrontierChanged {
-      _update(
-        saving: false,
-        message: 'Le groupe a changé. Vérifie les parts puis réessaie.',
-      );
+      _update(saving: false, message: _l10n.groupChangedRetry);
       return null;
     } on Object {
-      _update(saving: false, message: 'Impossible d’enregistrer la dépense.');
+      _update(saving: false, message: _l10n.expenseSaveError);
       return null;
     }
   }
@@ -635,17 +633,19 @@ Future<RateSnapshot?> historicalRate(
   }
 }
 
-String? invoiceMessage(Bolt11PasteStatus status) => switch (status) {
-  Bolt11PasteStatus.valid => null,
-  Bolt11PasteStatus.expiredPastReceipt =>
-    'Facture expirée : reçu historique uniquement.',
-  Bolt11PasteStatus.amountless =>
-    'Facture sans montant : saisissez un montant.',
-  Bolt11PasteStatus.badChecksum => 'Somme de contrôle BOLT11 invalide.',
-  Bolt11PasteStatus.badSignature => 'Signature BOLT11 invalide.',
-  Bolt11PasteStatus.malformed => 'Facture BOLT11 invalide.',
-  Bolt11PasteStatus.testNetworkRejected =>
-    'Facture de test refusée sur le réseau principal.',
-  Bolt11PasteStatus.duplicateHash =>
-    'Cette facture figure déjà dans les dépenses.',
-};
+String? invoiceMessage(
+  Bolt11PasteStatus status, [
+  BagatelleLocalizations? l10n,
+]) {
+  final t = l10n ?? lookupBagatelleLocalizations(const Locale('fr'));
+  return switch (status) {
+    Bolt11PasteStatus.valid => null,
+    Bolt11PasteStatus.expiredPastReceipt => t.invoiceExpiredReceipt,
+    Bolt11PasteStatus.amountless => t.invoiceAmountless,
+    Bolt11PasteStatus.badChecksum => t.invoiceBadChecksum,
+    Bolt11PasteStatus.badSignature => t.invoiceBadSignature,
+    Bolt11PasteStatus.malformed => t.invoiceMalformed,
+    Bolt11PasteStatus.testNetworkRejected => t.invoiceTestNetworkRejected,
+    Bolt11PasteStatus.duplicateHash => t.invoiceDuplicateHash,
+  };
+}

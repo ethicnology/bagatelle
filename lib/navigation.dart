@@ -19,12 +19,14 @@ final class BagatelleApp extends StatefulWidget {
     this.initialRoute,
     this.io,
     this.openPersistent,
+    this.initialLocale,
   });
 
   final AppDependencies? dependencies;
   final String? initialRoute;
   final GroupIo? io;
   final Future<AppDependencies> Function()? openPersistent;
+  final Locale? initialLocale;
 
   @override
   State<BagatelleApp> createState() => _BagatelleAppState();
@@ -33,12 +35,28 @@ final class BagatelleApp extends StatefulWidget {
 typedef _OpenWorkspace = ({AppDependencies deps, GroupId? group});
 
 final class _BagatelleAppState extends State<BagatelleApp> {
+  static const _supportedLocales = <Locale>[
+    Locale('fr'),
+    Locale('es'),
+    Locale('ru'),
+    Locale('uk'),
+    Locale('hy'),
+    Locale('en'),
+  ];
+
   late final _startupInvite = inviteFragmentFromLink(
     widget.initialRoute ??
         WidgetsBinding.instance.platformDispatcher.defaultRouteName,
   );
+  late final _locale = ValueNotifier<Locale?>(widget.initialLocale);
   Future<_OpenWorkspace>? _demoOpening;
   AppDependencies? _demo;
+
+  void _setLocale(Locale? locale) {
+    if (_locale.value != locale) {
+      _locale.value = locale;
+    }
+  }
 
   Future<_OpenWorkspace> _openDemo() => _demoOpening ??= _prepareDemo();
 
@@ -58,24 +76,37 @@ final class _BagatelleAppState extends State<BagatelleApp> {
 
   @override
   void dispose() {
+    _locale.dispose();
     if (_demo case final deps?) unawaited(deps.dispose());
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Bagatelle',
-    debugShowCheckedModeBanner: false,
-    initialRoute: _startupInvite == null ? widget.initialRoute : '/',
-    routes: {
-      '/': (_) => _WorkspacePage(
-        dependencies: widget.dependencies,
-        io: widget.io,
-        openPersistent: widget.openPersistent,
-        startupInvite: _startupInvite,
-      ),
-      '/prototype': (_) => _WorkspacePage(openDemo: _openDemo, io: widget.io),
-    },
+  Widget build(BuildContext context) => ValueListenableBuilder<Locale?>(
+    valueListenable: _locale,
+    builder: (context, locale, _) => MaterialApp(
+      onGenerateTitle: (context) =>
+          BagatelleLocalizations.of(context)?.appTitle ?? 'Bagatelle',
+      debugShowCheckedModeBanner: false,
+      locale: locale,
+      localizationsDelegates: BagatelleLocalizations.localizationsDelegates,
+      supportedLocales: _supportedLocales,
+      initialRoute: _startupInvite == null ? widget.initialRoute : '/',
+      routes: {
+        '/': (_) => _WorkspacePage(
+          dependencies: widget.dependencies,
+          io: widget.io,
+          openPersistent: widget.openPersistent,
+          startupInvite: _startupInvite,
+          onLocaleChanged: _setLocale,
+        ),
+        '/prototype': (_) => _WorkspacePage(
+          openDemo: _openDemo,
+          io: widget.io,
+          onLocaleChanged: _setLocale,
+        ),
+      },
+    ),
   );
 }
 
@@ -86,12 +117,14 @@ final class _WorkspacePage extends StatefulWidget {
     this.io,
     this.openPersistent,
     this.startupInvite,
+    this.onLocaleChanged,
   });
   final AppDependencies? dependencies;
   final Future<_OpenWorkspace> Function()? openDemo;
   final GroupIo? io;
   final Future<AppDependencies> Function()? openPersistent;
   final String? startupInvite;
+  final ValueChanged<Locale?>? onLocaleChanged;
 
   @override
   State<_WorkspacePage> createState() => _WorkspacePageState();
@@ -193,8 +226,9 @@ final class _WorkspacePageState extends State<_WorkspacePage>
       if (!mounted || next.writerLock != WriterLockStatus.held) {
         await next.dispose();
         if (mounted) {
+          final t = BagatelleLocalizations.of(context)!;
           setState(() {
-            _activationError = 'Ferme l’autre onglet Bagatelle, puis réessaie.';
+            _activationError = t.closeOtherTabError;
           });
         }
         return;
@@ -209,9 +243,8 @@ final class _WorkspacePageState extends State<_WorkspacePage>
       if (previous != null) await previous.dispose();
     } on Object {
       if (mounted) {
-        setState(
-          () => _activationError = 'Impossible d’activer cet onglet. Réessaie.',
-        );
+        final t = BagatelleLocalizations.of(context)!;
+        setState(() => _activationError = t.tabActivationError);
       }
     } finally {
       if (mounted) setState(() => _activating = false);
@@ -238,15 +271,17 @@ final class _WorkspacePageState extends State<_WorkspacePage>
 
   @override
   Widget build(BuildContext context) {
+    final t = BagatelleLocalizations.of(context)!;
     final page = FutureBuilder<_OpenWorkspace>(
       future: _opening,
       builder: (context, snapshot) {
         if (snapshot.data case final data?) {
           if (_released) {
             return _storageError(
+              context,
               _activateTab,
-              message: _activationError ?? 'Onglet en lecture seule (un autre onglet Bagatelle est ouvert)',
-              action: 'Activer cet onglet',
+              message: _activationError ?? t.readOnlyNotice,
+              action: t.activateTab,
               busy: _activating,
             );
           }
@@ -261,6 +296,7 @@ final class _WorkspacePageState extends State<_WorkspacePage>
             activationError: _activationError,
             insecureBrowser: isInsecureBrowser,
             io: widget.io,
+            onLocaleChanged: widget.onLocaleChanged,
             onExitPrototype: _isDemo ? _exitDemo : null,
             onPrototype: _isDemo
                 ? null
@@ -270,12 +306,17 @@ final class _WorkspacePageState extends State<_WorkspacePage>
           );
         }
         if (!_isDemo && snapshot.hasError) {
-          return _storageError(() {
-            final opening = _open(temporary: true);
-            setState(() {
-              _opening = opening;
-            });
-          });
+          return _storageError(
+            context,
+            () {
+              final opening = _open(temporary: true);
+              setState(() {
+                _opening = opening;
+              });
+            },
+            message: t.openWorkspaceError,
+            action: t.continueTemporary,
+          );
         }
         return ColoredBox(
           color: const Color(0xFF000000),
@@ -292,10 +333,10 @@ final class _WorkspacePageState extends State<_WorkspacePage>
                     ),
                   Text(
                     snapshot.hasError
-                        ? 'Impossible d’ouvrir l’espace Bagatelle.'
+                        ? t.openWorkspaceError
                         : _isDemo
-                        ? 'Préparation de la démo Lisbonne…'
-                        : 'Ouverture de Bagatelle…',
+                        ? t.preparingLisbonDemo
+                        : t.openingApp,
                     style: const KitTypography(KitColors(KitBrightness.oled))
                         .body,
                   ),
@@ -321,12 +362,16 @@ final class _WorkspacePageState extends State<_WorkspacePage>
 }
 
 Widget _storageError(
+  BuildContext context,
   FutureOr<void> Function() continueTemporarily, {
-  String message = 'Impossible d’ouvrir l’espace Bagatelle.',
-  String action = 'Continuer en session temporaire',
+  required String message,
+  required String action,
   bool busy = false,
 }) => KitTheme(
   brightness: KitBrightness.oled,
+  strings: KitStrings.forLocale(
+    Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+  ),
   child: Builder(
     builder: (context) {
       final theme = KitTheme.typeOf(context);

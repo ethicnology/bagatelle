@@ -40,6 +40,7 @@ extension _BalancesView on _GroupScreenState {
         projection.expenses.any(
           (item) => item.expense.pocket == pocket || satsStandard,
         );
+    final t = _l10n(context);
     return ListView(
       key: const PageStorageKey('balances'),
       padding: const EdgeInsets.all(16),
@@ -53,20 +54,21 @@ extension _BalancesView on _GroupScreenState {
               _balance.select(value.isSats ? Pocket.sats : fiat),
           onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
         ),
-        if (satsStandard) const Text('Étalon sats · T0'),
-        if (provisional)
-          _note(
-            'Cours T0 provisoire : des dépenses ne sont pas encore comptabilisées.',
-          ),
+        if (satsStandard) Text(t.satsStandardBanner),
+        if (provisional) _note(t.provisionalRatesNotice),
         for (final item in requests)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Semantics(
               liveRegion: true,
-              child: KitFormattedAmount(
-                prefix: '${_name(item.request.creditorId)} te demande ',
-                amount: kitAmount(item.remainingAmount, pocket),
-                suffix: '.',
+              child: Text(
+                t.settlementRequestFrom(
+                  _name(item.request.creditorId),
+                  kitAmount(
+                    item.remainingAmount,
+                    pocket,
+                  ).plainTextFor(_settings.state.bitcoinUnit),
+                ),
               ),
             ),
           ),
@@ -75,10 +77,10 @@ extension _BalancesView on _GroupScreenState {
           personalHeadline: data.me == null
               ? null
               : myBalance > BigInt.zero
-              ? 'On te doit'
+              ? t.owedToYou
               : myBalance < BigInt.zero
-              ? 'Tu dois'
-              : 'Tout est à l’équilibre',
+              ? t.youOwe
+              : t.allBalanced,
           personalAmount: myBalance == BigInt.zero
               ? null
               : kitAmount(myBalance.abs(), pocket),

@@ -52,6 +52,7 @@ extension _ExpensesView on _GroupScreenState {
               ).toLowerCase().contains(query) ||
               _name(expense.payerId).toLowerCase().contains(query));
     }).toList();
+    final t = _l10n(context);
     final shares = workspace.stayShares(data.projection, selected);
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -67,23 +68,23 @@ extension _ExpensesView on _GroupScreenState {
         ),
         if (!widget.readOnly && data.me == null && !data.lostClaim)
           KitTextControl(
-            'Qui êtes-vous ?',
+            t.whoAreYou,
             onTap: () => unawaited(_claimSheet(context, data)),
           ),
         if (hero)
           KitPersonalBalance(
             eyebrow: balance > BigInt.zero
-                ? 'On te doit'
+                ? t.owedToYou
                 : balance < BigInt.zero
-                ? 'Tu dois'
-                : 'Ton solde',
+                ? t.youOwe
+                : t.yourBalance,
             balance: kitAmount(balance, balancePocket, signed: true),
             onTapBalance: balancePocket == Pocket.sats
                 ? _settings.toggleBitcoinUnit
                 : null,
             otherPocketLabel: otherBalance > BigInt.zero
-                ? 'On te doit aussi'
-                : 'Tu dois aussi',
+                ? t.alsoOwedToYou
+                : t.youAlsoOwe,
             otherPocket: otherBalance == BigInt.zero
                 ? null
                 : kitAmount(otherBalance.abs(), other),
@@ -95,7 +96,7 @@ extension _ExpensesView on _GroupScreenState {
                   },
             pendingLabel: requests == 0
                 ? null
-                : '$requests demande${requests > 1 ? 's' : ''} à consulter',
+                : t.pendingSettlementRequests(requests),
             onReview: requests == 0
                 ? null
                 : () => _change(() => _tab = KitTab.balances),
@@ -126,16 +127,16 @@ extension _ExpensesView on _GroupScreenState {
         if (visible.isEmpty) ...[
           Text(
             query.isNotEmpty || _filterMember != null || _filterCategory != null
-                ? 'Aucun résultat'
-                : 'Aucune dépense',
+                ? t.noResults
+                : t.noExpenses,
           ),
           if (_canWrite && data.projection.expenses.isEmpty)
             KitTextControl(
-              '+ Première dépense',
+              t.firstExpenseButton,
               onTap: () => unawaited(_expenseSheet(context, data)),
             ),
           KitTextControl(
-            'Inviter des amis',
+            t.inviteFriends,
             onTap: () => unawaited(_inviteSheet(context, data, selected)),
           ),
         ],
@@ -189,20 +190,21 @@ extension _ExpensesView on _GroupScreenState {
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = DateTime(now.year, now.month, now.day - 1);
     final date = DateTime(day.year, day.month, day.day);
-    if (date == today) return 'Aujourd’hui';
-    if (date == yesterday) return 'Hier';
+    if (date == today) return _t.today;
+    if (date == yesterday) return _t.yesterday;
     return '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}/${day.year}';
   }
 
   String _expenseLabel(_GroupData data, OpId id) {
     final row = data.ops[id];
-    if ((row?.redactedMask ?? 0) & 1 != 0) return '[Libellé purgé]';
+    final t = _t;
+    if ((row?.redactedMask ?? 0) & 1 != 0) return t.redactedLabel;
     return row?.openings[CommitmentFieldId.label]?.value ??
         switch (row?.op.payload) {
-          SettlementRecorded() => 'Règlement',
-          ExpenseRevision(kind: ExpenseKind.advance) => 'Avance',
-          ExpenseRevision(kind: ExpenseKind.refund) => 'Remboursement',
-          _ => 'Dépense',
+          SettlementRecorded() => t.settlement,
+          ExpenseRevision(kind: ExpenseKind.advance) => t.advance,
+          ExpenseRevision(kind: ExpenseKind.refund) => t.refund,
+          _ => t.expense,
         };
   }
 
@@ -252,20 +254,21 @@ extension _ExpensesView on _GroupScreenState {
       }
       return sum;
     });
+    final t = _l10n(context);
     await _listSheet<void>(
       context,
-      'Ta part du séjour',
+      t.yourTripShare,
       (_) => [
         KitFormattedAmount(
-          prefix: 'Ta part consommée · ',
+          prefix: '${t.myShare} · ',
           amount: kitAmount(shares[data.me] ?? BigInt.zero, pocket),
         ),
         KitFormattedAmount(
-          prefix: 'Ce que tu as avancé · ',
+          prefix: '${t.youAdvanced} · ',
           amount: kitAmount(advanced, pocket),
         ),
         KitFormattedAmount(
-          prefix: 'Total du groupe · ',
+          prefix: '${t.groupTotal} · ',
           amount: kitAmount(total, pocket),
         ),
       ],
@@ -280,6 +283,7 @@ extension _ExpensesView on _GroupScreenState {
   }) async {
     final member = data.me;
     if (member == null) return;
+    final t = _l10n(context);
     final cubit = ExpensesCubit(
       workspace,
       data.local.groupId,
@@ -296,6 +300,7 @@ extension _ExpensesView on _GroupScreenState {
           ? const {}
           : data.ops[editing.effectiveOpId]?.openings ?? const {},
       bitcoinUnit: _settings.state.bitcoinUnit,
+      l10n: t,
     );
     final sourceRow = data.ops[(editing ?? duplicate)?.effectiveOpId];
     try {
@@ -314,9 +319,9 @@ extension _ExpensesView on _GroupScreenState {
           pickDate: _pickExpenseDate,
           addParticipant: (context) => _textSheet(
             context,
-            'Ajouter un participant',
-            'Prénom',
-            'Ajouter',
+            _l10n(context).addParticipantLabel,
+            _l10n(context).firstNameLabel,
+            _l10n(context).addAction,
           ),
           pick: (context, heading, members) => _listSheet<MemberId>(
             context,
@@ -329,7 +334,8 @@ extension _ExpensesView on _GroupScreenState {
                 ),
             ],
           ),
-          paste: () => _pasteOrPrompt(sheet, 'Facture Lightning BOLT11'),
+          paste: () =>
+              _pasteOrPrompt(sheet, _l10n(sheet).bolt11InvoiceLabel),
         ),
       );
       if (pocket != null) {
@@ -419,6 +425,10 @@ extension _ExpensesView on _GroupScreenState {
           ? data.created.accountingPolicy
           : AccountingPolicy.twoPocketFiatPreserved,
     );
+    final t = _l10n(context);
+    final categoryLabel = KitTheme.stringsOf(
+      context,
+    ).categoryLabel(_kitCategory(expense.category));
     final action = await _listSheet<Object>(
       context,
       _expenseLabel(data, op.opId),
@@ -427,11 +437,11 @@ extension _ExpensesView on _GroupScreenState {
           prefix: '${_name(expense.payerId)} · ',
           amount: kitAmount(expense.amount, expense.pocket),
         ),
-        Text('Date : ${_dayLabel(expense.occurredAtUtcMinute)}'),
-        Text('Catégorie : ${_kitCategory(expense.category).label}'),
+        Text(t.expenseDate(_dayLabel(expense.occurredAtUtcMinute))),
+        Text(t.expenseCategory(categoryLabel)),
         if (item.lastEditedByMemberId case final editor?)
-          Text('Modifié par ${_name(editor)}'),
-        const Text('Répartition'),
+          Text(t.expenseEditedBy(_name(editor))),
+        Text(t.splitLabel),
         for (final entry in shares.entries)
           Row(
             children: [
@@ -444,26 +454,26 @@ extension _ExpensesView on _GroupScreenState {
             ],
           ),
         if (expense.evidence case final evidence?)
-          Text(verificationLabel(evidence.verificationStatus)),
+          Text(verificationLabel(evidence.verificationStatus, t)),
         if (_canWrite) ...[
           KitTextControl(
-            'Modifier',
+            t.editAction,
             primary: true,
             onTap: () => Navigator.pop(sheet, 'edit'),
           ),
           KitTextControl(
-            'Dupliquer',
+            t.duplicateAction,
             onTap: () => Navigator.pop(sheet, 'duplicate'),
           ),
         ],
         if (chainUrl != null)
           KitTextControl(
-            'Copier le lien mempool.space',
+            t.copyMempoolLink,
             onTap: () => Navigator.pop(sheet, chainUrl),
           ),
         if (mayDelete)
           KitTextControl(
-            'Supprimer',
+            t.deleteAction,
             onTap: () => Navigator.pop(sheet, const OpVoidedIntent()),
           ),
         if (mayRedact)
@@ -471,8 +481,8 @@ extension _ExpensesView on _GroupScreenState {
             if (row.openings.containsKey(field))
               KitTextControl(
                 field == CommitmentFieldId.label
-                    ? 'Purger le libellé'
-                    : 'Purger la réf.',
+                    ? t.redactLabelAction
+                    : t.redactReferenceAction,
                 onTap: () => Navigator.pop(sheet, field),
               ),
       ],
@@ -486,11 +496,11 @@ extension _ExpensesView on _GroupScreenState {
       case OpVoidedIntent():
         final confirmed = await _listSheet<bool>(
           context,
-          'Supprimer cette dépense ?',
+          t.deleteExpenseTitle,
           (sheet) => [
-            const Text('Cette action retire la dépense des soldes du groupe.'),
+            Text(t.deleteExpenseConsequence),
             KitTextControl(
-              'Supprimer la dépense',
+              t.deleteExpenseAction,
               primary: true,
               onTap: () => Navigator.pop(sheet, true),
             ),
@@ -504,9 +514,9 @@ extension _ExpensesView on _GroupScreenState {
             data.local.groupId,
             EvidenceRedacted(targetOpId: op.opId, fieldId: field),
           );
-        }, done: 'Détail purgé.');
+        }, done: t.detailsRedacted);
       case final String url:
-        await _act(() => io.copy(url), done: 'Lien copié.');
+        await _act(() => io.copy(url), done: t.linkCopied);
     }
   }
 }
@@ -585,12 +595,13 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         0,
         (sum, value) => sum + (value ?? 0),
       );
+      final t = _l10n(context);
       return KitKineticKeypadSheet(
         amount: KitAmount.draft(draft.digits, kitPocket(draft.pocket)),
         titleController: _label,
         kind: draft.kind,
         isEditing: cubit.editing != null,
-        submitLabel: cubit.editing == null ? 'Ajouter' : 'Enregistrer',
+        submitLabel: cubit.editing == null ? t.addAction : t.saveAction,
         category: _kitCategory(draft.category),
         onCategoryChanged: (value) =>
             cubit.setCategory(ExpenseCategory.values.byName(value.name)),
@@ -620,13 +631,13 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         payer: name(draft.payer),
         beneficiary: beneficiary == null ? null : name(beneficiary),
         onPayer: () async {
-          final payer = await widget.pick(context, 'Qui a payé ?', keys);
+          final payer = await widget.pick(context, t.whoPaid, keys);
           if (mounted && payer != null) cubit.setPayer(payer);
         },
         onBeneficiary: () async {
           final member = await widget.pick(
             context,
-            'Qui a reçu ?',
+            t.whoReceived,
             keys.where((id) => id != draft.payer),
           );
           if (mounted && member != null) cubit.setBeneficiary(member);
@@ -677,7 +688,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             if (entry.value case final value?)
               entry.key: _percentageDigits(value, trimZeros: true),
         },
-        totalPercentageLabel: 'Total : ${_percentageDigits(points)} %',
+        totalPercentageLabel: t.totalPercentage(_percentageDigits(points)),
         percentageIsComplete:
             points == 10000 && !percentages.containsValue(null),
         onAddParticipant: () async {
@@ -712,14 +723,12 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             (draft.pocket == Pocket.sats
                 ? null
                 : draft.quote?.finality == RateFinality.finalized
-                ? 'Cours T0 figé'
+                ? t.rateFrozen
                 : draft.checkedQuote
                 ? null
-                : 'Recherche du cours T0…'),
+                : t.rateSearching),
         busy: draft.saving,
-        submitError: cubit.canSave
-            ? null
-            : 'Vérifie le montant et la répartition.',
+        submitError: cubit.canSave ? null : t.validateAmountSplit,
         onSubmit: () async {
           final result = await cubit.save(_label.text);
           if (context.mounted && result != null) {

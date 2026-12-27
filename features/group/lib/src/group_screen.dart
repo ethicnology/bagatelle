@@ -18,6 +18,7 @@ import 'amounts.dart';
 import 'balances/balances_cubit.dart';
 import 'expenses/expenses_cubit.dart';
 import 'invite/invite_cubit.dart';
+import 'l10n/app_localizations.dart';
 import 'platform_io_native.dart'
     if (dart.library.js_interop) 'platform_io_web.dart';
 import 'settings/group_settings_cubit.dart';
@@ -30,6 +31,12 @@ part 'invite/invite_view.dart';
 part 'settings/settings_view.dart';
 part 'settlement/settlement_view.dart';
 part 'onboarding.dart';
+
+BagatelleLocalizations _l10n(BuildContext context) =>
+    BagatelleLocalizations.of(context) ??
+    lookupBagatelleLocalizations(
+      Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+    );
 
 /// Explicit platform intents, replaceable by an in-memory port for widget tests.
 class GroupIo {
@@ -194,6 +201,7 @@ class GroupScreen extends StatefulWidget {
     this.onActivateTab,
     this.activationError,
     this.io,
+    this.onLocaleChanged,
   });
 
   final GroupWorkspace workspace;
@@ -207,6 +215,7 @@ class GroupScreen extends StatefulWidget {
   final Future<void> Function()? onActivateTab;
   final String? activationError;
   final GroupIo? io;
+  final ValueChanged<Locale?>? onLocaleChanged;
 
   @override
   State<GroupScreen> createState() => _GroupScreenState();
@@ -224,7 +233,12 @@ typedef _GroupData = ({
 });
 
 class _GroupScreenState extends State<GroupScreen> {
-  late final _settings = GroupSettingsCubit(widget.workspace);
+  late final _settings = GroupSettingsCubit(
+    widget.workspace,
+    onLanguageChanged: (code) =>
+        widget.onLocaleChanged?.call(code == null ? null : Locale(code)),
+  );
+  BagatelleLocalizations get _t => _l10n(context);
   late final _balance = BalancesCubit(Pocket.sats);
   late final StreamSubscription<GroupId> _changes;
   GroupWorkspace get workspace => widget.workspace;
@@ -343,7 +357,7 @@ class _GroupScreenState extends State<GroupScreen> {
       }
     } on Object {
       if (!mounted) return;
-      _message = 'Invitation invalide ou incompatible avec cet espace.';
+      _message = _t.invalidInvitation;
     }
     await _refresh();
     if (!mounted || widget.readOnly) return;
@@ -568,11 +582,6 @@ class _GroupScreenState extends State<GroupScreen> {
     super.dispose();
   }
 
-  static const _insecureNotice =
-      'Aperçu HTTP non sécurisé : utilisez le lien HTTPS (ou l’APK) pour la persistance, l’export .bagatelle et la synchro.';
-  static const _readOnlyNotice =
-      'Onglet en lecture seule (un autre onglet Bagatelle est ouvert)';
-
   void _feedback(
     String? text, {
     String? actionLabel,
@@ -606,8 +615,8 @@ class _GroupScreenState extends State<GroupScreen> {
     _pendingVoidTarget = (groupId, rootOpId);
     _pendingVoidTimer = Timer(_voidUndoWindow, _flushPendingVoid);
     _feedback(
-      'Dépense supprimée.',
-      actionLabel: 'Annuler',
+      _t.expenseDeleted,
+      actionLabel: _t.undoAction,
       duration: _voidUndoWindow,
       onAction: _cancelPendingVoid,
     );
@@ -629,7 +638,7 @@ class _GroupScreenState extends State<GroupScreen> {
       await workspace.append(groupId, OpVoided(targetOpId: rootOpId));
     } on Object {
       _change(() => _pendingVoidedExpenses.remove(rootOpId));
-      _feedback('Action impossible. Vérifiez les données ou réessayez.');
+      _feedback(_t.actionFailed);
       return;
     }
     _change(() => _pendingVoidedExpenses.remove(rootOpId));
@@ -647,7 +656,7 @@ class _GroupScreenState extends State<GroupScreen> {
         _feedback(done);
       }
     } on Object {
-      _feedback('Action impossible. Vérifiez les données ou réessayez.');
+      _feedback(_t.actionFailed);
     }
   }
 
@@ -659,12 +668,13 @@ class _GroupScreenState extends State<GroupScreen> {
       // Unavailable or denied clipboard access still allows manual input.
     }
     if (!context.mounted) return null;
+    final t = _l10n(context);
     return _sheet<String>(
       context,
       (_) => _TextForm(
-        heading: 'Coller manuellement',
+        heading: t.pasteManually,
         label: label,
-        action: 'Utiliser',
+        action: t.useAction,
         autofocus: true,
       ),
     );
@@ -685,6 +695,9 @@ class _GroupScreenState extends State<GroupScreen> {
         builder: (context, settings) => KitTheme(
           brightness: settings.brightness,
           bitcoinUnit: settings.bitcoinUnit,
+          strings: KitStrings.forLocale(
+            Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+          ),
           child: Builder(
             builder: (context) {
               final type = KitTheme.typeOf(context);
@@ -755,9 +768,13 @@ class _GroupScreenState extends State<GroupScreen> {
         builder: (context, settings) => KitTheme(
           brightness: settings.brightness,
           bitcoinUnit: settings.bitcoinUnit,
+          strings: KitStrings.forLocale(
+            Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
+          ),
           child: Builder(
             builder: (context) {
               final type = KitTheme.typeOf(context);
+              final t = _l10n(context);
               final data = _data;
               return ColoredBox(
                 color: type.colors.field,
@@ -770,32 +787,30 @@ class _GroupScreenState extends State<GroupScreen> {
                         Column(
                           children: [
                             if (widget.readOnly) ...[
-                              _note(_readOnlyNotice),
+                              _note(t.readOnlyNotice),
                               if (widget.onActivateTab case final activate?)
                                 KitTextControl(
-                                  'Activer cet onglet',
+                                  t.activateTab,
                                   onTap: activate,
                                 ),
                               if (widget.activationError case final error?)
                                 _note(error),
                             ] else if (widget.insecureBrowser) ...[
-                              if (_message != _insecureNotice)
-                                _note(_insecureNotice),
+                              if (_message != t.insecureBrowserNotice)
+                                _note(t.insecureBrowserNotice),
                             ] else if (workspace.temporary)
-                              _note(
-                                'Session temporaire : les données ne seront pas conservées après la fermeture.',
-                              ),
+                              _note(t.temporarySessionNotice),
                             if (!widget.readOnly &&
                                 data != null &&
                                 data.lostClaim)
                               KitTextControl(
-                                'Place déjà réclamée — choisir ou demander une place',
+                                t.lostClaimNotice,
                                 onTap: () =>
                                     unawaited(_claimSheet(context, data)),
                               ),
                             Expanded(
                               child: _loading
-                                  ? const Center(child: Text('Chargement…'))
+                                  ? Center(child: Text(t.loading))
                                   : data == null
                                   ? _welcome(context)
                                   : _active(context, data),
@@ -835,9 +850,7 @@ class _GroupScreenState extends State<GroupScreen> {
             } else if (!widget.readOnly) {
               unawaited(_claimSheet(context, data, addExpenseAfter: true));
             } else {
-              _feedback(
-                '$_readOnlyNotice. Active cet onglet pour ajouter une dépense.',
-              );
+              _feedback(_l10n(context).readOnlyAddExpense);
             }
           },
           onOpenGroups: () => unawaited(_switcher(context)),

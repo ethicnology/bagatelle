@@ -1,10 +1,12 @@
 import 'package:bloc/bloc.dart';
+import 'package:flutter/widgets.dart';
 import 'package:kit/kit.dart';
 import 'package:ledger/ledger.dart';
 import 'package:pay/pay.dart';
 import 'package:primitives/primitives.dart';
 
 import '../amounts.dart';
+import '../l10n/app_localizations.dart';
 import '../workspace.dart';
 
 typedef SettlementDraft = ({
@@ -20,21 +22,26 @@ typedef SettlementDraft = ({
 });
 
 final class SettlementCubit extends Cubit<SettlementDraft> {
-  SettlementCubit(this.workspace, this.group)
-    : super((
-        rate: null,
-        bitcoin: false,
-        busy: false,
-        recorded: false,
-        overpaymentConfirmed: false,
-        suggestedAmount: null,
-        status: null,
-        warning: null,
-        expectedPaymentHashHex: null,
-      ));
+  SettlementCubit(
+    this.workspace,
+    this.group, {
+    BagatelleLocalizations? l10n,
+  }) : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
+       super((
+         rate: null,
+         bitcoin: false,
+         busy: false,
+         recorded: false,
+         overpaymentConfirmed: false,
+         suggestedAmount: null,
+         status: null,
+         warning: null,
+         expectedPaymentHashHex: null,
+       ));
 
   final GroupWorkspace workspace;
   final GroupId group;
+  final BagatelleLocalizations _l10n;
 
   void _update({
     RateSnapshot? rate,
@@ -89,7 +96,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     } on Object {
       // Offline quotes cannot discharge fiat debt at a finalized rate.
     }
-    if (state.bitcoin) _update(status: 'Taux actuel indisponible.');
+    if (state.bitcoin) _update(status: _l10n.currentRateUnavailable);
   }
 
   void inspectEvidence(KitEvidenceInput? input) {
@@ -102,17 +109,17 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       return;
     }
     try {
-      final evidence = lightning(input.text, workspace.clock());
+      final evidence = lightning(input.text, workspace.clock(), l10n: _l10n);
       _update(
         // Only a reference entered on this sheet belongs to this settlement.
         expectedPaymentHashHex: evidence.paymentHash,
         status: evidence.hasMatchingPreimage
-            ? verificationLabel(VerificationStatus.preimageVerified)
-            : 'Hash de paiement : référence non vérifiée.',
+            ? verificationLabel(VerificationStatus.preimageVerified, _l10n)
+            : _l10n.paymentHashUnverified,
       );
     } on FormatException catch (e) {
       _update(
-        status: e.message.isEmpty ? 'Preuve Lightning invalide.' : e.message,
+        status: e.message.isEmpty ? _l10n.invalidLightningProof : e.message,
       );
     }
   }
@@ -161,7 +168,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     final suggested = state.suggestedAmount ?? transfer.amount;
     final confirmed = state.overpaymentConfirmed;
     if (amount > suggested && !confirmed) {
-      _update(status: 'Confirme le sur-paiement avant d’enregistrer.');
+      _update(status: _l10n.confirmOverpayment);
       return false;
     }
     _update(busy: true);
@@ -170,9 +177,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     try {
       final me = await workspace.currentMember(group);
       if (me != transfer.debtorId && me != transfer.creditorId) {
-        throw const FormatException(
-          'Seules les deux parties peuvent noter ce règlement.',
-        );
+        throw FormatException(_l10n.onlySettlementParties);
       }
       final projection = await workspace.project(group);
       final request = openRequest(projection, transfer)?.request;
@@ -190,9 +195,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       )) {
         switch (kind) {
           case KitEvidenceKind.lightning:
-            evidence = lightning(text, workspace.clock());
+            evidence = lightning(text, workspace.clock(), l10n: _l10n);
           case KitEvidenceKind.onChainReference:
-            final ref = onChain(text);
+            final ref = onChain(text, l10n: _l10n);
             final canonical =
                 '${ref.txid}${ref.vout == null ? '' : ':${ref.vout}'}';
             if (shareTxid) {
@@ -249,14 +254,14 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         busy: false,
         suggestedAmount: e.owed,
         overpaymentConfirmed: false,
-        status: 'Le montant dû a changé. Confirme le sur-paiement.',
+        status: _l10n.debtChangedConfirmOverpayment,
       );
       return false;
     } on FormatException catch (e) {
       _update(busy: false, status: e.message);
       return false;
     } on Object {
-      _update(busy: false, status: 'Impossible d’enregistrer le règlement.');
+      _update(busy: false, status: _l10n.settlementSaveError);
       return false;
     }
     await _finishRecording(op.opId, local);
@@ -274,7 +279,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         try {
           await workspace.storePrivateReference(group, opId, local);
         } on Object {
-          warning = 'Règlement enregistré sans la référence privée.';
+          warning = _l10n.settlementSavedWithoutPrivateRef;
         }
       }
     }
@@ -303,27 +308,28 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   );
 }
 
-WireLightningEvidence lightning(String text, DateTime now) {
+WireLightningEvidence lightning(
+  String text,
+  DateTime now, {
+  BagatelleLocalizations? l10n,
+}) {
+  final t = l10n ?? lookupBagatelleLocalizations(const Locale('fr'));
   final parts = text.trim().split(RegExp(r'\s+'));
   if (parts.length > 2) {
-    throw const FormatException(
-      'Saisissez le hash ou BOLT11, puis la preimage.',
-    );
+    throw FormatException(t.lightningInputFormat);
   }
   final raw = parts.first.toLowerCase();
   final preimage = parts.length == 2 ? parts.last.toLowerCase() : null;
   final hex = RegExp(r'^[0-9a-f]{64}$');
   if (preimage != null && !hex.hasMatch(preimage)) {
-    throw const FormatException(
-      'La preimage doit contenir 64 caractères hexadécimaux.',
-    );
+    throw FormatException(t.preimageHexError);
   }
   var hash = raw;
   BigInt? amount;
   if (!hex.hasMatch(raw)) {
     final parsed = const Bolt11PasteExtractor().extract(raw, now: now);
     if (parsed.paymentHash == null) {
-      throw const FormatException('Facture Lightning invalide.');
+      throw FormatException(t.invalidLightningInvoice);
     }
     hash = parsed.paymentHash!;
     amount = parsed.amountMsat;
@@ -334,17 +340,18 @@ WireLightningEvidence lightning(String text, DateTime now) {
     amountMsat: amount,
   );
   if (preimage != null && !evidence.hasMatchingPreimage) {
-    throw const FormatException('La preimage ne correspond pas à la facture.');
+    throw FormatException(t.preimageMismatch);
   }
   return evidence;
 }
 
-OnChainEvidence onChain(String text) {
+OnChainEvidence onChain(String text, {BagatelleLocalizations? l10n}) {
+  final t = l10n ?? lookupBagatelleLocalizations(const Locale('fr'));
   final parts = text.trim().toLowerCase().split(':');
   final vout = parts.length == 2 ? int.tryParse(parts[1]) : null;
   if (parts.length > 2 ||
       (parts.length == 2 && (vout == null || vout < 0 || vout > 0xffffffff))) {
-    throw const FormatException('Référence on-chain invalide.');
+    throw FormatException(t.invalidOnchainReference);
   }
   return OnChainEvidence(
     network: BitcoinNetwork.mainnet,

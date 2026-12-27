@@ -1,32 +1,88 @@
 part of '../group_screen.dart';
 
 extension _SettingsView on _GroupScreenState {
-  Future<void> _settingsSheet(BuildContext context, _GroupData data) async {
-    final group = data.local.groupId;
+  String _languageName(BagatelleLocalizations t, String? code) =>
+      switch (code) {
+        'fr' => t.languageFrench,
+        'es' => t.languageSpanish,
+        'ru' => t.languageRussian,
+        'uk' => t.languageUkrainian,
+        'hy' => t.languageArmenian,
+        'en' => t.languageEnglish,
+        _ => t.languageSystem,
+      };
+
+  Future<void> _languageSheet(BuildContext context) async {
+    final t = _l10n(context);
+    final options = <(String?, String)>[
+      (null, t.languageSystem),
+      ('fr', t.languageFrench),
+      ('es', t.languageSpanish),
+      ('ru', t.languageRussian),
+      ('uk', t.languageUkrainian),
+      ('hy', t.languageArmenian),
+      ('en', t.languageEnglish),
+    ];
     await _listSheet<void>(
       context,
-      'Réglages',
+      t.language,
+      (sheet) => [
+        for (final (code, label) in options)
+          KitTextControl(
+            label,
+            primary: _settings.state.languageCode == code,
+            onTap: () {
+              _settings.setLanguageCode(code);
+              Navigator.pop(sheet);
+            },
+          ),
+      ],
+    );
+  }
+
+  Future<void> _settingsSheet(BuildContext context, _GroupData data) async {
+    final group = data.local.groupId;
+    final t = _l10n(context);
+    await _listSheet<void>(
+      context,
+      t.settings,
       (sheet) => [
         StreamBuilder<GroupSettingsState>(
           stream: _settings.stream,
           initialData: _settings.state,
           builder: (context, snapshot) {
             final current = snapshot.data ?? _settings.state;
+            final st = _l10n(context);
+            final unitName = current.bitcoinUnit == BitcoinUnit.btc
+                ? 'BTC'
+                : 'sats';
+            final langName = _languageName(st, current.languageCode);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 KitTextControl(
                   current.brightness == KitBrightness.oled
-                      ? 'Activer Bauhaus Paper'
-                      : 'Activer OLED',
+                      ? st.enableBauhausPaper
+                      : st.enableOled,
                   onTap: _settings.toggleTheme,
                 ),
                 KitTextControl(
-                  'Unité Bitcoin',
-                  label:
-                      'Unité Bitcoin : ${current.bitcoinUnit == BitcoinUnit.btc ? 'BTC' : 'sats'}',
+                  st.bitcoinUnit,
+                  label: st.bitcoinUnitValue(unitName),
                   trailing: const KitPocketLabel(KitPocket.sats),
                   onTap: _settings.toggleBitcoinUnit,
+                ),
+                KitTextControl(
+                  st.language,
+                  label: '${st.language} : $langName',
+                  trailing: Text(
+                    langName,
+                    style: KitTheme.typeOf(context).caption,
+                  ),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    unawaited(_languageSheet(context));
+                  },
                 ),
               ],
             );
@@ -35,14 +91,14 @@ extension _SettingsView on _GroupScreenState {
         KitDurabilityPill(state: data.durability),
         if (_canWrite)
           KitTextControl(
-            'Participants (ajouter / renommer)',
+            t.participantsAddRename,
             onTap: () {
               Navigator.pop(sheet);
               unawaited(_participantSettings(context, data));
             },
           ),
         KitTextControl(
-          'Inviter des amis',
+          t.inviteFriends,
           onTap: () {
             Navigator.pop(sheet);
             unawaited(_inviteSheet(context, data, _expensesPocket!));
@@ -50,61 +106,58 @@ extension _SettingsView on _GroupScreenState {
         ),
         if (_timeTravel(data) case final card?) ...[
           KitTextControl(
-            'Et si gardé en BTC',
-            label: 'Et si gardé en bitcoin ?',
+            t.timeTravelShort,
+            label: t.timeTravelQuestion,
             trailing: const KitBitcoinGlyph(fontSize: 18),
             onTap: () {
               Navigator.pop(sheet);
               unawaited(
-                _listSheet<void>(
-                  context,
-                  'Et si gardé en bitcoin ?',
-                  (_) => [card],
-                ),
+                _listSheet<void>(context, t.timeTravelQuestion, (_) => [card]),
               );
             },
           ),
         ],
         KitTextControl(
-          'Avancé : Relais & Clés',
+          t.advancedRelaysKeys,
           onTap: () {
             Navigator.pop(sheet);
             unawaited(_advancedSettings(context, group));
           },
         ),
         KitTextControl(
-          'Synchroniser',
+          t.synchronize,
           onTap: () {
             Navigator.pop(sheet);
             if (widget.insecureBrowser) {
-              _feedback(_GroupScreenState._insecureNotice);
+              _feedback(_t.insecureBrowserNotice);
               return;
             }
             unawaited(
               _act(() async {
                 final relayUrls = await workspace.relays(group);
                 final result = await workspace.synchronize(group, force: true);
+                final lt = _t;
                 _feedback(
                   relayUrls.isEmpty
-                      ? 'Aucun relais configuré.'
-                      : 'Synchronisation : ${switch (result.name) {
-                          'advertised' => 'publication acceptée',
-                          'deferred' => 'publication différée',
-                          'noRelayAccepted' => 'aucun relais n’a accepté la publication',
-                          _ => 'à jour',
-                        }}.',
+                      ? lt.noRelaysConfigured
+                      : lt.syncStatus(switch (result.name) {
+                          'advertised' => lt.syncAccepted,
+                          'deferred' => lt.syncDeferred,
+                          'noRelayAccepted' => lt.syncRejected,
+                          _ => lt.syncUpToDate,
+                        }),
                 );
               }),
             );
           },
         ),
         KitTextControl(
-          'Exporter .bagatelle',
+          t.exportBackup,
           onTap: () {
             final origin = _shareOrigin(sheet);
             Navigator.pop(sheet);
             if (widget.insecureBrowser) {
-              _feedback(_GroupScreenState._insecureNotice);
+              _feedback(_t.insecureBrowserNotice);
               return;
             }
             unawaited(
@@ -113,14 +166,14 @@ extension _SettingsView on _GroupScreenState {
                 if (await io.saveBackup(backup.bytes, origin)) {
                   await _settings.markSaved(group, backup.frontier);
                   await _refresh();
-                  _feedback('Sauvegarde .bagatelle exportée.');
+                  _feedback(_t.backupExported);
                 }
               }),
             );
           },
         ),
         KitTextControl(
-          'Importer .bagatelle',
+          t.importBackup,
           onTap: () {
             Navigator.pop(sheet);
             unawaited(
@@ -128,7 +181,7 @@ extension _SettingsView on _GroupScreenState {
                 final bytes = await io.openBackup();
                 if (bytes != null) {
                   await _settings.merge(group, bytes);
-                  _feedback('Sauvegarde fusionnée.');
+                  _feedback(_t.backupMerged);
                 }
               }),
             );
@@ -142,18 +195,19 @@ extension _SettingsView on _GroupScreenState {
     BuildContext context,
     _GroupData data,
   ) async {
+    final t = _l10n(context);
     final member = await _listSheet<Object>(
       context,
-      'Participants',
+      t.participantsLabel,
       (sheet) => [
         KitTextControl(
-          '+ Ajouter un participant',
+          t.addParticipantButton,
           primary: true,
           onTap: () => Navigator.pop(sheet, 'add'),
         ),
         for (final id in data.projection.members.keys)
           KitTextControl(
-            'Renommer ${_name(id)}',
+            t.renameParticipant(_name(id)),
             onTap: () => Navigator.pop(sheet, id),
           ),
       ],
@@ -163,11 +217,11 @@ extension _SettingsView on _GroupScreenState {
       context,
       (_) => _TextForm(
         heading: member == 'add'
-            ? 'Ajouter un participant'
-            : 'Renommer le participant',
-        label: 'Prénom',
+            ? t.addParticipantLabel
+            : t.renameParticipantTitle,
+        label: t.firstNameLabel,
         initial: member is MemberId ? _name(member) : '',
-        action: 'Enregistrer',
+        action: t.saveAction,
         autofocus: true,
       ),
     );
@@ -181,25 +235,26 @@ extension _SettingsView on _GroupScreenState {
           await workspace.addOpenMember(group, name);
         }
       },
-      done: member is MemberId ? 'Participant renommé.' : 'Participant ajouté.',
+      done: member is MemberId ? _t.participantRenamed : _t.participantAdded,
     );
   }
 
   Future<void> _advancedSettings(BuildContext context, GroupId group) async {
+    final t = _l10n(context);
     final action = await _listSheet<String>(
       context,
-      'Relais & Clés',
+      t.relaysAndKeys,
       (sheet) => [
         KitTextControl(
-          'Relais Nostr',
+          t.nostrRelays,
           onTap: () => Navigator.pop(sheet, 'relays'),
         ),
         KitTextControl(
-          'Clé publique de ma place',
+          t.mySeatPublicKey,
           onTap: () => Navigator.pop(sheet, 'key'),
         ),
         KitTextControl(
-          'Autoriser une place',
+          t.authorizeSeat,
           onTap: () => Navigator.pop(sheet, 'authorize'),
         ),
       ],
@@ -215,18 +270,19 @@ extension _SettingsView on _GroupScreenState {
           if (member == null) throw StateError('Select a member first');
           final key = await workspace.memberPublicKey(group, member);
           await io.copy('${member.value} $key');
-        }, done: 'Clé publique copiée.');
+        }, done: _t.publicKeyCopied);
       case 'authorize':
         await _authorizeSheet(context, group);
     }
   }
 
   Future<void> _authorizeSheet(BuildContext context, GroupId group) async {
+    final t = _l10n(context);
     final value = await _textSheet(
       context,
-      'Autoriser une place',
-      'Identifiant m0… et clé publique',
-      'Autoriser',
+      t.authorizeSeat,
+      t.memberIdPublicKeyLabel,
+      t.authorizeAction,
     );
     if (value == null) return;
     await _act(() async {
@@ -240,7 +296,7 @@ extension _SettingsView on _GroupScreenState {
         parts[1],
         displayName: parts.length == 2 ? null : parts.skip(2).join(' '),
       );
-    }, done: 'Place autorisée.');
+    }, done: _t.seatAuthorized);
   }
 
   Future<void> _relaySheet(
@@ -258,7 +314,7 @@ extension _SettingsView on _GroupScreenState {
     );
     if (saved != true) return;
     await _refresh();
-    _feedback('Relais enregistrés.');
+    _feedback(_t.relaysSaved);
   }
 }
 
@@ -279,6 +335,7 @@ class _RelayFormState extends State<_RelayForm> {
   bool _saving = false;
 
   Future<void> _submit() async {
+    final t = _l10n(context);
     setState(() {
       _saving = true;
       _error = null;
@@ -292,13 +349,12 @@ class _RelayFormState extends State<_RelayForm> {
     } on FormatException {
       if (mounted) {
         setState(() {
-          _error =
-              'Saisissez jusqu’à huit adresses de relais valides en wss://.';
+          _error = t.relayValidationError;
         });
       }
     } on Object {
       if (mounted) {
-        setState(() => _error = 'Impossible d’enregistrer les relais.');
+        setState(() => _error = t.relaySaveError);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -312,38 +368,41 @@ class _RelayFormState extends State<_RelayForm> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          KitSheetHeader(
-            title: 'Relais Nostr',
-            onDismiss: () => Navigator.pop(context),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: KitTextInput(
-              controller: _controller,
-              label: 'Adresses wss:// séparées par des virgules',
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
+  Widget build(BuildContext context) {
+    final t = _l10n(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KitSheetHeader(
+              title: t.nostrRelays,
+              onDismiss: () => Navigator.pop(context),
             ),
-          ),
-          if (_error case final error?)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Semantics(liveRegion: true, child: Text(error)),
+              padding: const EdgeInsets.all(16),
+              child: KitTextInput(
+                controller: _controller,
+                label: t.relayAddressesLabel,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+              ),
             ),
-          KitTextControl(
-            'Enregistrer les relais',
-            primary: true,
-            onTap: _saving ? null : () => unawaited(_submit()),
-          ),
-        ],
+            if (_error case final error?)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Semantics(liveRegion: true, child: Text(error)),
+              ),
+            KitTextControl(
+              t.saveRelays,
+              primary: true,
+              onTap: _saving ? null : () => unawaited(_submit()),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

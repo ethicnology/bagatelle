@@ -8,36 +8,46 @@ import 'package:sync/sync.dart';
 
 import '../workspace.dart';
 
+const _supportedLanguageCodes = {'fr', 'es', 'ru', 'uk', 'hy', 'en'};
+
 final class GroupSettingsState {
   const GroupSettingsState({
     this.brightness = KitBrightness.oled,
     this.bitcoinUnit = BitcoinUnit.sats,
+    this.languageCode,
   });
 
   final KitBrightness brightness;
   final BitcoinUnit bitcoinUnit;
+  final String? languageCode;
 
   GroupSettingsState copyWith({
     KitBrightness? brightness,
     BitcoinUnit? bitcoinUnit,
+    String? languageCode,
+    bool clearLanguage = false,
   }) => GroupSettingsState(
     brightness: brightness ?? this.brightness,
     bitcoinUnit: bitcoinUnit ?? this.bitcoinUnit,
+    languageCode: clearLanguage ? null : (languageCode ?? this.languageCode),
   );
 
   @override
   bool operator ==(Object other) =>
       other is GroupSettingsState &&
       other.brightness == brightness &&
-      other.bitcoinUnit == bitcoinUnit;
+      other.bitcoinUnit == bitcoinUnit &&
+      other.languageCode == languageCode;
 
   @override
-  int get hashCode => Object.hash(brightness, bitcoinUnit);
+  int get hashCode => Object.hash(brightness, bitcoinUnit, languageCode);
 }
 
 final class GroupSettingsCubit extends Cubit<GroupSettingsState> {
-  GroupSettingsCubit(this.workspace) : super(const GroupSettingsState());
+  GroupSettingsCubit(this.workspace, {this.onLanguageChanged})
+    : super(const GroupSettingsState());
   final GroupWorkspace workspace;
+  final void Function(String? languageCode)? onLanguageChanged;
 
   Future<void> loadPreferences() async {
     final prefs = await workspace.readUiPreferences();
@@ -48,7 +58,21 @@ final class GroupSettingsCubit extends Cubit<GroupSettingsState> {
     final bitcoinUnit = prefs['bitcoinUnit'] == BitcoinUnit.btc.name
         ? BitcoinUnit.btc
         : BitcoinUnit.sats;
-    emit(GroupSettingsState(brightness: brightness, bitcoinUnit: bitcoinUnit));
+    final rawLang = prefs['languageCode'];
+    final languageCode =
+        rawLang != null && _supportedLanguageCodes.contains(rawLang)
+        ? rawLang
+        : null;
+    emit(
+      GroupSettingsState(
+        brightness: brightness,
+        bitcoinUnit: bitcoinUnit,
+        languageCode: languageCode,
+      ),
+    );
+    if (languageCode != null) {
+      onLanguageChanged?.call(languageCode);
+    }
   }
 
   void _persist(GroupSettingsState next) {
@@ -56,6 +80,7 @@ final class GroupSettingsCubit extends Cubit<GroupSettingsState> {
       workspace.saveUiPreferences(
         brightness: next.brightness.name,
         bitcoinUnit: next.bitcoinUnit.name,
+        languageCode: next.languageCode,
       ),
     );
   }
@@ -79,6 +104,20 @@ final class GroupSettingsCubit extends Cubit<GroupSettingsState> {
     final next = state.copyWith(bitcoinUnit: unit);
     emit(next);
     _persist(next);
+  }
+
+  void setLanguageCode(String? code) {
+    final normalized = code != null && _supportedLanguageCodes.contains(code)
+        ? code
+        : null;
+    if (state.languageCode == normalized) return;
+    final next = state.copyWith(
+      languageCode: normalized,
+      clearLanguage: normalized == null,
+    );
+    emit(next);
+    _persist(next);
+    onLanguageChanged?.call(normalized);
   }
 
   Future<PublishResult> synchronize(GroupId group, List<Uri> relays) async {

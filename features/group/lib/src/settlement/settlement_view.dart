@@ -6,6 +6,7 @@ extension _SettlementView on _GroupScreenState {
     _GroupData data,
     SuggestedTransfer transfer,
   ) {
+    final t = _l10n(context);
     final request = SettlementCubit.openRequest(data.projection, transfer);
     final party =
         data.me == transfer.creditorId || data.me == transfer.debtorId;
@@ -20,10 +21,10 @@ extension _SettlementView on _GroupScreenState {
       to: _name(transfer.creditorId),
       amount: kitAmount(transfer.amount, transfer.pocket),
       viewerIsPayer: party ? data.me == transfer.debtorId : null,
-      recordLabel: 'Détails / Bitcoin',
+      recordLabel: t.settlementDetailsBitcoin,
       quickMarkPaidLabel: _quickWrites.contains(quickKey)
-          ? 'Enregistrement…'
-          : 'Marquer comme payé',
+          ? t.recordingPayment
+          : t.markAsPaid,
       onQuickMarkPaid: _canWrite && party
           ? () => unawaited(
               _quickWrite(
@@ -46,7 +47,7 @@ extension _SettlementView on _GroupScreenState {
                     );
                   }
                 },
-                'Remboursement enregistré',
+                t.repaymentRecorded,
                 optimistic: (data.projection, transfer),
               ),
             )
@@ -57,13 +58,17 @@ extension _SettlementView on _GroupScreenState {
       onRequest: _canWrite && data.me == transfer.creditorId && request == null
           ? () => unawaited(
               _act(() async {
-                final cubit = SettlementCubit(workspace, data.local.groupId);
+                final cubit = SettlementCubit(
+                  workspace,
+                  data.local.groupId,
+                  l10n: _t,
+                );
                 try {
                   await cubit.request(transfer);
                 } finally {
                   await cubit.close();
                 }
-              }, done: 'Demande enregistrée · les soldes n’ont pas changé.'),
+              }, done: t.requestRecordedNoBalanceChange),
             )
           : null,
       onRecord: _canWrite && party
@@ -73,10 +78,16 @@ extension _SettlementView on _GroupScreenState {
           ? () => unawaited(
               _act(
                 () => io.copy(
-                  '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)} : '
-                  '${kitAmount(request.remainingAmount, transfer.pocket).plainTextFor(_settings.state.bitcoinUnit)} à régler hors Bagatelle.',
+                  t.settlementReminder(
+                    _name(transfer.debtorId),
+                    _name(transfer.creditorId),
+                    kitAmount(
+                      request.remainingAmount,
+                      transfer.pocket,
+                    ).plainTextFor(_settings.state.bitcoinUnit),
+                  ),
                 ),
-                done: 'Rappel copié.',
+                done: t.reminderCopied,
               ),
             )
           : null,
@@ -94,7 +105,7 @@ extension _SettlementView on _GroupScreenState {
     _change(() {
       if (optimistic != null) _pendingTransfers[key] = optimistic;
     });
-    final cubit = SettlementCubit(workspace, group);
+    final cubit = SettlementCubit(workspace, group, l10n: _t);
     try {
       await action(cubit);
       if (mounted && _group == group) {
@@ -103,7 +114,7 @@ extension _SettlementView on _GroupScreenState {
       }
     } on Object {
       if (mounted && _group == group) {
-        _feedback('Le règlement a changé ou n’a pas pu être enregistré.');
+        _feedback(_t.settlementChangedError);
       }
     } finally {
       await cubit.close();
@@ -118,7 +129,11 @@ extension _SettlementView on _GroupScreenState {
     SuggestedTransfer transfer,
   ) async {
     _feedback(null);
-    final cubit = SettlementCubit(workspace, data.local.groupId);
+    final cubit = SettlementCubit(
+      workspace,
+      data.local.groupId,
+      l10n: _l10n(context),
+    );
     try {
       final message = await _sheet<String>(
         context,
@@ -158,18 +173,19 @@ extension _SettlementView on _GroupScreenState {
         item.isPosted &&
         item.contestReasonCode == null &&
         item.verificationStatus != VerificationStatus.payeeConfirmed;
+    final t = _l10n(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         KitTextControl(
           '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · ',
           amount: kitAmount(item.record.amountDischarged, item.record.pocket),
-          amountSuffix: ' · ${_settlementStatus(item)}',
+          amountSuffix: ' · ${_settlementStatus(item, t)}',
           onTap: () => unawaited(_settlementDetails(context, data, item)),
         ),
         if (canConfirm)
           KitTextControl(
-            'Confirmer réception',
+            t.confirmReceiptAction,
             onTap: _quickWrites.contains(key)
                 ? null
                 : () => unawaited(
@@ -177,7 +193,7 @@ extension _SettlementView on _GroupScreenState {
                       key,
                       data.local.groupId,
                       (cubit) => cubit.confirm(item),
-                      'Réception confirmée',
+                      t.receiptConfirmed,
                     ),
                   ),
           ),
@@ -190,6 +206,7 @@ extension _SettlementView on _GroupScreenState {
     _GroupData data,
     ProjectedSettlement item,
   ) async {
+    final t = _l10n(context);
     final me = data.projection.members[data.me]?.authorXOnlyPubkeyHex;
     final mine = me == item.op.authorXOnlyPubkeyHex;
     // _GroupData.me was verified against the projected author binding.
@@ -207,16 +224,15 @@ extension _SettlementView on _GroupScreenState {
         data.ops[item.op.opId]?.openings[CommitmentFieldId.externalRef]?.value;
     final action = await _listSheet<String>(
       context,
-      'Règlement',
+      t.settlement,
       (sheet) => [
-        Text(_settlementStatus(item)),
-        if (contested && !hasProof)
-          const Text('À retirer puis recréer avec preuve'),
+        Text(_settlementStatus(item, t)),
+        if (contested && !hasProof) Text(t.recreateWithProof),
         _SheetLoad<String?>(
           load: () =>
               workspace.privateReference(data.local.groupId, item.op.opId),
-          loading: 'Chargement de la référence…',
-          error: 'Impossible de lire la référence locale.',
+          loading: t.loadingReference,
+          error: t.localReferenceReadError,
           ready: (localRef) => switch (localRef ?? publicRef) {
             final ref? => SelectableText(ref),
             null => const SizedBox.shrink(),
@@ -224,23 +240,23 @@ extension _SettlementView on _GroupScreenState {
         ),
         if (_canWrite && active && counterparty && (!contested || hasProof))
           KitTextControl(
-            'Confirmer réception',
+            t.confirmReceiptAction,
             onTap: () => Navigator.pop(sheet, 'confirm'),
           ),
         if (_canWrite && active && counterparty && !contested)
           KitTextControl(
-            'Contester',
+            t.contestAction,
             onTap: () => Navigator.pop(sheet, 'contest'),
           ),
         if (_canWrite && active && mine)
           KitTextControl(
-            'Retirer',
+            t.withdrawAction,
             onTap: () => Navigator.pop(sheet, 'withdraw'),
           ),
       ],
     );
     if (action == null) return;
-    final cubit = SettlementCubit(workspace, data.local.groupId);
+    final cubit = SettlementCubit(workspace, data.local.groupId, l10n: _t);
     try {
       await _act(
         () => switch (action) {
@@ -255,10 +271,12 @@ extension _SettlementView on _GroupScreenState {
   }
 }
 
-String _settlementStatus(ProjectedSettlement item) =>
-    !item.isPosted && item.contestReasonCode == null
-    ? 'Retiré'
-    : verificationLabel(item.verificationStatus);
+String _settlementStatus(
+  ProjectedSettlement item,
+  BagatelleLocalizations l10n,
+) => !item.isPosted && item.contestReasonCode == null
+    ? l10n.settlementWithdrawn
+    : verificationLabel(item.verificationStatus, l10n);
 
 class _SettlementForm extends StatefulWidget {
   const _SettlementForm({
@@ -355,7 +373,7 @@ class _SettlementFormState extends State<_SettlementForm> {
                 if (context.mounted && ok) {
                   Navigator.pop(
                     context,
-                    widget.cubit.state.warning ?? 'Règlement enregistré.',
+                    widget.cubit.state.warning ?? _l10n(context).settlementRecorded,
                   );
                 }
               },
@@ -392,10 +410,10 @@ class _SettlementFormState extends State<_SettlementForm> {
                   (!isOverpayment || state.overpaymentConfirmed) &&
                   (!state.bitcoin || (sats != null && sats > BigInt.zero)),
               recordError: amount == null
-                  ? 'Saisis un montant valide.'
+                  ? _l10n(context).invalidAmount
                   : isOverpayment && !state.overpaymentConfirmed
-                  ? 'Confirme le sur-paiement avant d’enregistrer.'
-                  : 'Attends un taux de conversion valide.',
+                  ? _l10n(context).confirmOverpayment
+                  : _l10n(context).waitForValidRate,
             ),
           );
         },

@@ -1,9 +1,11 @@
 import 'package:bloc/bloc.dart';
+import 'package:flutter/widgets.dart';
 import 'package:kit/kit.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 
 import '../amounts.dart';
+import '../l10n/app_localizations.dart';
 import '../workspace.dart';
 
 typedef InvitePresentation = ({
@@ -13,9 +15,15 @@ typedef InvitePresentation = ({
 });
 
 final class InviteCubit extends Cubit<InvitePresentation?> {
-  InviteCubit(this.workspace, this.group) : super(null);
+  InviteCubit(
+    this.workspace,
+    this.group, {
+    BagatelleLocalizations? l10n,
+  }) : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
+       super(null);
   final GroupWorkspace workspace;
   final GroupId group;
+  final BagatelleLocalizations _l10n;
   int _selection = 0;
 
   Future<void> load(Pocket pocket, {MemberId? targetMemberId}) async {
@@ -33,7 +41,13 @@ final class InviteCubit extends Cubit<InvitePresentation?> {
     final projection = await workspace.project(group);
     final names = await workspace.names(group);
     final title = (await workspace.ledger.readLocalGroup(group))!.localTitle;
-    final summary = formatGroupSummary(title, pocket, projection, names);
+    final summary = formatGroupSummary(
+      title,
+      pocket,
+      projection,
+      names,
+      l10n: _l10n,
+    );
     if (!isClosed && selection == _selection) {
       emit((pass: pass, summary: summary, targetMemberId: targetMemberId));
     }
@@ -46,7 +60,9 @@ String formatGroupSummary(
   GroupProjection projection,
   Map<MemberId, String> names, {
   BitcoinUnit bitcoinUnit = BitcoinUnit.sats,
+  BagatelleLocalizations? l10n,
 }) {
+  final t = l10n ?? lookupBagatelleLocalizations(const Locale('fr'));
   // Users control local labels; omit pasted invite URLs from shareable text.
   String safe(String input) => input
       .replaceAll(
@@ -61,16 +77,23 @@ String formatGroupSummary(
   final transfers = projection.simplifyPocketDebts(pocket);
   return [
     safe(title),
-    'Total du groupe : ${kitAmount(total, pocket).plainTextFor(bitcoinUnit)}',
-    'Soldes :',
+    t.groupSummaryTotal(kitAmount(total, pocket).plainTextFor(bitcoinUnit)),
+    t.balancesHeading,
     for (final item
         in (projection.netBalancesByPocket[pocket] ??
                 const <MemberId, BigInt>{})
             .entries)
-      '${name(item.key)} : ${kitAmount(item.value, pocket, signed: true).plainTextFor(bitcoinUnit)}',
-    'Remboursements :',
-    if (transfers.isEmpty) 'Aucun remboursement à prévoir.',
+      t.summaryMemberBalance(
+        name(item.key),
+        kitAmount(item.value, pocket, signed: true).plainTextFor(bitcoinUnit),
+      ),
+    t.repaymentsHeading,
+    if (transfers.isEmpty) t.noRepaymentsPlanned,
     for (final item in transfers)
-      '${name(item.debtorId)} → ${name(item.creditorId)} : ${kitAmount(item.amount, pocket).plainTextFor(bitcoinUnit)}',
+      t.summaryRepayment(
+        name(item.debtorId),
+        name(item.creditorId),
+        kitAmount(item.amount, pocket).plainTextFor(bitcoinUnit),
+      ),
   ].join('\n');
 }

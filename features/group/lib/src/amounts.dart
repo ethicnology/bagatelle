@@ -1,5 +1,8 @@
+import 'package:flutter/widgets.dart';
 import 'package:kit/kit.dart';
 import 'package:primitives/primitives.dart';
+
+import 'l10n/app_localizations.dart';
 
 KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
   Currency.sats => KitPocket.sats,
@@ -76,10 +79,16 @@ String formatAmountDraft(
   return KitAmount(units, kitPocket(pocket)).raw;
 }
 
-String verificationLabel(VerificationStatus status) => switch (status) {
-  VerificationStatus.none => 'Sans preuve',
-  VerificationStatus.unverifiedRef => 'Référence non vérifiée',
-  VerificationStatus.preimageVerified => 'Préimage conforme à la facture',
-  VerificationStatus.payeeConfirmed => 'Réception confirmée',
-  VerificationStatus.contested => 'Paiement contesté',
-};
+String verificationLabel(
+  VerificationStatus status, [
+  BagatelleLocalizations? l10n,
+]) {
+  final t = l10n ?? lookupBagatelleLocalizations(const Locale('fr'));
+  return switch (status) {
+    VerificationStatus.none => t.verificationNoProof,
+    VerificationStatus.unverifiedRef => t.verificationUnverifiedRef,
+    VerificationStatus.preimageVerified => t.verificationPreimage,
+    VerificationStatus.payeeConfirmed => t.receiptConfirmed,
+    VerificationStatus.contested => t.verificationContested,
+  };
+}

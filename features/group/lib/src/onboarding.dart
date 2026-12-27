@@ -3,6 +3,7 @@ part of 'group_screen.dart';
 extension _Onboarding on _GroupScreenState {
   Widget _welcome(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final t = _l10n(context);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
@@ -10,8 +11,8 @@ extension _Onboarding on _GroupScreenState {
           shrinkWrap: true,
           padding: const EdgeInsets.all(24),
           children: [
-            Text('Bagatelle', style: type.style(44, weight: 800)),
-            const Text('Partagez les dépenses d’un séjour, sans compte.'),
+            Text(t.appTitle, style: type.style(44, weight: 800)),
+            Text(t.welcomeTagline),
             const SizedBox(height: 20),
             for (final group in _groups)
               KitTextControl(
@@ -20,17 +21,17 @@ extension _Onboarding on _GroupScreenState {
               ),
             if (!widget.readOnly) ...[
               KitTextControl(
-                '+ Créer un groupe',
+                t.createGroupButton,
                 primary: true,
                 onTap: () => unawaited(_createGroup(context)),
               ),
               KitTextControl(
-                'Rejoindre avec une invitation',
+                t.joinWithInvitation,
                 onTap: () => unawaited(_joinGroup(context)),
               ),
             ],
             if (widget.onPrototype case final open?)
-              KitTextControl('Découvrir le séjour Lisbonne', onTap: open),
+              KitTextControl(t.discoverLisbonDemo, onTap: open),
           ],
         ),
       ),
@@ -38,9 +39,10 @@ extension _Onboarding on _GroupScreenState {
   }
 
   Future<void> _switcher(BuildContext context) async {
+    final t = _l10n(context);
     final action = await _listSheet<Object>(
       context,
-      'Tous mes groupes',
+      t.allMyGroups,
       (sheet) => [
         for (final group in _groups)
           KitTextControl(
@@ -49,27 +51,27 @@ extension _Onboarding on _GroupScreenState {
           ),
         if (!widget.readOnly) ...[
           KitTextControl(
-            '+ Nouveau groupe',
+            t.newGroupButton,
             onTap: () => Navigator.pop(sheet, 'create'),
           ),
           KitTextControl(
-            'Rejoindre avec une invitation',
+            t.joinWithInvitation,
             onTap: () => Navigator.pop(sheet, 'join'),
           ),
         ],
         if (!widget.readOnly && _data != null)
           KitTextControl(
-            'Inviter des amis',
+            t.inviteFriends,
             onTap: () => Navigator.pop(sheet, 'invite'),
           ),
         if (widget.onPrototype != null)
           KitTextControl(
-            'Découvrir le séjour Lisbonne',
+            t.discoverLisbonDemo,
             onTap: () => Navigator.pop(sheet, 'demo'),
           ),
         if (widget.onExitPrototype != null)
           KitTextControl(
-            '← Quitter la démo',
+            t.exitDemo,
             onTap: () => Navigator.pop(sheet, 'exit-demo'),
           ),
       ],
@@ -106,12 +108,13 @@ extension _Onboarding on _GroupScreenState {
   }
 
   Future<void> _joinGroup(BuildContext context) async {
+    final t = _l10n(context);
     final fragment = await _textSheet(
       context,
-      'Rejoindre sans compte',
-      'Lien ou fragment d’invitation',
-      'Rejoindre',
-      emptyError: "Colle un lien d'invitation #bagatelle=… avant de continuer.",
+      t.joinWithoutAccount,
+      t.invitationInputLabel,
+      t.joinAction,
+      emptyError: t.invitationEmptyError,
     );
     if (fragment == null || !context.mounted) return;
     await _openInvite(context, fragment);
@@ -126,7 +129,7 @@ extension _Onboarding on _GroupScreenState {
         await _claimSheet(context, data);
       }
     } on Object {
-      _feedback('Invitation invalide ou incompatible avec cet espace.');
+      _feedback(_t.invalidInvitation);
     }
   }
 
@@ -149,10 +152,11 @@ extension _Onboarding on _GroupScreenState {
     _GroupData data,
     bool addExpenseAfter,
   ) async {
+    final t = _l10n(context);
     final group = data.local.groupId;
     final selected = await _listSheet<Object>(
       context,
-      'Qui êtes-vous ?',
+      t.whoAreYou,
       (sheet) => [
         StreamBuilder<GroupId>(
           stream: workspace.changes.where((id) => id == group),
@@ -180,9 +184,10 @@ extension _Onboarding on _GroupScreenState {
             await _expenseSheet(context, latest);
           }
         } else if (context.mounted) {
+          final lt = _l10n(context);
           _feedback(
-            'Identité confirmée.',
-            actionLabel: '+ Ajouter une dépense',
+            lt.identityConfirmed,
+            actionLabel: lt.addExpenseButton,
             onAction: () {
               _feedback(null);
               if (context.mounted) {
@@ -194,26 +199,22 @@ extension _Onboarding on _GroupScreenState {
           );
         }
       } on Object {
-        _feedback(
-          'Cette place n’est plus disponible. Choisis une autre place.',
-        );
+        _feedback(_t.seatUnavailable);
       }
     } else if (selected == 'new') {
       if (!context.mounted) return;
+      final lt = _l10n(context);
       final name = await _textSheet(
         context,
-        'Ajouter mon prénom',
-        'Ton prénom',
-        'Continuer',
+        lt.addMyNameTitle,
+        lt.yourFirstName,
+        lt.continueAction,
       );
       if (name == null) return;
-      await _act(
-        () async {
-          final request = await workspace.requestNamedSlot(group, name);
-          await io.copy(request);
-        },
-        done: 'Demande copiée. Envoie-la au créateur pour autoriser ta place.',
-      );
+      await _act(() async {
+        final request = await workspace.requestNamedSlot(group, name);
+        await io.copy(request);
+      }, done: _t.namedSlotRequestCopied);
     }
   }
 
@@ -255,7 +256,7 @@ extension _Onboarding on _GroupScreenState {
               onTap: () => Navigator.pop(sheet, entry.key),
             ),
           KitTextControl(
-            '+ Ajouter mon prénom',
+            _l10n(sheet).addMyNameButton,
             onTap: () => Navigator.pop(sheet, 'new'),
           ),
         ],
@@ -338,7 +339,7 @@ class _TextFormState extends State<_TextForm> {
                 ),
                 if (widget.paste case final paste?)
                   KitTextControl(
-                    'Coller',
+                    _l10n(context).pasteAction,
                     onTap: () async {
                       final text = await paste();
                       if (mounted && text != null) {
@@ -356,8 +357,8 @@ class _TextFormState extends State<_TextForm> {
                     final text = _text.text.trim();
                     if (text.isEmpty) {
                       setState(
-                        () =>
-                            _error = widget.emptyError ?? 'Saisis une valeur.',
+                        () => _error =
+                            widget.emptyError ?? _l10n(context).enterValueError,
                       );
                       return;
                     }
@@ -419,12 +420,13 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final t = _l10n(context);
     if (_title.text.trim().isEmpty) {
-      setState(() => _error = 'Donne un nom au groupe.');
+      setState(() => _error = t.groupNameRequired);
       return;
     }
     if (_me.text.trim().isEmpty) {
-      setState(() => _error = 'Indique au moins ton prénom.');
+      setState(() => _error = t.ownFirstNameRequired);
       return;
     }
     _addMember();
@@ -451,7 +453,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Impossible de créer le groupe. Vérifie les champs.';
+          _error = t.createGroupError;
         });
       }
     }
@@ -461,148 +463,156 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
   Widget build(BuildContext context) =>
       PopScope<GroupId>(canPop: !_saving, child: _buildForm(context));
 
-  Widget _buildForm(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.82,
-      child: Column(
-        children: [
-          KitSheetHeader(
-            title: 'Nouveau groupe',
-            onDismiss: () {
-              if (!_saving) widget.dismiss();
-            },
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                const Text('Nom du groupe'),
-                KitTextInput(
-                  controller: _title,
-                  label: 'Par ex : Week-end Lyon',
-                  autofocus: true,
-                  outlined: true,
-                ),
-                KitTextControl(
-                  'Devise : ',
-                  pocket: kitPocket(
-                    _currency == Currency.sats
-                        ? Pocket.sats
-                        : Pocket.fiat(_currency),
+  Widget _buildForm(BuildContext context) {
+    final t = _l10n(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.82,
+        child: Column(
+          children: [
+            KitSheetHeader(
+              title: t.newGroupTitle,
+              onDismiss: () {
+                if (!_saving) widget.dismiss();
+              },
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Text(t.groupNameLabel),
+                  KitTextInput(
+                    controller: _title,
+                    label: t.groupNameExample,
+                    autofocus: true,
+                    outlined: true,
                   ),
-                  trailing: KitChevronIcon(up: _currencyOpen),
-                  onTap: () => setState(() => _currencyOpen = !_currencyOpen),
-                ),
-                if (_currencyOpen)
+                  KitTextControl(
+                    '${t.currencyLabel} ',
+                    pocket: kitPocket(
+                      _currency == Currency.sats
+                          ? Pocket.sats
+                          : Pocket.fiat(_currency),
+                    ),
+                    trailing: KitChevronIcon(up: _currencyOpen),
+                    onTap: () => setState(() => _currencyOpen = !_currencyOpen),
+                  ),
+                  if (_currencyOpen)
+                    Wrap(
+                      children: [
+                        for (final currency in [
+                          Currency.eur,
+                          Currency.usd,
+                          Currency.cad,
+                          Currency.chf,
+                          Currency.crc,
+                          Currency.gbp,
+                          Currency.sats,
+                        ])
+                          KitTextControl(
+                            '',
+                            pocket: kitPocket(
+                              currency == Currency.sats
+                                  ? Pocket.sats
+                                  : Pocket.fiat(currency),
+                            ),
+                            selected: _currency == currency,
+                            onTap: () => setState(() {
+                              _currency = currency;
+                              _currencyOpen = false;
+                            }),
+                          ),
+                      ],
+                    ),
+                  Text(t.participantsLabel),
+                  KitTextInput(
+                    controller: _me,
+                    label: t.yourFirstName,
+                    outlined: true,
+                  ),
                   Wrap(
                     children: [
-                      for (final currency in [
-                        Currency.eur,
-                        Currency.usd,
-                        Currency.cad,
-                        Currency.chf,
-                        Currency.crc,
-                        Currency.gbp,
-                        Currency.sats,
-                      ])
+                      for (final (index, name) in _members.indexed)
                         KitTextControl(
-                          '',
-                          pocket: kitPocket(
-                            currency == Currency.sats
-                                ? Pocket.sats
-                                : Pocket.fiat(currency),
+                          '$name ×',
+                          label: t.removeParticipant(name),
+                          onTap: () => setState(() => _members.removeAt(index)),
+                        ),
+                    ],
+                  ),
+                  if (_members.length < 15)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CallbackShortcuts(
+                            bindings: {
+                              const SingleActivator(LogicalKeyboardKey.enter):
+                                  _addMember,
+                              const SingleActivator(
+                                LogicalKeyboardKey.numpadEnter,
+                              ): _addMember,
+                            },
+                            child: _memberInput(context),
                           ),
-                          selected: _currency == currency,
-                          onTap: () => setState(() {
-                            _currency = currency;
-                            _currencyOpen = false;
-                          }),
                         ),
-                    ],
+                        KitTextControl(
+                          '+',
+                          label: t.addParticipantTooltip,
+                          onTap: _addMember,
+                        ),
+                      ],
+                    ),
+                  KitTextControl(
+                    t.accountingPolicyLabel(
+                      _policy == AccountingPolicy.twoPocketFiatPreserved
+                          ? t.fiatPreservedDefault
+                          : t.satsStandardAtT0,
+                    ),
+                    trailing: KitChevronIcon(up: _advanced),
+                    onTap: () => setState(() => _advanced = !_advanced),
                   ),
-                const Text('Participants'),
-                KitTextInput(
-                  controller: _me,
-                  label: 'Ton prénom',
-                  outlined: true,
-                ),
-                Wrap(
-                  children: [
-                    for (final (index, name) in _members.indexed)
-                      KitTextControl(
-                        '$name ×',
-                        label: 'Retirer $name',
-                        onTap: () => setState(() => _members.removeAt(index)),
+                  if (_advanced) ...[
+                    KitTextControl(
+                      t.fiatPreserved,
+                      selected:
+                          _policy == AccountingPolicy.twoPocketFiatPreserved,
+                      onTap: () => setState(
+                        () => _policy = AccountingPolicy.twoPocketFiatPreserved,
                       ),
+                    ),
+                    KitTextControl(
+                      t.satsStandardAtT0,
+                      selected: _policy == AccountingPolicy.satsStandardAtT0,
+                      onTap: () => setState(
+                        () => _policy = AccountingPolicy.satsStandardAtT0,
+                      ),
+                    ),
                   ],
-                ),
-                if (_members.length < 15)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CallbackShortcuts(
-                          bindings: {
-                            const SingleActivator(LogicalKeyboardKey.enter):
-                                _addMember,
-                            const SingleActivator(
-                              LogicalKeyboardKey.numpadEnter,
-                            ): _addMember,
-                          },
-                          child: _memberInput(context),
-                        ),
-                      ),
-                      KitTextControl(
-                        '+',
-                        label: 'Ajouter le participant',
-                        onTap: _addMember,
-                      ),
-                    ],
-                  ),
-                KitTextControl(
-                  'Comptabilité : ${_policy == AccountingPolicy.twoPocketFiatPreserved ? 'Fiat préservé (défaut)' : 'Standard sats à T0'}',
-                  trailing: KitChevronIcon(up: _advanced),
-                  onTap: () => setState(() => _advanced = !_advanced),
-                ),
-                if (_advanced) ...[
-                  KitTextControl(
-                    'Fiat préservé',
-                    selected:
-                        _policy == AccountingPolicy.twoPocketFiatPreserved,
-                    onTap: () => setState(
-                      () => _policy = AccountingPolicy.twoPocketFiatPreserved,
-                    ),
-                  ),
-                  KitTextControl(
-                    'Standard sats à T0',
-                    selected: _policy == AccountingPolicy.satsStandardAtT0,
-                    onTap: () => setState(
-                      () => _policy = AccountingPolicy.satsStandardAtT0,
-                    ),
-                  ),
+                  if (_error case final text?)
+                    Semantics(liveRegion: true, child: Text(text)),
                 ],
-                if (_error case final text?)
-                  Semantics(liveRegion: true, child: Text(text)),
-              ],
+              ),
             ),
-          ),
-          if (_saving)
-            Semantics(liveRegion: true, child: const Text('Création…')),
-          KitTextControl(
-            'Créer le groupe',
-            primary: true,
-            busy: _saving,
-            onTap: _save,
-          ),
-        ],
+            if (_saving)
+              Semantics(liveRegion: true, child: Text(t.creatingGroup)),
+            KitTextControl(
+              t.createGroupSubmit,
+              primary: true,
+              busy: _saving,
+              onTap: _save,
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _memberInput(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    final t = _l10n(context);
     return Semantics(
-      label: 'Ajouter un participant',
+      label: t.addParticipantLabel,
       child: SizedBox(
         height: 48,
         child: DecoratedBox(
@@ -622,7 +632,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Text(
-                              'Ajouter un participant',
+                              t.addParticipantLabel,
                               style: type.caption,
                             ),
                           ),

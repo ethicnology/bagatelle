@@ -48,7 +48,7 @@ class _Io extends GroupIo {
 }
 
 Future<void> _awaitWidget(WidgetTester tester, Finder finder) async {
-  for (var i = 0; i < 100; i++) {
+  for (var i = 0; i < 200; i++) {
     await tester.pump(const Duration(milliseconds: 45));
     if (finder.evaluate().isNotEmpty) {
       await tester.pumpAndSettle();
@@ -109,7 +109,7 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
   tester.view.viewPadding = const FakeViewPadding(bottom: 48);
   addTearDown(tester.view.reset);
   try {
-    await tester.pumpWidget(BagatelleApp(dependencies: deps));
+    await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
     await _tap(tester, find.text('+ Créer un groupe'));
     final currency = find.bySemanticsLabel('Devise : € EUR');
     await _tap(tester, currency);
@@ -187,7 +187,7 @@ void main() {
   ) async {
     var attempts = 0;
     await tester.pumpWidget(
-      BagatelleApp(
+      BagatelleApp(initialLocale: const Locale('fr'), 
         openPersistent: () async {
           attempts++;
           throw PlatformException(code: 'UnrecoverableKeyException');
@@ -246,7 +246,7 @@ void main() {
       ))!;
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _tap(tester, find.text('Voyage'));
       await _tap(tester, find.text('+ Première dépense'));
       final keypad = find.byType(KitKineticKeypadSheet);
@@ -324,7 +324,7 @@ void main() {
       }))!;
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _tap(tester, find.text('Voyage'));
       await _tap(tester, find.text('Train'));
       await _tap(tester, find.text('Supprimer'));
@@ -415,7 +415,7 @@ void main() {
       });
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _tap(tester, find.text('Historique'));
       await _tap(tester, find.text('Soldes'));
       Future<void> check(String amount, String message) async {
@@ -449,7 +449,7 @@ void main() {
     final exit = find.text('← Quitter la démo');
     try {
       await tester.pumpWidget(
-        BagatelleApp(initialRoute: '/prototype', dependencies: deps),
+        BagatelleApp(initialLocale: const Locale('fr'), initialRoute: '/prototype', dependencies: deps),
       );
       expect(find.text('Préparation de la démo Lisbonne…'), findsOneWidget);
       await _tap(tester, exit);
@@ -474,7 +474,7 @@ void main() {
     ))!;
     final io = _Io()..clipboardDenied = true;
     try {
-      await tester.pumpWidget(BagatelleApp(dependencies: deps, io: io));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps, io: io));
       await _tap(tester, find.text('Rejoindre avec une invitation'));
       await tester.tap(find.text('Rejoindre'));
       await tester.pump();
@@ -549,7 +549,7 @@ void main() {
       });
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _tap(tester, find.text('Soldes après annulation'));
       await _tap(tester, find.text('Soldes'));
       expect(find.text('Rien à régler'), findsNothing);
@@ -573,7 +573,12 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.runAsync(
         () async =>
-            tester.pumpWidget(const BagatelleApp(initialRoute: '/prototype')),
+            tester.pumpWidget(
+              const BagatelleApp(
+                initialLocale: Locale('fr'),
+                initialRoute: '/prototype',
+              ),
+            ),
       );
       await _awaitWidget(tester, find.byType(KitStaySummaryStrip));
       final otherPocket = find.bySemanticsLabel('Tu dois aussi 2 300 sats');
@@ -666,7 +671,7 @@ void main() {
       ),
     ))!;
     await tester.runAsync(
-      () async => tester.pumpWidget(BagatelleApp(dependencies: joined)),
+      () async => tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: joined)),
     );
     try {
       await _awaitWidget(tester, find.text('+ Première dépense'));
@@ -675,7 +680,7 @@ void main() {
       expect(await joined.workspace.currentMember(group), MemberId('m1'));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(
-        () async => tester.pumpWidget(BagatelleApp(dependencies: joined)),
+        () async => tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: joined)),
       );
       await _awaitWidget(
         tester,
@@ -723,7 +728,7 @@ void main() {
             targetMemberId: MemberId('m1'),
           ),
         ))!;
-        await tester.pumpWidget(BagatelleApp(dependencies: joined));
+        await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: joined));
         await _awaitWidget(tester, find.text('+ Créer un groupe'));
         unawaited(
           tester.binding.defaultBinaryMessenger.handlePlatformMessage(
@@ -757,10 +762,10 @@ void main() {
       ),
     ))!;
     try {
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _awaitWidget(tester, find.text(invalid));
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _awaitWidget(tester, find.text('+ Créer un groupe'));
       expect(find.text(invalid), findsNothing);
       expect(deps.consumeInitialFragment(), isNull);
@@ -790,7 +795,7 @@ void main() {
           reserveSlots: true,
         ),
       );
-      await tester.pumpWidget(BagatelleApp(dependencies: deps));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
       await _tap(tester, find.text('Chalet'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Inviter des amis').last);
@@ -871,7 +876,7 @@ void main() {
     }))!;
     try {
       await tester.runAsync(
-        () async => tester.pumpWidget(BagatelleApp(dependencies: deps)),
+        () async => tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps)),
       );
       await _tap(tester, find.text('Chalet'));
       await _awaitWidget(tester, find.text('+ Première dépense'));
@@ -948,7 +953,7 @@ void main() {
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(
-          BagatelleApp(
+          BagatelleApp(initialLocale: const Locale('fr'), 
             dependencies: peer,
             initialRoute: 'bagatelle://join/#${link.fragment}',
           ),
@@ -991,7 +996,7 @@ void main() {
         ))!;
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(BagatelleApp(dependencies: deps));
+        await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps));
         await _tap(tester, find.text('Lyon'));
         await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
         await tester.enterText(find.byType(EditableText).first, 'Pizzas');
@@ -1121,7 +1126,7 @@ void main() {
         }))!;
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        await tester.pumpWidget(BagatelleApp(dependencies: peer));
+        await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: peer));
         await _tap(tester, find.text('Remboursements'));
         await _tap(tester, find.text('Soldes'));
         await _tap(tester, find.text('Marquer comme payé'), settle: false);
@@ -1133,7 +1138,7 @@ void main() {
           () => author.ledger.merge(rows.map((row) => row.entry)),
         );
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpWidget(BagatelleApp(dependencies: author));
+        await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: author));
         await _tap(tester, find.text('Remboursements'));
         await _tap(tester, find.text('Soldes'));
         await _tap(tester, find.text('Confirmer réception'), settle: false);
@@ -1165,7 +1170,7 @@ void main() {
       ))!;
       final io = _Io();
       await tester.runAsync(
-        () async => tester.pumpWidget(BagatelleApp(dependencies: deps, io: io)),
+        () async => tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps, io: io)),
       );
       await _tap(tester, find.text('+ Créer un groupe'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
@@ -1257,7 +1262,7 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(
         () async =>
-            tester.pumpWidget(BagatelleApp(dependencies: counterparty, io: io)),
+            tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: counterparty, io: io)),
       );
       await _tap(tester, find.text('Soldes'));
       await _tap(tester, fiatAction('Détails / Bitcoin'));
@@ -1292,7 +1297,7 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, counterparty);
-      await tester.pumpWidget(BagatelleApp(dependencies: deps, io: io));
+      await tester.pumpWidget(BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps, io: io));
       await _awaitWidget(tester, find.bySemanticsLabel('Ajouter une dépense'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Exporter .bagatelle'));
@@ -1304,6 +1309,8 @@ void main() {
       await _tap(tester, find.text('Supprimer'));
       await _tap(tester, find.text('Supprimer la dépense'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
+      await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+      await tester.pumpAndSettle();
       await _tap(tester, find.text('Importer .bagatelle'));
       await _awaitWidget(tester, find.text('Sauvegarde fusionnée.'));
       final journal = await deps.ledger.readOps(group);
