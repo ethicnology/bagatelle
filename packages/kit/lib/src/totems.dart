@@ -227,7 +227,7 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                       child: KitControl(
                         label: strings.participantBalanceExplainLabel(
                           items[index].name,
-                          items[index].amount.spoken,
+                          items[index].amount.spokenIn(context),
                         ),
                         onTap: () => widget.onExplain(items[index].id),
                         child: Wrap(
@@ -262,7 +262,7 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                     KitControl(
                       label: strings.participantBalanceExplainLabel(
                         item.name,
-                        item.amount.spoken,
+                        item.amount.spokenIn(context),
                       ),
                       onTap: () => widget.onExplain(item.id),
                       child: Wrap(
@@ -325,7 +325,7 @@ class _TotemColumn extends StatelessWidget {
     return KitControl(
       label: strings.participantBalanceExplainLabel(
         item.name,
-        item.amount.spoken,
+        item.amount.spokenIn(context),
       ),
       onTap: onTap,
       child: _Morph(

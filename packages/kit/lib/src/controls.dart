@@ -329,7 +329,7 @@ class KitTextControl extends StatelessWidget {
     return KitControl(
       label:
           label ??
-          '$text${pocket?.displayLabel ?? ''}${amount?.spoken ?? ''}${amountSuffix ?? ''}',
+          '$text${pocket?.displayLabel ?? ''}${amount?.spokenIn(context) ?? ''}${amountSuffix ?? ''}',
       onTap: onTap,
       primary: primary,
       busy: busy,
