@@ -736,6 +736,15 @@
     "description": "User-facing message: summaryCopied."
   },
   "groupSummaryTotal": "Group total: {amount}",
+  "summaryPendingT0Expenses": "{count, plural, one{{count} expense is waiting for a final T0 rate.} other{{count} expenses are waiting for a final T0 rate.}}",
+  "@summaryPendingT0Expenses": {
+    "description": "Number of provisional expenses not included in the shared group totals.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "@groupSummaryTotal": {
     "description": "User-facing message: groupSummaryTotal.",
     "placeholders": {

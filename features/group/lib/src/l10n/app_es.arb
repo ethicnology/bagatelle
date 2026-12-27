@@ -168,6 +168,7 @@
   "shareTextSummary": "Compartir un resumen de texto",
   "summaryCopied": "Resumen copiado al portapapeles",
   "groupSummaryTotal": "Total del grupo: {amount}",
+  "summaryPendingT0Expenses": "{count, plural, one{{count} gasto está pendiente de un tipo de cambio T0 definitivo.} other{{count} gastos están pendientes de un tipo de cambio T0 definitivo.}}",
   "balancesHeading": "Saldos:",
   "repaymentsHeading": "Reembolsos:",
   "noRepaymentsPlanned": "No hay reembolsos pendientes.",

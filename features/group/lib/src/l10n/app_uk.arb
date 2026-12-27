@@ -168,6 +168,7 @@
   "shareTextSummary": "Поділитися текстовим підсумком",
   "summaryCopied": "Підсумок скопійовано в буфер обміну",
   "groupSummaryTotal": "Усього по групі: {amount}",
+  "summaryPendingT0Expenses": "{count, plural, one{{count} витрата очікує остаточного курсу T0.} few{{count} витрати очікують остаточного курсу T0.} many{{count} витрат очікують остаточного курсу T0.} other{{count} витрати очікують остаточного курсу T0.}}",
   "balancesHeading": "Баланси:",
   "repaymentsHeading": "Повернення:",
   "noRepaymentsPlanned": "Повернень не потрібно.",

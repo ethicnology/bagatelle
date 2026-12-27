@@ -168,6 +168,7 @@
   "shareTextSummary": "Поделиться текстовой сводкой",
   "summaryCopied": "Сводка скопирована в буфер обмена",
   "groupSummaryTotal": "Всего по группе: {amount}",
+  "summaryPendingT0Expenses": "{count, plural, one{{count} расход ожидает окончательного курса T0.} few{{count} расхода ожидают окончательного курса T0.} many{{count} расходов ожидают окончательного курса T0.} other{{count} расхода ожидают окончательного курса T0.}}",
   "balancesHeading": "Балансы:",
   "repaymentsHeading": "Возвраты:",
   "noRepaymentsPlanned": "Возвратов не требуется.",

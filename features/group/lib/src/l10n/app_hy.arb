@@ -168,6 +168,7 @@
   "shareTextSummary": "Կիսվել տեքստային ամփոփմամբ",
   "summaryCopied": "Ամփոփումը պատճենված է պատճենատախտակում։",
   "groupSummaryTotal": "Խմբի ընդհանուրը՝ {amount}",
+  "summaryPendingT0Expenses": "{count} ծախս սպասում է T0 վերջնական փոխարժեքին։",
   "balancesHeading": "Հաշվեկշիռներ՝",
   "repaymentsHeading": "Վերադարձեր՝",
   "noRepaymentsPlanned": "Վերադարձեր նախատեսված չեն։",

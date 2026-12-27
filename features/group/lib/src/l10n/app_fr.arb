@@ -168,6 +168,7 @@
   "shareTextSummary": "Partager un récapitulatif texte",
   "summaryCopied": "Résumé copié dans le presse-papiers",
   "groupSummaryTotal": "Total du groupe : {amount}",
+  "summaryPendingT0Expenses": "{count, plural, one{{count} dépense attend un cours T0 définitif.} other{{count} dépenses attendent un cours T0 définitif.}}",
   "balancesHeading": "Soldes :",
   "repaymentsHeading": "Remboursements :",
   "noRepaymentsPlanned": "Aucun remboursement à prévoir.",
