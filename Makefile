@@ -8,9 +8,11 @@ export PATH := $(FLUTTER_ROOT)/bin:$(JAVA_HOME)/bin:$(ANDROID_HOME)/platform-too
 
 # bash -l may restore the host's login PATH. Set the pinned PATH again inside it.
 HEAVY ?= $(HOME)/bin/heavy
+DART ?= dart
+WEB_OUTPUT ?= build/web
 heavy = $(if $(strip $(HEAVY)),$(HEAVY) bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)',$(1))
 .DEFAULT_GOAL := audit
-.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner web apk apk-prod apk-release appbundle audit
+.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner update-rates web apk apk-prod apk-release appbundle audit
 
 bootstrap: l10n
 	$(call heavy,dart run melos bootstrap)
@@ -33,8 +35,12 @@ unit-test:
 build-runner:
 	$(call heavy,dart run melos run build-runner)
 
+update-rates:
+	$(call heavy,$(DART) run tool/update_static_rates.dart)
+
+# For a fresh pricing snapshot at deployment time, run update-rates first.
 web:
-	$(call heavy,flutter build web --no-pub --release --no-web-resources-cdn && dart compile js -O2 --no-source-maps tool/web_crypto_worker.dart -o build/web/crypto_worker.js && rm -f build/web/crypto_worker.js.deps)
+	$(call heavy,flutter build web --no-pub --release --no-web-resources-cdn --output="$(WEB_OUTPUT)" && dart compile js -O2 --no-source-maps tool/web_crypto_worker.dart -o "$(WEB_OUTPUT)/crypto_worker.js" && rm -f "$(WEB_OUTPUT)/crypto_worker.js.deps")
 
 apk: export ORG_GRADLE_PROJECT_allowDebugSignedRelease ?= true
 apk:
