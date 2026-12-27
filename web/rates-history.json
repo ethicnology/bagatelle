@@ -1,10 +1,24 @@
 {
-  "generatedAtUtc": "2026-12-27T03:03:40.718325Z",
+  "generatedAtUtc": "2026-12-27T04:28:51.049166Z",
   "provisional": true,
   "hourly": [
     {
       "observedAtUtc": "2026-12-27T03:00:00.000Z",
       "btcUsd": "49181.22",
+      "rates": {
+        "EUR": "0.93502",
+        "USD": "1",
+        "CAD": "1.4364",
+        "CHF": "0.8648",
+        "GBP": "0.78278",
+        "CRC": "443.33681245",
+        "JPY": "161.95"
+      }
+    },
+    {
+      "bucketAtUtc": "2026-12-27T04:00:00.000Z",
+      "observedAtUtc": "2026-12-27T03:45:00.000Z",
+      "btcUsd": "49266.13",
       "rates": {
         "EUR": "0.93502",
         "USD": "1",
