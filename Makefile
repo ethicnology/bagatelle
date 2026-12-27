@@ -7,7 +7,7 @@ export PATH := $(FLUTTER_ROOT)/bin:$(JAVA_HOME)/bin:$(ANDROID_HOME)/platform-too
 # bash -l may restore the host's login PATH. Set the pinned PATH again inside it.
 heavy = $(HOME)/bin/heavy bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)'
 .DEFAULT_GOAL := audit
-.PHONY: bootstrap deps analyze fix-check unit-test build-runner web apk audit
+.PHONY: bootstrap deps analyze fix-check unit-test build-runner web apk apk-release appbundle audit
 
 bootstrap: deps
 	$(call heavy,dart run melos bootstrap)
@@ -28,10 +28,15 @@ build-runner:
 	$(call heavy,dart run melos run build-runner)
 
 web:
-	$(call heavy,flutter build web --no-pub)
+	$(call heavy,flutter build web --no-pub --release --no-web-resources-cdn)
 
-apk:
-	$(call heavy,flutter build apk --no-pub)
+apk: apk-release
+
+apk-release:
+	$(call heavy,flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64)
+
+appbundle:
+	$(call heavy,flutter build appbundle --no-pub --release --target-platform android-arm64)
 
 # Run the static checks before any commands that could refresh dependency state.
 audit:
