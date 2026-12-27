@@ -400,9 +400,10 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 label: 'Poche : ${pocket.spokenUnit}',
                 onTap: widget.onPocket,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: pocket.isSats
-                    ? const KitBitcoinGlyph(fontSize: 18)
-                    : Text(pocket.code, style: type.style(13, weight: 700)),
+                child: KitPocketLabel(
+                  pocket,
+                  style: type.style(13, weight: 700),
+                ),
               ),
             ],
           ),

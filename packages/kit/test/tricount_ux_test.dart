@@ -142,7 +142,7 @@ void main() {
               timeTravel: KitTimeTravelCard(
                 frozen: euro(4250),
                 current: euro(4500),
-                delta: '+2,50 €',
+                delta: KitAmount(BigInt.from(250), KitPocket.eur, signed: true),
               ),
             ),
             KitExpenseFilterBar(

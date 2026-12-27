@@ -51,16 +51,16 @@ enum Currency {
   );
 }
 
-/// BIP-177 mark and narrow no-break grouping for in-app display only.
+/// Plain-text satoshi amount with narrow no-break digit grouping.
 String formatSats(BigInt sats) {
   Int64Wire.check(sats);
   final digits = sats.abs().toString();
-  final out = StringBuffer(sats.isNegative ? '-₿' : '₿');
+  final out = StringBuffer(sats.isNegative ? '-' : '');
   for (var i = 0; i < digits.length; i++) {
     if (i != 0 && (digits.length - i) % 3 == 0) out.write('\u202f');
     out.write(digits[i]);
   }
-  return out.toString();
+  return (out..write(' sats')).toString();
 }
 
 final class Pocket {

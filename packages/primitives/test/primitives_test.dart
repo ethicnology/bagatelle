@@ -52,14 +52,16 @@ void main() {
     }
   });
 
-  test('fiat pockets respect ISO decimals and sats use BIP-177 formatting', () {
+  test('fiat pockets respect ISO decimals and sats have a plain-text unit', () {
     expect(Pocket.sats.currency.code, 'BTC');
     expect(Pocket.sats.decimals, 0);
     expect(Pocket.fiat(Currency.fromCode('CRC')).decimals, 2);
     expect(Pocket.fiat(Currency.jpy).decimals, 0);
     expect(Pocket.fiat(Currency.kwd).decimals, 3);
     expect(() => Pocket.fiat(Currency.sats), throwsArgumentError);
-    expect(formatSats(BigInt.from(-7000)), '-₿7\u202f000');
+    expect(formatSats(BigInt.from(-7000)), '-7\u202f000 sats');
+    expect(formatSats(BigInt.from(2300)), '2\u202f300 sats');
+    expect(formatSats(BigInt.zero), '0 sats');
   });
 
   test('half-even pricing is symmetric across signed ties and neither leg is rounded', () {

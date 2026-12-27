@@ -51,9 +51,9 @@ extension _SettlementView on _GroupScreenState {
               ),
             )
           : null,
-      requestStatus: request == null
+      requestRemaining: request == null
           ? null
-          : 'Demande ouverte · ${kitAmount(request.remainingAmount, transfer.pocket).plainText}',
+          : kitAmount(request.remainingAmount, transfer.pocket),
       onRequest: _canWrite && data.me == transfer.creditorId && request == null
           ? () => unawaited(
               _act(() async {
@@ -160,9 +160,9 @@ extension _SettlementView on _GroupScreenState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         KitTextControl(
-          '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · '
-          '${kitAmount(item.record.amountDischarged, item.record.pocket).plainText} · '
-          '${_settlementStatus(item)}',
+          '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · ',
+          amount: kitAmount(item.record.amountDischarged, item.record.pocket),
+          amountSuffix: ' · ${_settlementStatus(item)}',
           onTap: () => unawaited(_settlementDetails(context, data, item)),
         ),
         if (canConfirm)
@@ -304,12 +304,12 @@ class _SettlementFormState extends State<_SettlementForm> {
           final amount = parseAmount(_amount.text, pocket);
           final suggested = state.suggestedAmount ?? widget.transfer.amount;
           final isOverpayment = amount != null && amount > suggested;
-          final remainingDueLabel =
+          final remainingDue =
               amount != null && amount > BigInt.zero && amount < suggested
-              ? 'Reste dû : ${kitAmount(suggested - amount, pocket).plainText}'
+              ? kitAmount(suggested - amount, pocket)
               : null;
-          final overpaymentWarning = isOverpayment
-              ? 'Sur-paiement de +${kitAmount(amount - suggested, pocket).plainText} (inversera la dette)'
+          final overpayment = isOverpayment
+              ? kitAmount(amount - suggested, pocket, signed: true)
               : null;
           final sats = amount == null
               ? null
@@ -324,8 +324,8 @@ class _SettlementFormState extends State<_SettlementForm> {
               amount: kitAmount(amount ?? BigInt.zero, pocket),
               viewerIsPayer: widget.viewerIsPayer,
               expectedPaymentHashHex: state.expectedPaymentHashHex,
-              remainingDueLabel: remainingDueLabel,
-              overpaymentWarning: overpaymentWarning,
+              remainingDue: remainingDue,
+              overpayment: overpayment,
               overpaymentConfirmed: state.overpaymentConfirmed,
               onOverpaymentConfirmedChanged:
                   widget.cubit.setOverpaymentConfirmed,
@@ -355,9 +355,7 @@ class _SettlementFormState extends State<_SettlementForm> {
                   : null,
               useBitcoin: state.bitcoin,
               busy: state.busy,
-              nowQuote: sats == null
-                  ? 'Recherche du taux actuel…'
-                  : '${kitAmount(sats, Pocket.sats).plainText} · T_now',
+              nowQuote: sats == null ? null : kitAmount(sats, Pocket.sats),
               recordStatus: state.status,
               onEvidenceChanged: widget.cubit.inspectEvidence,
               canRecord:

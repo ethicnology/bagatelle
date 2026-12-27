@@ -220,8 +220,7 @@ extension _ExpensesView on _GroupScreenState {
     return KitTimeTravelCard(
       frozen: kitAmount(t0, Pocket.sats),
       current: kitAmount(current, Pocket.sats),
-      delta:
-          '${kitAmount(t0 - current, Pocket.sats, signed: true).plainText} d’écart',
+      delta: kitAmount(t0 - current, Pocket.sats, signed: true),
     );
   }
 
@@ -253,11 +252,18 @@ extension _ExpensesView on _GroupScreenState {
       context,
       'Ta part du séjour',
       (_) => [
-        Text(
-          'Ta part consommée · ${kitAmount(shares[data.me] ?? BigInt.zero, pocket).plainText}',
+        KitFormattedAmount(
+          prefix: 'Ta part consommée · ',
+          amount: kitAmount(shares[data.me] ?? BigInt.zero, pocket),
         ),
-        Text('Ce que tu as avancé · ${kitAmount(advanced, pocket).plainText}'),
-        Text('Total du groupe · ${kitAmount(total, pocket).plainText}'),
+        KitFormattedAmount(
+          prefix: 'Ce que tu as avancé · ',
+          amount: kitAmount(advanced, pocket),
+        ),
+        KitFormattedAmount(
+          prefix: 'Total du groupe · ',
+          amount: kitAmount(total, pocket),
+        ),
       ],
     );
   }
@@ -408,8 +414,9 @@ extension _ExpensesView on _GroupScreenState {
       context,
       _expenseLabel(data, op.opId),
       (sheet) => [
-        Text(
-          '${_name(expense.payerId)} · ${kitAmount(expense.amount, expense.pocket).plainText}',
+        KitFormattedAmount(
+          prefix: '${_name(expense.payerId)} · ',
+          amount: kitAmount(expense.amount, expense.pocket),
         ),
         Text('Date : ${_dayLabel(expense.occurredAtUtcMinute)}'),
         Text('Catégorie : ${_kitCategory(expense.category).label}'),
@@ -420,7 +427,11 @@ extension _ExpensesView on _GroupScreenState {
           Row(
             children: [
               Expanded(child: Text(_name(entry.key))),
-              Text(kitAmount(entry.value, sharePocket).plainText),
+              Flexible(
+                child: KitFormattedAmount(
+                  amount: kitAmount(entry.value, sharePocket),
+                ),
+              ),
             ],
           ),
         if (expense.evidence case final evidence?)

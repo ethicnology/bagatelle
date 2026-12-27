@@ -20,6 +20,7 @@ dev_dependencies:
 
 flutter:
   assets:
+    - assets/bitcoin-icons-LICENSE-MIT.txt
     - assets/fonts/OFL.txt
   fonts:
     - family: GolosText

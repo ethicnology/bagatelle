@@ -21,7 +21,6 @@ extension _BalancesView on _GroupScreenState {
     }
     final transfers = workspace.transfers(projection, pocket);
     final myBalance = balances[data.me] ?? BigInt.zero;
-    final myAmount = kitAmount(myBalance.abs(), pocket).plainText;
     final max = balances.values.fold(
       BigInt.zero,
       (max, value) => value.abs() > max ? value.abs() : max,
@@ -59,18 +58,29 @@ extension _BalancesView on _GroupScreenState {
             'Cours T0 provisoire : des dépenses ne sont pas encore comptabilisées.',
           ),
         for (final item in requests)
-          _note(
-            '${_name(item.request.creditorId)} te demande ${kitAmount(item.remainingAmount, pocket).plainText}.',
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: KitFormattedAmount(
+                prefix: '${_name(item.request.creditorId)} te demande ',
+                amount: kitAmount(item.remainingAmount, pocket),
+                suffix: '.',
+              ),
+            ),
           ),
         KitTotemSculpture(
           viewerId: data.me,
           personalHeadline: data.me == null
               ? null
               : myBalance > BigInt.zero
-              ? 'On te doit $myAmount'
+              ? 'On te doit'
               : myBalance < BigInt.zero
-              ? 'Tu dois $myAmount'
+              ? 'Tu dois'
               : 'Tout est à l’équilibre',
+          personalAmount: myBalance == BigInt.zero
+              ? null
+              : kitAmount(myBalance.abs(), pocket),
           balances: [
             for (final member in members)
               KitTotemBalance(

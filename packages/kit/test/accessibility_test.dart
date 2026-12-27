@@ -69,7 +69,7 @@ void main() {
       amount.plainText,
       '+98\u202F765\u202F432\u202F101\u202F234\u202F567,89 €',
     );
-    expect(sats(7000).spoken, '7 000 satoshis');
+    expect(sats(7000).spoken, '7 000 sats');
     expect(sats(7000).plainText, '7\u202F000 sats');
   });
 
@@ -80,15 +80,16 @@ void main() {
       tester,
       Center(child: KitFormattedAmount(amount: sats(7000))),
     );
-    expect(find.byType(KitBitcoinGlyph), findsOneWidget);
+    expect(find.byType(KitSatoshiGlyph), findsOneWidget);
+    expect(find.byType(KitBitcoinGlyph), findsNothing);
     expect(
       find.descendant(
-        of: find.byType(KitBitcoinGlyph),
+        of: find.byType(KitSatoshiGlyph),
         matching: find.byType(ExcludeSemantics),
       ),
       findsOneWidget,
     );
-    expect(find.bySemanticsLabel('7 000 satoshis'), findsOneWidget);
+    expect(find.bySemanticsLabel('7 000 sats'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('₿')), findsNothing);
     await pumpKit(
       tester,
@@ -99,23 +100,16 @@ void main() {
         ),
       ),
     );
+    expect(find.byType(KitSatoshiGlyph), findsOneWidget);
     expect(find.byType(KitBitcoinGlyph), findsNothing);
-    expect(
-      find.text('7\u202F000\u00A0sats', findRichText: true),
-      findsOneWidget,
-    );
+    expect(find.textContaining('sats', findRichText: true), findsNothing);
   });
 
   testWidgets(
-    'Narrow amounts step down to text without shrinking below floors',
+    'Narrow amounts keep their vector without shrinking below the floor',
     (tester) async {
       final amount = sats(7000);
-      for (final (width, hasMark) in [
-        (390.0, true),
-        (105.0, true),
-        (70.0, false),
-        (35.0, false),
-      ]) {
+      for (final width in [390.0, 105.0, 70.0, 35.0]) {
         await pumpKit(
           tester,
           Center(
@@ -128,19 +122,13 @@ void main() {
             ),
           ),
         );
-        final mark = find.byType(KitBitcoinGlyph);
-        expect(mark, hasMark ? findsOneWidget : findsNothing);
-        if (hasMark) {
-          expect(
-            tester.widget<KitBitcoinGlyph>(mark).fontSize,
-            greaterThanOrEqualTo(16),
-          );
-        } else {
-          expect(
-            find.text('7\u202F000\u00A0sats', findRichText: true),
-            findsOneWidget,
-          );
-        }
+        final mark = find.byType(KitSatoshiGlyph);
+        expect(mark, findsOneWidget);
+        expect(
+          tester.widget<KitSatoshiGlyph>(mark).fontSize,
+          greaterThanOrEqualTo(11.5),
+        );
+        expect(find.byType(KitBitcoinGlyph), findsNothing);
         final text = find.descendant(
           of: find.byType(KitFormattedAmount),
           matching: find.byType(Text),
@@ -153,6 +141,22 @@ void main() {
       }
     },
   );
+
+  testWidgets('A 14sp sats pill has one vector and one unit label', (
+    tester,
+  ) async {
+    await pumpKit(
+      tester,
+      const KitPocketLabel(KitPocket.sats, style: TextStyle(fontSize: 14)),
+    );
+    expect(find.byType(KitSatoshiGlyph), findsOneWidget);
+    expect(find.byType(KitBitcoinGlyph), findsNothing);
+    expect(
+      find.textContaining(RegExp(r'^\uFFFC\u202Fsats$'), findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('sats'), findsOneWidget);
+  });
 
   testWidgets(
     'An expense shows one amount and preserves the rest in semantics',
@@ -174,7 +178,7 @@ void main() {
       expect(find.text('Payé par Nadia'), findsOneWidget);
       expect(find.text('Confirmé'), findsNothing);
       expect(
-        find.bySemanticsLabel(RegExp(r'20,00 euros.*7 000 satoshis.*Confirmé')),
+        find.bySemanticsLabel(RegExp(r'20,00 euros.*7 000 sats.*Confirmé')),
         findsOneWidget,
       );
     },

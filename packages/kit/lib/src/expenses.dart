@@ -137,7 +137,7 @@ class KitTimeTravelCard extends StatelessWidget {
   final KitAmount current;
 
   /// Feature-supplied hypothetical direction and change, not a posted debt.
-  final String delta;
+  final KitAmount delta;
   final String? frozenRate;
 
   @override
@@ -159,7 +159,11 @@ class KitTimeTravelCard extends StatelessWidget {
           const SizedBox(height: 12),
           _amount(type, 'Valeur aujourd’hui', current),
           const SizedBox(height: 8),
-          Text(delta, style: type.body),
+          KitFormattedAmount(
+            amount: delta,
+            suffix: ' d’écart',
+            style: type.body,
+          ),
         ],
       ),
     );
@@ -268,10 +272,7 @@ class KitExpenseListTile extends StatelessWidget {
       ),
     );
     final label = [
-      if (resolvedCategory != null)
-        resolvedCategory.label
-      else
-        ?category,
+      if (resolvedCategory != null) resolvedCategory.label else ?category,
       displayTitle,
       subtitle,
       amount.spoken,
@@ -426,7 +427,6 @@ class KitPersonalBalance extends StatelessWidget {
               amount: amount,
               prefix: otherPocketLabel == null ? null : '$otherPocketLabel ',
               style: type.style(15, color: type.colors.secondary),
-              nominalGlyphAt16: true,
             ),
           ),
         if (pendingLabel case final label? when onReview != null)

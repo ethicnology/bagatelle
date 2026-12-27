@@ -332,15 +332,7 @@ class KitPocketSelector extends StatelessWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: pocket.isSats
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const KitBitcoinGlyph(fontSize: 21),
-                            Text(' sats', style: type.body),
-                          ],
-                        )
-                      : Text(pocket.displayLabel, style: type.body),
+                  child: KitPocketLabel(pocket, style: type.body),
                 ),
               ),
             ),

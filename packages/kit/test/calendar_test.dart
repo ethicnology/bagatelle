@@ -96,7 +96,11 @@ void main() {
           builder: (context, setState) => KitSettlementRecordSheet(
             transfer: 'Sam → Alex',
             amount: euro(1500),
-            overpaymentWarning: 'Sur-paiement de +5,00 € (inversera la dette)',
+            overpayment: KitAmount(
+              BigInt.from(500),
+              KitPocket.eur,
+              signed: true,
+            ),
             overpaymentConfirmed: confirmed,
             onOverpaymentConfirmedChanged: (value) =>
                 setState(() => confirmed = value),
@@ -108,7 +112,10 @@ void main() {
       );
 
       expect(
-        find.text('Sur-paiement de +5,00 € (inversera la dette)'),
+        find.text(
+          'Sur-paiement de +5,00\u00A0€ (inversera la dette)',
+          findRichText: true,
+        ),
         findsOneWidget,
       );
 

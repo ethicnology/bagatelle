@@ -35,7 +35,7 @@ extension _SettingsView on _GroupScreenState {
         ),
         if (_timeTravel(data) case final card?) ...[
           KitTextControl(
-            'Et si gardé en',
+            'Et si gardé en BTC',
             label: 'Et si gardé en bitcoin ?',
             trailing: const KitBitcoinGlyph(fontSize: 18),
             onTap: () {

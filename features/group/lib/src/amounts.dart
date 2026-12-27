@@ -13,6 +13,8 @@ KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
     },
     spokenUnit: currency.code,
     decimals: currency.decimals,
+    // Keep selector labels legible when Golos has no colón glyph.
+    label: currency == Currency.crc ? currency.code : null,
   ),
 };
 

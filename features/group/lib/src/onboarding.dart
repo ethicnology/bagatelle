@@ -482,9 +482,15 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                   controller: _title,
                   label: 'Par ex : Week-end Lyon',
                   autofocus: true,
+                  outlined: true,
                 ),
                 KitTextControl(
-                  'Devise : ${_currency == Currency.sats ? 'sats' : _currency.code}',
+                  'Devise : ',
+                  pocket: kitPocket(
+                    _currency == Currency.sats
+                        ? Pocket.sats
+                        : Pocket.fiat(_currency),
+                  ),
                   trailing: KitChevronIcon(up: _currencyOpen),
                   onTap: () => setState(() => _currencyOpen = !_currencyOpen),
                 ),
@@ -501,10 +507,12 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                         Currency.sats,
                       ])
                         KitTextControl(
-                          currency == Currency.sats ? 'sats' : currency.code,
-                          trailing: currency == Currency.sats
-                              ? const KitBitcoinGlyph(fontSize: 14)
-                              : null,
+                          '',
+                          pocket: kitPocket(
+                            currency == Currency.sats
+                                ? Pocket.sats
+                                : Pocket.fiat(currency),
+                          ),
                           selected: _currency == currency,
                           onTap: () => setState(() {
                             _currency = currency;
@@ -514,7 +522,11 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                     ],
                   ),
                 const Text('Participants'),
-                KitTextInput(controller: _me, label: 'Ton prénom'),
+                KitTextInput(
+                  controller: _me,
+                  label: 'Ton prénom',
+                  outlined: true,
+                ),
                 Wrap(
                   children: [
                     for (final (index, name) in _members.indexed)
@@ -593,38 +605,45 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
       label: 'Ajouter un participant',
       child: SizedBox(
         height: 48,
-        child: Stack(
-          alignment: Alignment.centerLeft,
-          children: [
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _member,
-              builder: (_, value, _) => value.text.isEmpty
-                  ? IgnorePointer(
-                      child: ExcludeSemantics(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(
-                            'Ajouter un participant',
-                            style: type.caption,
+        child: DecoratedBox(
+          key: const ValueKey('new-group-member-outline'),
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.all(color: type.colors.hairline),
+          ),
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _member,
+                builder: (_, value, _) => value.text.isEmpty
+                    ? IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              'Ajouter un participant',
+                              style: type.caption,
+                            ),
                           ),
                         ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: EditableText(
-                controller: _member,
-                focusNode: _memberFocus,
-                style: type.body,
-                cursorColor: type.colors.ink,
-                backgroundCursorColor: type.colors.secondary,
-                textInputAction: TextInputAction.done,
-                onEditingComplete: _addMember,
+                      )
+                    : const SizedBox.shrink(),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: EditableText(
+                  controller: _member,
+                  focusNode: _memberFocus,
+                  style: type.body,
+                  cursorColor: type.colors.ink,
+                  backgroundCursorColor: type.colors.secondary,
+                  textInputAction: TextInputAction.done,
+                  onEditingComplete: _addMember,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

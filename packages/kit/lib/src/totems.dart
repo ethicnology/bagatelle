@@ -38,6 +38,7 @@ class KitTotemSculpture extends StatefulWidget {
     this.awaitingConfirmation = false,
     this.viewerId,
     this.personalHeadline,
+    this.personalAmount,
   });
 
   static const stageHeight = 228.0;
@@ -60,6 +61,7 @@ class KitTotemSculpture extends StatefulWidget {
 
   /// Optional personal balance headline shown above the sculpture.
   final String? personalHeadline;
+  final KitAmount? personalAmount;
 
   @override
   State<KitTotemSculpture> createState() => _KitTotemSculptureState();
@@ -136,11 +138,17 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Semantics(
                     header: true,
-                    child: Text(
-                      headline,
-                      style: type.style(18, weight: 700),
-                      textAlign: TextAlign.center,
-                    ),
+                    child: widget.personalAmount != null
+                        ? KitFormattedAmount(
+                            amount: widget.personalAmount!,
+                            prefix: '$headline ',
+                            style: type.style(18, weight: 700),
+                          )
+                        : Text(
+                            headline,
+                            style: type.style(18, weight: 700),
+                            textAlign: TextAlign.center,
+                          ),
                   ),
                 ),
               SizedBox(

@@ -25,7 +25,7 @@ class KitSettlementActionCard extends StatelessWidget {
     this.onRequest,
     this.onRecord,
     this.onReminder,
-    this.requestStatus,
+    this.requestRemaining,
     this.viewerIsPayer,
     String? recordLabel,
   }) : _customRecordLabel = recordLabel;
@@ -38,7 +38,7 @@ class KitSettlementActionCard extends StatelessWidget {
   final VoidCallback? onRequest;
   final VoidCallback? onRecord;
   final VoidCallback? onReminder;
-  final String? requestStatus;
+  final KitAmount? requestRemaining;
   final bool? viewerIsPayer;
   final String? _customRecordLabel;
   String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
@@ -63,10 +63,14 @@ class KitSettlementActionCard extends StatelessWidget {
                 KitFormattedAmount(amount: amount),
               ],
             ),
-            if (requestStatus case final status?)
+            if (requestRemaining case final remaining?)
               Semantics(
                 liveRegion: true,
-                child: Text(status, style: type.caption),
+                child: KitFormattedAmount(
+                  amount: remaining,
+                  prefix: 'Demande ouverte · ',
+                  style: type.caption,
+                ),
               ),
             Wrap(
               spacing: 4,
@@ -221,8 +225,8 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.busy = false,
     this.viewerIsPayer,
     this.expectedPaymentHashHex,
-    this.remainingDueLabel,
-    this.overpaymentWarning,
+    this.remainingDue,
+    this.overpayment,
     this.overpaymentConfirmed = false,
     this.onOverpaymentConfirmedChanged,
     String? recordLabel,
@@ -235,7 +239,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final ValueChanged<KitEvidenceInput?> onRecord;
   final ValueChanged<bool>? onUseBitcoin;
   final bool useBitcoin;
-  final String? nowQuote;
+  final KitAmount? nowQuote;
   final TextEditingController? amountController;
   final ValueChanged<String>? onAmountChanged;
   final String? recordStatus;
@@ -249,8 +253,8 @@ class KitSettlementRecordSheet extends StatefulWidget {
   /// A matching input can be identified in the UI, but the feature remains
   /// responsible for validating and persisting all submitted evidence.
   final String? expectedPaymentHashHex;
-  final String? remainingDueLabel;
-  final String? overpaymentWarning;
+  final KitAmount? remainingDue;
+  final KitAmount? overpayment;
   final bool overpaymentConfirmed;
   final ValueChanged<bool>? onOverpaymentConfirmedChanged;
   final String? _customRecordLabel;
@@ -351,7 +355,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     final input = _input(matchingHash);
     final validation = !widget.amount.hasPositiveAmount
         ? 'Saisis un montant supérieur à 0'
-        : widget.overpaymentWarning != null && !widget.overpaymentConfirmed
+        : widget.overpayment != null && !widget.overpaymentConfirmed
         ? 'Confirme le sur-paiement avant d’enregistrer.'
         : _text.isNotEmpty && input == null
         ? 'Choisis un type de preuve valide.'
@@ -395,17 +399,23 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         ),
                         onChanged: widget.onAmountChanged,
                       ),
-                    if (widget.remainingDueLabel case final remaining?)
+                    if (widget.remainingDue case final remaining?)
                       Semantics(
                         liveRegion: true,
-                        child: Text(remaining, style: type.caption),
+                        child: KitFormattedAmount(
+                          amount: remaining,
+                          prefix: 'Reste dû : ',
+                          style: type.caption,
+                        ),
                       ),
-                    if (widget.overpaymentWarning case final warning?) ...[
+                    if (widget.overpayment case final overpayment?) ...[
                       const SizedBox(height: 8),
                       Semantics(
                         liveRegion: true,
-                        child: Text(
-                          warning,
+                        child: KitFormattedAmount(
+                          amount: overpayment,
+                          prefix: 'Sur-paiement de ',
+                          suffix: ' (inversera la dette)',
                           style: type.style(
                             14,
                             weight: 600,
@@ -474,11 +484,20 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                             ),
                           ],
                         ),
-                      if (widget.useBitcoin && widget.nowQuote != null)
-                        Text(
-                          widget.nowQuote!,
-                          style: type.caption,
-                          textAlign: TextAlign.center,
+                      if (widget.useBitcoin)
+                        Center(
+                          child: switch (widget.nowQuote) {
+                            final quote? => KitFormattedAmount(
+                              amount: quote,
+                              suffix: ' · T_now',
+                              style: type.caption,
+                            ),
+                            null => Text(
+                              'Recherche du taux actuel…',
+                              style: type.caption,
+                              textAlign: TextAlign.center,
+                            ),
+                          },
                         ),
                       KitTextControl(
                         !_showEvidence && _text.isNotEmpty && input == null

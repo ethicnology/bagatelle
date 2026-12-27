@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' as material;
 
+import 'amount.dart';
 import 'theme.dart';
 
 /// Shared minimum hit area, keyboard activation, and physical press joint.
@@ -272,6 +273,9 @@ class KitTextControl extends StatelessWidget {
     this.size = 15,
     this.alignment = Alignment.center,
     this.trailing,
+    this.pocket,
+    this.amount,
+    this.amountSuffix,
   });
 
   final String text;
@@ -285,31 +289,46 @@ class KitTextControl extends StatelessWidget {
   final double size;
   final Alignment alignment;
   final Widget? trailing;
+  final KitPocket? pocket;
+  final KitAmount? amount;
+  final String? amountSuffix;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
-    final title = Text(
-      text,
-      style: type
-          .style(
-            size,
-            weight: selected == true || primary ? 700 : 500,
-            color: switch ((primary, onTap != null, selected)) {
-              (true, true, _) => type.colors.field,
-              (_, false, _) || (_, _, false) => type.colors.secondary,
-              _ => type.colors.ink,
-            },
-          )
-          .copyWith(
-            decoration: selected == true ? TextDecoration.underline : null,
-          ),
-      textAlign: alignment == Alignment.center
-          ? TextAlign.center
-          : TextAlign.start,
-    );
+    final style = type
+        .style(
+          size,
+          weight: selected == true || primary ? 700 : 500,
+          color: switch ((primary, onTap != null, selected)) {
+            (true, true, _) => type.colors.field,
+            (_, false, _) || (_, _, false) => type.colors.secondary,
+            _ => type.colors.ink,
+          },
+        )
+        .copyWith(
+          decoration: selected == true ? TextDecoration.underline : null,
+        );
+    final title = switch ((pocket, amount)) {
+      (final value?, _) => KitPocketLabel(value, prefix: text, style: style),
+      (_, final value?) => KitFormattedAmount(
+        amount: value,
+        prefix: text,
+        suffix: amountSuffix,
+        style: style,
+      ),
+      _ => Text(
+        text,
+        style: style,
+        textAlign: alignment == Alignment.center
+            ? TextAlign.center
+            : TextAlign.start,
+      ),
+    };
     return KitControl(
-      label: label ?? text,
+      label:
+          label ??
+          '$text${pocket?.displayLabel ?? ''}${amount?.spoken ?? ''}${amountSuffix ?? ''}',
       onTap: onTap,
       primary: primary,
       busy: busy,
@@ -418,6 +437,7 @@ class KitTextInput extends StatefulWidget {
     this.keyboardType,
     this.focusNode,
     this.autofocus = false,
+    this.outlined = false,
   });
 
   final TextEditingController controller;
@@ -427,6 +447,7 @@ class KitTextInput extends StatefulWidget {
   final TextInputType? keyboardType;
   final FocusNode? focusNode;
   final bool autofocus;
+  final bool outlined;
 
   @override
   State<KitTextInput> createState() => _KitTextInputState();
@@ -475,69 +496,78 @@ class _KitTextInputState extends State<KitTextInput> {
       label: widget.label,
       child: SizedBox(
         height: 48,
-        child: CustomPaint(
-          foregroundPainter: _focus.hasFocus
-              ? _FocusPainter(type.colors)
-              : null,
-          child: Localizations.override(
-            context: context,
-            delegates: materialDelegates,
-            child: material.Material(
-              type: material.MaterialType.transparency,
-              child: ListenableBuilder(
-                listenable: widget.controller,
-                builder: (context, child) => Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    if (widget.controller.text.isEmpty)
-                      IgnorePointer(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: ExcludeSemantics(
-                            child: Text(
-                              widget.placeholder ?? widget.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: type.style(
-                                15,
-                                color: type.colors.secondary,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: widget.outlined && !_focus.hasFocus
+                ? Border.all(color: type.colors.hairline)
+                : null,
+          ),
+          child: CustomPaint(
+            foregroundPainter: _focus.hasFocus
+                ? _FocusPainter(type.colors)
+                : null,
+            child: Localizations.override(
+              context: context,
+              delegates: materialDelegates,
+              child: material.Material(
+                type: material.MaterialType.transparency,
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (context, child) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      if (widget.controller.text.isEmpty)
+                        IgnorePointer(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: ExcludeSemantics(
+                              child: Text(
+                                widget.placeholder ?? widget.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: type.style(
+                                  15,
+                                  color: type.colors.secondary,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    child!,
-                  ],
-                ),
-                child: material.TextField(
-                  controller: widget.controller,
-                  focusNode: _focus,
-                  autofocus: widget.autofocus,
-                  style: type.style(15),
-                  cursorColor: type.colors.ink,
-                  keyboardType: widget.keyboardType,
-                  onChanged: widget.onChanged,
-                  textAlignVertical: TextAlignVertical.center,
-                  contextMenuBuilder: (menuContext, editable) {
-                    if (SystemContextMenu.isSupportedByField(editable)) {
-                      return SystemContextMenu.editableText(
-                        editableTextState: editable,
+                      child!,
+                    ],
+                  ),
+                  child: material.TextField(
+                    controller: widget.controller,
+                    focusNode: _focus,
+                    autofocus: widget.autofocus,
+                    style: type.style(15),
+                    cursorColor: type.colors.ink,
+                    keyboardType: widget.keyboardType,
+                    onChanged: widget.onChanged,
+                    textAlignVertical: TextAlignVertical.center,
+                    contextMenuBuilder: (menuContext, editable) {
+                      if (SystemContextMenu.isSupportedByField(editable)) {
+                        return SystemContextMenu.editableText(
+                          editableTextState: editable,
+                        );
+                      }
+                      return Localizations.override(
+                        context: context,
+                        delegates: materialDelegates,
+                        child:
+                            material.AdaptiveTextSelectionToolbar.editableText(
+                              editableTextState: editable,
+                            ),
                       );
-                    }
-                    return Localizations.override(
-                      context: context,
-                      delegates: materialDelegates,
-                      child: material.AdaptiveTextSelectionToolbar.editableText(
-                        editableTextState: editable,
+                    },
+                    decoration: const material.InputDecoration(
+                      border: material.InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 14,
                       ),
-                    );
-                  },
-                  decoration: const material.InputDecoration(
-                    border: material.InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 14,
                     ),
                   ),
                 ),
@@ -598,11 +628,7 @@ class KitFloatingToast extends StatelessWidget {
                       ),
                       if (actionLabel != null && onAction != null) ...[
                         const SizedBox(width: 8),
-                        KitTextControl(
-                          actionLabel!,
-                          size: 13,
-                          onTap: onAction,
-                        ),
+                        KitTextControl(actionLabel!, size: 13, onTap: onAction),
                       ],
                       if (onDismiss != null)
                         KitTextControl(

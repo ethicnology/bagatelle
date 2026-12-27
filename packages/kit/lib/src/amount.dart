@@ -16,7 +16,7 @@ final class KitPocket {
   static const sats = KitPocket(
     code: 'sats',
     symbol: 'sats',
-    spokenUnit: 'satoshis',
+    spokenUnit: 'sats',
     decimals: 0,
   );
   static const eur = KitPocket(
@@ -43,6 +43,13 @@ String _groupDigits(String digits, String separator) {
     result.write(digits[i]);
   }
   return result.toString();
+}
+
+double _strokeWeight(TextStyle style) {
+  for (final variation in style.fontVariations ?? const <FontVariation>[]) {
+    if (variation.axis == 'wght') return variation.value;
+  }
+  return (style.fontWeight?.value ?? 400).toDouble();
 }
 
 /// A display-only amount. Construct from exact minor units or a keypad draft.
@@ -89,25 +96,25 @@ class KitFormattedAmount extends StatelessWidget {
     this.style,
     this.prefix,
     this.semanticPrefix,
-    this.nominalGlyphAt16 = false,
+    this.suffix,
   });
 
   final KitAmount amount;
   final TextStyle? style;
   final String? prefix;
   final String? semanticPrefix;
-  final bool nominalGlyphAt16;
+  final String? suffix;
 
   static const _textFloor = 11.5;
-  static const _markFloor = 16.0;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final textStyle = type.style(16, weight: 700).merge(style);
+    final spokenPrefix = semanticPrefix ?? prefix?.trim();
     return Semantics(
       label:
-          '${semanticPrefix == null ? '' : '$semanticPrefix '}${amount.spoken}',
+          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spoken}${suffix ?? ''}',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -119,21 +126,16 @@ class KitFormattedAmount extends StatelessWidget {
           );
           final leading = '${prefix ?? ''}${amount.sign}';
           final digits = amount.digits();
-          final suffix = '\u00A0${amount.displayUnit}';
+          final useVector = amount.pocket.isSats;
+          final beforeDigits = useVector ? '\u202F' : '';
+          final afterDigits =
+              '${useVector ? '' : '\u00A0${amount.displayUnit}'}${suffix ?? ''}';
           var size = nominal;
           while (true) {
-            final markSize = size >= _markFloor
-                ? size
-                : nominalGlyphAt16 && size == nominal
-                ? _markFloor
-                : 0.0;
-            final useVector =
-                amount.pocket.isSats &&
-                markSize * scaler.scale(size) / size >= _markFloor;
             final sized = textStyle.copyWith(fontSize: size);
             final painter = TextPainter(
               text: TextSpan(
-                text: '$leading$digits${useVector ? '' : suffix}',
+                text: '$leading$beforeDigits$digits$afterDigits',
                 style: sized,
               ),
               textDirection: direction,
@@ -142,7 +144,7 @@ class KitFormattedAmount extends StatelessWidget {
             )..layout();
             final width =
                 painter.width +
-                (useVector ? .46 * markSize * scaler.scale(size) / size : 0);
+                (useVector ? KitSatoshiGlyph._widthEm * scaler.scale(size) : 0);
             final height = painter.height;
             painter.dispose();
             if ((width <= constraints.maxWidth &&
@@ -154,15 +156,15 @@ class KitFormattedAmount extends StatelessWidget {
                     TextSpan(text: leading),
                     if (useVector)
                       WidgetSpan(
-                        alignment: PlaceholderAlignment.baseline,
+                        alignment: PlaceholderAlignment.aboveBaseline,
                         baseline: TextBaseline.alphabetic,
-                        child: KitBitcoinGlyph(
-                          fontSize: markSize,
+                        child: KitSatoshiGlyph(
+                          fontSize: size,
+                          weight: _strokeWeight(sized),
                           color: sized.color,
                         ),
                       ),
-                    TextSpan(text: digits),
-                    if (!useVector) TextSpan(text: suffix),
+                    TextSpan(text: '$beforeDigits$digits$afterDigits'),
                   ],
                 ),
                 style: sized,
@@ -179,6 +181,117 @@ class KitFormattedAmount extends StatelessWidget {
   }
 }
 
+/// A pocket selector label, with a decorative satoshi mark when applicable.
+class KitPocketLabel extends StatelessWidget {
+  const KitPocketLabel(this.pocket, {super.key, this.style, this.prefix = ''});
+
+  final KitPocket pocket;
+  final TextStyle? style;
+  final String prefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final textStyle = KitTheme.typeOf(context).body.merge(style);
+    if (!pocket.isSats) {
+      return Text('$prefix${pocket.displayLabel}', style: textStyle);
+    }
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: prefix),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.aboveBaseline,
+            baseline: TextBaseline.alphabetic,
+            child: KitSatoshiGlyph(
+              fontSize: textStyle.fontSize!,
+              weight: _strokeWeight(textStyle),
+              color: textStyle.color,
+            ),
+          ),
+          TextSpan(text: '\u202F${pocket.code}'),
+        ],
+      ),
+      semanticsLabel: '$prefix${pocket.code}',
+      style: textStyle,
+    );
+  }
+}
+
+/// Decorative Bitcoin Design `satoshi-v3` outline, never a BTC mark.
+class KitSatoshiGlyph extends StatelessWidget {
+  const KitSatoshiGlyph({
+    super.key,
+    required this.fontSize,
+    this.weight = 500,
+    this.color,
+  });
+
+  final double fontSize;
+  final double weight;
+  final Color? color;
+
+  static const _heightEm = .745;
+  static const _widthEm = _heightEm * 16.1 / 16.8;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: CustomPaint(
+      size: Size(fontSize * _widthEm, fontSize * _heightEm),
+      painter: _SatoshiPainter(
+        color ?? KitTheme.colorsOf(context).ink,
+        1.90 + .0005 * (weight.clamp(400, 800) - 400),
+      ),
+    ),
+  );
+}
+
+class _SatoshiPainter extends CustomPainter {
+  const _SatoshiPainter(this.color, this.strokeWidth);
+
+  final Color color;
+  final double strokeWidth;
+
+  // BitcoinDesign/Bitcoin-Icons, svg/outline/satoshi-v3.svg (MIT).
+  static final _path = Path()
+    ..moveTo(10.0367, 19.2593)
+    ..cubicTo(11.5373, 19.6676, 13.1444, 19.5981, 14.6148, 19.0408)
+    ..cubicTo(16.0852, 18.4834, 17.3497, 17.4881, 18.2149, 16.1795)
+    ..cubicTo(19.0800, 14.8708, 19.5262, 13.3262, 19.4738, 11.7366)
+    ..cubicTo(19.4230, 10.1936, 18.8826, 8.67536, 17.9339, 7.42903)
+    ..cubicTo(16.9852, 6.18269, 15.6476, 5.26871, 14.1466, 4.80702)
+    ..cubicTo(13.4394, 4.58949, 12.6957, 4.48447, 11.9616, 4.48447)
+    ..cubicTo(9.52936, 4.48447, 7.87585, 5.40390, 6.59269, 6.84636)
+    ..cubicTo(5.48228, 8.09462, 5.05278, 9.62876, 5.05278, 10.8106)
+    ..cubicTo(5.05278, 14.2734, 8.36712, 16.5154, 11.7881, 16.5154)
+    ..cubicTo(13.3155, 16.5154, 14.7357, 15.5150, 14.7357, 14.3360)
+    ..cubicTo(14.7357, 11.0758, 9.10381, 12.5228, 9.10381, 9.70790)
+    ..cubicTo(9.10381, 8.47444, 10.2773, 7.48567, 11.7905, 7.48567)
+    ..cubicTo(13.3036, 7.48567, 14.3516, 8.38672, 14.5234, 9.17188);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..scale(size.height / 16.8)
+      ..translate(-4.2, -3.6)
+      ..drawPath(
+        _path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = strokeWidth,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_SatoshiPainter oldDelegate) =>
+      color != oldDelegate.color || strokeWidth != oldDelegate.strokeWidth;
+}
+
+/// Decorative BTC mark. For integer satoshi amounts use [KitSatoshiGlyph].
 class KitBitcoinGlyph extends StatelessWidget {
   const KitBitcoinGlyph({super.key, required this.fontSize, this.color});
 
@@ -189,15 +302,10 @@ class KitBitcoinGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = color ?? KitTheme.colorsOf(context).ink;
     return ExcludeSemantics(
-      child: fontSize < 16
-          ? Text(
-              'sats',
-              style: KitTheme.typeOf(context).style(fontSize, color: ink),
-            )
-          : CustomPaint(
-              size: Size(fontSize * .46, fontSize * .73),
-              painter: _BitcoinPainter(ink),
-            ),
+      child: CustomPaint(
+        size: Size(fontSize * .46, fontSize * .73),
+        painter: _BitcoinPainter(ink),
+      ),
     );
   }
 }
