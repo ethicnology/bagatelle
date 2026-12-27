@@ -38,6 +38,8 @@ BagatelleLocalizations _l10n(BuildContext context) =>
       Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
     );
 
+enum BackupSaveOutcome { confirmedSaved, handedOffUnconfirmed, cancelled }
+
 /// Explicit platform intents, replaceable by an in-memory port for widget tests.
 class GroupIo {
   const GroupIo();
@@ -62,14 +64,14 @@ class GroupIo {
     );
   }
 
-  Future<bool> saveBackup(
+  Future<BackupSaveOutcome> saveBackup(
     Uint8List bytes,
     Rect? origin, {
     String name = 'group.bagatelle',
   }) async {
     if (kIsWeb) {
       platformDownloadBackup(bytes, name);
-      return true;
+      return BackupSaveOutcome.handedOffUnconfirmed;
     }
     final file = XFile.fromData(
       bytes,
@@ -79,9 +81,9 @@ class GroupIo {
     if (!platformIsAndroid) {
       try {
         final location = await getSaveLocation(suggestedName: name);
-        if (location == null) return false;
+        if (location == null) return BackupSaveOutcome.cancelled;
         await file.saveTo(location.path);
-        return true;
+        return BackupSaveOutcome.confirmedSaved;
       } on UnsupportedError {
         // Mobile file selectors can delegate export to the system share sheet.
       }
@@ -93,9 +95,11 @@ class GroupIo {
         sharePositionOrigin: origin,
       ),
     );
-    return platformIsAndroid
-        ? result.status != ShareResultStatus.dismissed
-        : result.status == ShareResultStatus.success;
+    return switch (result.status) {
+      ShareResultStatus.success => BackupSaveOutcome.confirmedSaved,
+      ShareResultStatus.unavailable => BackupSaveOutcome.handedOffUnconfirmed,
+      ShareResultStatus.dismissed => BackupSaveOutcome.cancelled,
+    };
   }
 
   Future<Uint8List?> openBackup() async {

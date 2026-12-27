@@ -163,11 +163,12 @@ extension _SettingsView on _GroupScreenState {
             unawaited(
               _act(() async {
                 final backup = await _settings.export(group);
-                if (await io.saveBackup(
+                final outcome = await io.saveBackup(
                   backup.bytes,
                   origin,
                   name: t.backupFileName,
-                )) {
+                );
+                if (outcome == BackupSaveOutcome.confirmedSaved) {
                   await _settings.markSaved(group, backup.frontier);
                   await _refresh();
                   _feedback(_t.backupExported);

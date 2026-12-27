@@ -17,6 +17,13 @@
     return fragment;
   };
 
+  // Optional eviction protection, not a backup or a persistence guarantee.
+  if (window.location.protocol === 'https:') {
+    Promise.resolve()
+      .then(() => window.navigator.storage?.persist?.())
+      .catch(() => {});
+  }
+
   // A present API is not proof that it works in this browser session.
   const available = (probe) => {
     try {
