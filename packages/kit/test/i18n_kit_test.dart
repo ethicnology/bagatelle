@@ -141,6 +141,67 @@ void main() {
     });
   });
 
+  group('English BTC semantics', () {
+    const size = Size(400, 640);
+    final amount = KitAmount(BigInt.from(12500000), KitPocket.sats);
+
+    testWidgets('Totem bars, active balance and other balances announce BTC', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _harness(
+          strings: const KitStrings.en(),
+          size: size,
+          bitcoinUnit: BitcoinUnit.btc,
+          child: Center(
+            child: SizedBox(
+              width: size.width,
+              child: KitTotemSculpture(
+                balances: [
+                  for (var i = 0; i < 7; i++)
+                    KitTotemBalance(
+                      id: MemberId('m$i'),
+                      name: 'Member $i',
+                      initials: '$i',
+                      amount: amount,
+                      extent: 0.5,
+                    ),
+                ],
+                onExplain: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.bySemanticsLabel('Member 0, 0.12500000 BTC. Why this amount?'),
+        findsNWidgets(2),
+      );
+      await tester.tap(find.bySemanticsLabel('+ 1 other'));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Member 6, 0.12500000 BTC. Why this amount?'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Text control announces BTC in its default label', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _harness(
+          strings: const KitStrings.en(),
+          size: size,
+          bitcoinUnit: BitcoinUnit.btc,
+          child: Center(
+            child: KitTextControl('Pay ', amount: amount, onTap: () {}),
+          ),
+        ),
+      );
+      expect(find.bySemanticsLabel('Pay 0.12500000 BTC'), findsOneWidget);
+    });
+  });
+
   group('KitStrings catalog & Slavic plural rules', () {
     test('ofLocale resolves all 6 locales and falls back to en', () {
       expect(KitStrings.ofLocale('fr').expensesTab, 'Dépenses');
