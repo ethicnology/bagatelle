@@ -52,6 +52,15 @@ abstract final class LedgerOpCodec {
 
   static Uint8List encode(SignedLedgerOp op) => op.unsignedCoreBytes;
 
+  /// Serializes an unsigned payload for local signing workers, not for sync.
+  static String encodePayloadForSigning(LedgerOpPayload payload) =>
+      jsonEncode(_writePayload(payload));
+
+  static LedgerOpPayload decodePayloadForSigning(
+    String encoded, {
+    required CoarseHlc hlc,
+  }) => _readPayload(_object(jsonDecode(encoded)), hlc);
+
   static SignedLedgerOp sign({
     GroupId? groupId,
     Iterable<OpId> causalParents = const [],

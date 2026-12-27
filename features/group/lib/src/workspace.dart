@@ -334,7 +334,7 @@ final class GroupWorkspace {
       if (yieldToUi != null) await yieldToUi();
       final author = authors[charter.first.id]!;
       final hlc = CoarseHlc(nowMinute, 0);
-      final genesis = await _sign(
+      final genesis = await signLedgerOp(
         hlc: hlc,
         secretKey32: author.secret,
         payload: GroupCreated(
@@ -794,7 +794,7 @@ final class GroupWorkspace {
   }) async {
     final key = signingKey ?? await _author(group, member);
     try {
-      final op = await _sign(
+      final op = await signLedgerOp(
         groupId: group,
         causalParents: projection.appliedTips,
         hlc: clockOverride ?? nextClock(projection),
@@ -1183,42 +1183,6 @@ final class SettlementDebtChanged implements Exception {
   const SettlementDebtChanged(this.owed);
 
   final BigInt owed;
-}
-
-Future<SignedLedgerOp> _sign({
-  GroupId? groupId,
-  Iterable<OpId> causalParents = const [],
-  required CoarseHlc hlc,
-  required LedgerOpPayload payload,
-  required Uint8List secretKey32,
-}) {
-  final input = (
-    groupId,
-    causalParents.toList(),
-    hlc,
-    payload,
-    Uint8List.fromList(secretKey32),
-  );
-  return runLedgerWork(() => _signLedger(input)).whenComplete(() {
-    input.$5.fillRange(0, input.$5.length, 0);
-  });
-}
-
-SignedLedgerOp _signLedger(
-  (GroupId?, List<OpId>, CoarseHlc, LedgerOpPayload, Uint8List) input,
-) {
-  final key = input.$5;
-  try {
-    return LedgerOpCodec.sign(
-      groupId: input.$1,
-      causalParents: input.$2,
-      hlc: input.$3,
-      payload: input.$4,
-      secretKey32: key,
-    );
-  } finally {
-    key.fillRange(0, key.length, 0);
-  }
 }
 
 Future<String> _publicKey(Uint8List private) {

@@ -31,7 +31,7 @@ build-runner:
 	$(call heavy,dart run melos run build-runner)
 
 web:
-	$(call heavy,flutter build web --no-pub --release --no-web-resources-cdn)
+	$(call heavy,flutter build web --no-pub --release --no-web-resources-cdn && dart compile js -O2 --no-source-maps tool/web_crypto_worker.dart -o build/web/crypto_worker.js && rm -f build/web/crypto_worker.js.deps)
 
 apk: apk-release
 

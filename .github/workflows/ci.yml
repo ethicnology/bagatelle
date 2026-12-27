@@ -24,5 +24,5 @@ jobs:
       # The local Makefile defaults to host-specific SDK paths and a resource
       # wrapper; override them for GitHub's managed runner.
       - run: make audit FLUTTER_ROOT="$FLUTTER_ROOT" JAVA_HOME="$JAVA_HOME" ANDROID_HOME="$ANDROID_HOME" 'heavy=$(1)'
-      - run: flutter build web --release
+      - run: make web FLUTTER_ROOT="$FLUTTER_ROOT" JAVA_HOME="$JAVA_HOME" ANDROID_HOME="$ANDROID_HOME" 'heavy=$(1)'
       - run: flutter build apk --release --split-per-abi
