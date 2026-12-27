@@ -8,6 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
+    private var linkRevision = 0
     private var linkChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,7 +38,16 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         val link = acceptedLink(intent) ?: return
         pendingLink = link
-        linkChannel?.invokeMethod("onLink", link)
+        val revision = ++linkRevision
+        linkChannel?.invokeMethod("onLink", link, object : MethodChannel.Result {
+            override fun success(result: Any?) {
+                if (result == true && revision == linkRevision) pendingLink = null
+            }
+
+            override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
+
+            override fun notImplemented() {}
+        })
     }
 
     private fun acceptedLink(intent: Intent?): String? {

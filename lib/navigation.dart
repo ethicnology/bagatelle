@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:primitives/primitives.dart';
 
 import 'bootstrap.dart';
+import 'src/invite_link.dart';
 import 'src/route_native.dart'
     if (dart.library.js_interop) 'src/route_web.dart';
 
@@ -32,7 +33,7 @@ final class BagatelleApp extends StatefulWidget {
 typedef _OpenWorkspace = ({AppDependencies deps, GroupId? group});
 
 final class _BagatelleAppState extends State<BagatelleApp> {
-  late final _startupInvite = _inviteFragment(
+  late final _startupInvite = inviteFragmentFromLink(
     widget.initialRoute ??
         WidgetsBinding.instance.platformDispatcher.defaultRouteName,
   );
@@ -102,6 +103,7 @@ final class _WorkspacePageState extends State<_WorkspacePage>
   AppDependencies? _owned;
   String? Function()? _initialFragment;
   VoidCallback? _stopListening;
+  VoidCallback? _stopNativeInvites;
   bool _released = false;
   bool _activating = false;
   String? _activationError;
@@ -112,20 +114,27 @@ final class _WorkspacePageState extends State<_WorkspacePage>
   @override
   void initState() {
     super.initState();
-    if (!_isDemo) WidgetsBinding.instance.addObserver(this);
+    if (!_isDemo) {
+      WidgetsBinding.instance.addObserver(this);
+      _stopNativeInvites = listenForNativeInvites(_receiveInvite);
+    }
   }
 
   @override
   Future<bool> didPushRouteInformation(
     RouteInformation routeInformation,
   ) async {
-    final fragment = _inviteFragment(routeInformation.uri.toString());
+    final fragment = inviteFragmentFromLink(routeInformation.uri.toString());
     if (fragment == null) return false;
+    _receiveInvite(fragment);
+    return true;
+  }
+
+  void _receiveInvite(String fragment) {
     setState(() {
       _incomingInvite = fragment;
       _invitationRevision++;
     });
-    return true;
   }
 
   String? _takeInvite(AppDependencies deps) {
@@ -222,6 +231,7 @@ final class _WorkspacePageState extends State<_WorkspacePage>
   void dispose() {
     if (!_isDemo) WidgetsBinding.instance.removeObserver(this);
     _stopListening?.call();
+    _stopNativeInvites?.call();
     if (_owned case final deps?) unawaited(deps.dispose());
     super.dispose();
   }
@@ -308,13 +318,6 @@ final class _WorkspacePageState extends State<_WorkspacePage>
       ),
     );
   }
-}
-
-String? _inviteFragment(String route) {
-  final fragment = Uri.tryParse(route)?.fragment;
-  return fragment != null && fragment.startsWith('bagatelle=v1.')
-      ? '#$fragment'
-      : null;
 }
 
 Widget _storageError(

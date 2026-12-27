@@ -6,7 +6,12 @@ import 'package:pricer/pricer.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
+import 'android_invite_links.dart';
 import 'storage.dart';
+
+Future<String? Function()> _initialInviteInbox() async => oneShotFragment(
+  Platform.isAndroid ? await consumeInitialAndroidInvite() : null,
+);
 
 Future<AppStorage> openStorage(
   String? directory, {
@@ -15,11 +20,14 @@ Future<AppStorage> openStorage(
   final secrets = await openSecretsStore();
   if (!secrets.isPersistent) {
     secrets.close();
-    return AppStorage.memory();
+    return AppStorage.memory(
+      consumeInitialFragment: await _initialInviteInbox(),
+    );
   }
   final keys = BagatelleKeyManager(secrets);
   LedgerDatabase? ledger;
   NativePriceCache? prices;
+  SyncStore? sync;
   try {
     final support = directory == null
         ? await getApplicationSupportDirectory()
@@ -37,14 +45,17 @@ Future<AppStorage> openStorage(
       path('pricer.sqlite'),
       await keys.getOrCreateDatabaseKey(DatabaseSlot.pricer),
     );
+    sync = await SyncStore.openNative(path('sync.sqlite'), keys);
     return AppStorage(
       secrets: secrets,
       ledger: LedgerRepository(ledger),
-      sync: await SyncStore.openNative(path('sync.sqlite'), keys),
+      sync: sync,
       prices: prices,
+      consumeInitialFragment: await _initialInviteInbox(),
     );
   } on Object {
     prices?.close();
+    await sync?.close();
     await ledger?.close();
     secrets.close();
     rethrow;

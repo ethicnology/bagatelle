@@ -5,6 +5,8 @@ import 'package:web/web.dart' as web;
 
 bool get isInsecureBrowser => !web.window.isSecureContext;
 
+void Function() listenForNativeInvites(void Function(String) receive) => () {};
+
 @JS('__bagatelleListenForWriterHandoff')
 external JSFunction _listenForWriterHandoff(JSFunction listener);
 
