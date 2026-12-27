@@ -66,11 +66,11 @@ Future<void> main() async {
     observedAtUtc: rateTime,
     finality: RateFinality.finalized,
   );
-  for (final (label, payer, pocket, amount, minutes) in [
-    ('Appartement · Alfama', 0, fiat, 28750, 1440),
-    ('Dîner à la terrasse', 1, fiat, 8600, 180),
-    ('Tram 28', 2, Pocket.sats, 17500, 40),
-    ('Pastéis de Belém', 0, fiat, 2400, 20),
+  for (final (label, payer, pocket, amount, minutes, category) in [
+    ('Appartement · Alfama', 0, fiat, 28750, 1440, ExpenseCategory.lodging),
+    ('Dîner à la terrasse', 1, fiat, 8600, 180, ExpenseCategory.food),
+    ('Tram 28', 2, Pocket.sats, 17500, 40, ExpenseCategory.general),
+    ('Pastéis de Belém', 0, fiat, 2400, 20, ExpenseCategory.food),
   ]) {
     final opening = FieldOpening(
       fieldId: CommitmentFieldId.label,
@@ -88,6 +88,7 @@ Future<void> main() async {
             ExpenseShareSpec(memberId: member.id, weight: member.defaultWeight),
         ],
         occurredAtUtcMinute: minute - minutes,
+        category: category,
         t0Rate: pocket == Pocket.sats ? null : rate,
         labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
           opening,
