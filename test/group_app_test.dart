@@ -12,7 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
 import 'package:kit/kit.dart';
 import 'package:ledger/ledger.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:primitives/primitives.dart';
+import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
 // Public BOLT #11 coffee receipt (CC BY 4.0, lightning/bolts #11 examples).
@@ -50,6 +52,24 @@ class _Io extends GroupIo {
   Future<Uint8List?> openBackup() async => backup;
   @override
   Future<void> share(String text, Rect? origin) async => shared = text;
+}
+
+class _TestPersistentSecrets extends SecretsStore {
+  final _store = InMemorySecretsStore();
+
+  @override
+  bool get isPersistent => true;
+  @override
+  Future<Uint8List?> read(String key) => _store.read(key);
+  @override
+  Future<void> write(String key, Uint8List value) => _store.write(key, value);
+  @override
+  Future<bool> writeIfAbsent(String key, Uint8List value) =>
+      _store.writeIfAbsent(key, value);
+  @override
+  Future<void> delete(String key) => _store.delete(key);
+  @override
+  void close() => _store.close();
 }
 
 Future<void> _awaitWidget(WidgetTester tester, Finder finder) async {
@@ -189,6 +209,105 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
 }
 
 void main() {
+  testWidgets(
+    'an unconfirmed backup handoff explains how to verify the save without '
+    'advancing durability',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final (workspace, group) = (await tester.runAsync(() async {
+        final secrets = _TestPersistentSecrets();
+        final workspace = GroupWorkspace(
+          ledger: MemoryLedgerStore(),
+          secrets: secrets,
+          keys: BagatelleKeyManager(secrets),
+          syncStore: SyncStore.memory(),
+          historicalQuote: (_, _) async => null,
+          spotQuote: (_) async => null,
+          inviteBase: Uri.parse('bagatelle://invite'),
+        );
+        final group = await workspace.create(
+          title: 'Week-end',
+          members: [(name: 'Alex', weight: 1), (name: 'Sam', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        return (workspace, group);
+      }))!;
+      final io = _Io()..backupOutcome = BackupSaveOutcome.handedOffUnconfirmed;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('fr'),
+            localizationsDelegates:
+                BagatelleLocalizations.localizationsDelegates,
+            supportedLocales: BagatelleLocalizations.supportedLocales,
+            home: GroupScreen(
+              workspace: workspace,
+              initialGroup: group,
+              io: io,
+            ),
+          ),
+        );
+        Future<void> export() async {
+          await _tap(tester, find.bySemanticsLabel('Menu'));
+          await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+          await tester.pumpAndSettle();
+          await _tap(tester, find.text('Exporter .bagatelle'));
+        }
+
+        Future<void> expectDurability(DurabilityState expected) async {
+          DurabilityState? observed;
+          final reading = workspace.durability(group).then((state) {
+            observed = state;
+          });
+          for (var i = 0; i < 100 && observed == null; i++) {
+            await tester.pump();
+            await tester.runAsync(
+              () async => Future<void>.delayed(const Duration(milliseconds: 5)),
+            );
+          }
+          expect(observed, expected);
+          await reading;
+        }
+
+        final handedOff = find.text(
+          'Sauvegarde transmise — vérifie que le fichier est bien enregistré.',
+        );
+        final confirmed = find.text('Sauvegarde .bagatelle exportée.');
+        await export();
+        await _awaitWidget(tester, handedOff);
+        expect(io.backup, isNotNull);
+        expect(confirmed, findsNothing);
+        await expectDurability(DurabilityState.savedLocally);
+
+        io.backupOutcome = BackupSaveOutcome.confirmedSaved;
+        await export();
+        await _awaitWidget(tester, confirmed);
+        await expectDurability(DurabilityState.backupExported);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        Future<void> dispose() async {
+          await workspace.dispose();
+          await workspace.syncStore.close();
+          await workspace.ledger.close();
+          workspace.secrets.close();
+        }
+
+        var closed = false;
+        final disposing = dispose().whenComplete(() => closed = true);
+        for (var i = 0; i < 100 && !closed; i++) {
+          await tester.pump();
+          await tester.runAsync(
+            () async => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        expect(closed, isTrue);
+        await disposing;
+      }
+    },
+  );
+
   testWidgets('a Keystore PlatformException offers a temporary session', (
     tester,
   ) async {
