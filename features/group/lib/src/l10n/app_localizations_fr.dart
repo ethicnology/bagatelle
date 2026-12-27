@@ -664,6 +664,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get backupExported => 'Sauvegarde .bagatelle exportée.';
 
   @override
+  String get backupHandedOff =>
+      'Sauvegarde transmise — vérifie que le fichier est bien enregistré.';
+
+  @override
   String get importBackup => 'Importer .bagatelle';
 
   @override

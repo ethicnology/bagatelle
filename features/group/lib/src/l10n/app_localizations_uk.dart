@@ -660,6 +660,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get backupExported => 'Резервну копію .bagatelle експортовано.';
 
   @override
+  String get backupHandedOff =>
+      'Резервну копію передано — перевірте, чи файл збережено на пристрої.';
+
+  @override
   String get importBackup => 'Імпортувати .bagatelle';
 
   @override

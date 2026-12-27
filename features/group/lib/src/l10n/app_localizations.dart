@@ -1258,6 +1258,12 @@ abstract class BagatelleLocalizations {
   /// **'.bagatelle backup exported.'**
   String get backupExported;
 
+  /// Shown when the operating system or browser accepts the backup handoff without confirming that the file was saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup handed off — verify the file was saved on your device.'**
+  String get backupHandedOff;
+
   /// User-facing message: importBackup.
   ///
   /// In en, this message translates to:

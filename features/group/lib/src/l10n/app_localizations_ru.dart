@@ -661,6 +661,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get backupExported => 'Резервная копия .bagatelle экспортирована.';
 
   @override
+  String get backupHandedOff =>
+      'Резервная копия передана — убедитесь, что файл сохранён на устройстве.';
+
+  @override
   String get importBackup => 'Импортировать .bagatelle';
 
   @override
