@@ -41,8 +41,11 @@ Future<void> main() async {
       throw StateError('BTC/USD spot observation is outside the feed window');
     }
 
-    final spotEntry = _entry(spot, spot.observedAtUtc, spotRates);
-    final hourlyEntry = _entry(hourlyBtc, hour, hourlyRates);
+    final spotEntry = _entry(spot, spotRates);
+    final hourlyEntry = {
+      'bucketAtUtc': hour.toIso8601String(),
+      ..._entry(hourlyBtc, hourlyRates),
+    };
     final historyFile = File('web/rates-history.json');
     final history = _previousHours(historyFile, hour)..add(hourlyEntry);
     final metadata = {
@@ -81,13 +84,9 @@ Future<Map<String, String>> _rates(
   return Map.fromEntries(entries);
 }
 
-Map<String, Object?> _entry(
-  RateLeg btc,
-  DateTime observed,
-  Map<String, String> rates,
-) => {
-  'observedAtUtc': observed.toIso8601String(),
-  'btcUsd': btc.rate.toString(),
+Map<String, Object?> _entry(RateLeg btcLeg, Map<String, String> rates) => {
+  'observedAtUtc': btcLeg.observedAtUtc.toIso8601String(),
+  'btcUsd': btcLeg.rate.toString(),
   'rates': rates,
 };
 
@@ -102,18 +101,16 @@ List<Map<String, Object?>> _previousHours(File file, DateTime hour) {
   for (final entry in entries.whereType<Map<String, Object?>>()) {
     final quote = StaticRateQuote(entry);
     final observed = quote.observedAtUtc;
-    if (!observed.isBefore(oldest) &&
-        observed.isBefore(hour) &&
-        observed ==
-            DateTime.utc(
-              observed.year,
-              observed.month,
-              observed.day,
-              observed.hour,
-            ) &&
+    final bucket = quote.bucketAtUtc;
+    if (!bucket.isBefore(oldest) &&
+        bucket.isBefore(hour) &&
+        !observed.isAfter(bucket) &&
+        bucket.difference(observed) <= const Duration(hours: 1) &&
+        bucket ==
+            DateTime.utc(bucket.year, bucket.month, bucket.day, bucket.hour) &&
         quote.btcUsdLeg != null &&
         _fiats.every((fiat) => quote.forexLeg(fiat) != null)) {
-      recent[observed] = entry;
+      recent[bucket] = entry;
     }
   }
   return [for (final time in recent.keys.toList()..sort()) recent[time]!];
