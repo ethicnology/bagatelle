@@ -192,6 +192,7 @@
   "syncUpToDate": "актуально",
   "exportBackup": "Экспортировать .bagatelle",
   "backupExported": "Резервная копия .bagatelle экспортирована.",
+  "backupHandedOff": "Резервная копия передана — убедитесь, что файл сохранён на устройстве.",
   "importBackup": "Импортировать .bagatelle",
   "backupMerged": "Резервная копия объединена.",
   "renameParticipant": "Переименовать {name}",

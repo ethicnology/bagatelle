@@ -874,6 +874,10 @@
   "@backupExported": {
     "description": "User-facing message: backupExported."
   },
+  "backupHandedOff": "Backup handed off — verify the file was saved on your device.",
+  "@backupHandedOff": {
+    "description": "Shown when the operating system or browser accepts the backup handoff without confirming that the file was saved."
+  },
   "importBackup": "Import .bagatelle",
   "@importBackup": {
     "description": "User-facing message: importBackup."

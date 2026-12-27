@@ -192,6 +192,7 @@
   "syncUpToDate": "à jour",
   "exportBackup": "Exporter .bagatelle",
   "backupExported": "Sauvegarde .bagatelle exportée.",
+  "backupHandedOff": "Sauvegarde transmise — vérifie que le fichier est bien enregistré.",
   "importBackup": "Importer .bagatelle",
   "backupMerged": "Sauvegarde fusionnée.",
   "renameParticipant": "Renommer {name}",

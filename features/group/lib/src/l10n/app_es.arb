@@ -192,6 +192,7 @@
   "syncUpToDate": "actualizado",
   "exportBackup": "Exportar .bagatelle",
   "backupExported": "Copia de seguridad .bagatelle exportada.",
+  "backupHandedOff": "Copia de seguridad enviada — comprueba que el archivo se haya guardado en tu dispositivo.",
   "importBackup": "Importar .bagatelle",
   "backupMerged": "Copia de seguridad combinada.",
   "renameParticipant": "Renombrar a {name}",
