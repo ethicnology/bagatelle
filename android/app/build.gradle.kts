@@ -66,6 +66,9 @@ android {
 
     defaultConfig {
         applicationId = "org.ethicnology.bagatelle"
+        if (providers.gradleProperty("bagatelleSecurityProbe").orNull == "true") {
+            applicationIdSuffix = ".securityprobe"
+        }
         if (inviteHttpsHost != null) {
             manifestPlaceholders["inviteHttpsHost"] = inviteHttpsHost
         }
