@@ -26,3 +26,6 @@ jobs:
       - run: make audit FLUTTER_ROOT="$FLUTTER_ROOT" JAVA_HOME="$JAVA_HOME" ANDROID_HOME="$ANDROID_HOME" 'heavy=$(1)'
       - run: make web FLUTTER_ROOT="$FLUTTER_ROOT" JAVA_HOME="$JAVA_HOME" ANDROID_HOME="$ANDROID_HOME" 'heavy=$(1)'
       - run: flutter build apk --release --split-per-abi
+        env:
+          # Smoke-test the release build without access to production signing keys.
+          ORG_GRADLE_PROJECT_allowDebugSignedRelease: "true"

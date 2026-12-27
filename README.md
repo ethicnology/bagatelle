@@ -37,10 +37,13 @@ make bootstrap
 make audit
 
 # Build targets
-flutter build apk --release --no-pub
-flutter build web --no-pub --no-web-resources-cdn
+make apk      # Local Android verification; may use the debug signing key.
+make apk-prod # Production Android release; configure a production keystore first.
+make web      # Includes the same-origin crypto worker.
 flutter build linux --release --no-pub
 ```
+
+Configure `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the `BAGATELLE_KEYSTORE_FILE`, `BAGATELLE_KEYSTORE_PASSWORD`, `BAGATELLE_KEY_ALIAS`, and `BAGATELLE_KEY_PASSWORD` environment variables for production. Leave `ORG_GRADLE_PROJECT_allowDebugSignedRelease` unset for production builds.
 
 ## Documentation
 

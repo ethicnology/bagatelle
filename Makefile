@@ -1,3 +1,5 @@
+SHELL := /bin/bash
+
 export FLUTTER_ROOT := /home/debian/fvm/versions/3.50.4
 export JAVA_HOME := /home/debian/.local/lib/jvm/jdk-21.0.13.1+2
 export ANDROID_HOME := /home/debian/Android/Sdk
@@ -5,9 +7,10 @@ export ANDROID_SDK_ROOT := $(ANDROID_HOME)
 export PATH := $(FLUTTER_ROOT)/bin:$(JAVA_HOME)/bin:$(ANDROID_HOME)/platform-tools:$(PATH)
 
 # bash -l may restore the host's login PATH. Set the pinned PATH again inside it.
-heavy = $(HOME)/bin/heavy bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)'
+HEAVY ?= $(HOME)/bin/heavy
+heavy = $(if $(strip $(HEAVY)),$(HEAVY) bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)',$(1))
 .DEFAULT_GOAL := audit
-.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner web apk apk-release appbundle audit
+.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner web apk apk-prod apk-release appbundle audit
 
 bootstrap: l10n
 	$(call heavy,dart run melos bootstrap)
@@ -33,10 +36,14 @@ build-runner:
 web:
 	$(call heavy,flutter build web --no-pub --release --no-web-resources-cdn && dart compile js -O2 --no-source-maps tool/web_crypto_worker.dart -o build/web/crypto_worker.js && rm -f build/web/crypto_worker.js.deps)
 
-apk: apk-release
+apk: export ORG_GRADLE_PROJECT_allowDebugSignedRelease ?= true
+apk:
+	$(call heavy,flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64)
+
+apk-prod: apk-release
 
 apk-release:
-	$(call heavy,flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64)
+	$(call heavy,unset ORG_GRADLE_PROJECT_allowDebugSignedRelease; flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64)
 
 appbundle:
 	$(call heavy,flutter build appbundle --no-pub --release --target-platform android-arm64)

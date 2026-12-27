@@ -13,6 +13,14 @@ if (keystorePropertiesFile.exists()) {
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists() ||
     System.getenv("BAGATELLE_KEYSTORE_FILE") != null
+val allowDebugSignedRelease = project.findProperty("allowDebugSignedRelease") == "true" ||
+    System.getenv("ORG_GRADLE_PROJECT_allowDebugSignedRelease") == "true"
+val missingReleaseKeystore = "Production release keystore required (configure android/key.properties or BAGATELLE_KEYSTORE_*), or set ORG_GRADLE_PROJECT_allowDebugSignedRelease=true for local/CI verification."
+if (!hasReleaseKeystore && !allowDebugSignedRelease &&
+    gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+) {
+    throw GradleException(missingReleaseKeystore)
+}
 fun signingValue(property: String, environment: String): String =
     (keystoreProperties.getProperty(property) ?: System.getenv(environment))
         ?.takeIf { it.isNotBlank() }
@@ -58,10 +66,24 @@ android {
         release {
             signingConfig = if (hasReleaseKeystore) {
                 signingConfigs.getByName("release")
-            } else {
-                logger.lifecycle("Bagatelle: release keystore not configured; falling back to debug signing for local verification")
+            } else if (allowDebugSignedRelease) {
+                logger.lifecycle("Bagatelle: explicit debug signing enabled for release verification only")
                 signingConfigs.getByName("debug")
+            } else {
+                null
             }
+        }
+    }
+}
+
+// Aggregate tasks may pull in release tasks without naming Release on the CLI.
+if (!hasReleaseKeystore && !allowDebugSignedRelease) {
+    val requireReleaseSigning = tasks.register("requireReleaseSigning") {
+        doLast { throw GradleException(missingReleaseKeystore) }
+    }
+    tasks.configureEach {
+        if (name in setOf("packageRelease", "packageReleaseBundle")) {
+            dependsOn(requireReleaseSigning)
         }
     }
 }
