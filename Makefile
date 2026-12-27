@@ -11,6 +11,7 @@ HEAVY ?= $(HOME)/bin/heavy
 DART ?= dart
 WEB_OUTPUT ?= build/web
 heavy = $(if $(strip $(HEAVY)),$(HEAVY) bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)',$(1))
+web_origin_define = $(if $(strip $(BAGATELLE_WEB_ORIGIN)), "--dart-define=BAGATELLE_WEB_ORIGIN=$(BAGATELLE_WEB_ORIGIN)")
 .DEFAULT_GOAL := audit
 .PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner update-rates web apk apk-prod apk-release appbundle audit
 
@@ -44,15 +45,15 @@ web:
 
 apk: export ORG_GRADLE_PROJECT_allowDebugSignedRelease ?= true
 apk:
-	$(call heavy,flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64)
+	$(call heavy,flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64$(web_origin_define))
 
 apk-prod: apk-release
 
 apk-release:
-	$(call heavy,unset ORG_GRADLE_PROJECT_allowDebugSignedRelease; flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64)
+	$(call heavy,unset ORG_GRADLE_PROJECT_allowDebugSignedRelease; flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64$(web_origin_define))
 
 appbundle:
-	$(call heavy,flutter build appbundle --no-pub --release --target-platform android-arm64)
+	$(call heavy,flutter build appbundle --no-pub --release --target-platform android-arm64$(web_origin_define))
 
 # Run the static checks before any commands that could refresh dependency state.
 audit:
