@@ -7,13 +7,16 @@ export PATH := $(FLUTTER_ROOT)/bin:$(JAVA_HOME)/bin:$(ANDROID_HOME)/platform-too
 # bash -l may restore the host's login PATH. Set the pinned PATH again inside it.
 heavy = $(HOME)/bin/heavy bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)'
 .DEFAULT_GOAL := audit
-.PHONY: bootstrap deps analyze fix-check unit-test build-runner web apk apk-release appbundle audit
+.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner web apk apk-release appbundle audit
 
-bootstrap: deps
+bootstrap: l10n
 	$(call heavy,dart run melos bootstrap)
 
 deps:
 	$(call heavy,flutter pub get)
+
+l10n: deps
+	$(call heavy,cd features/group && flutter gen-l10n)
 
 analyze:
 	$(call heavy,flutter analyze --no-pub --fatal-infos --fatal-warnings)

@@ -1,0 +1,753 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Russian (`ru`).
+class BagatelleLocalizationsRu extends BagatelleLocalizations {
+  BagatelleLocalizationsRu([String locale = 'ru']) : super(locale);
+
+  @override
+  String get appTitle => 'Bagatelle';
+
+  @override
+  String get welcomeTagline => 'Делите расходы на поездку без регистрации.';
+
+  @override
+  String get createGroupButton => '+ Создать группу';
+
+  @override
+  String get joinWithInvitation => 'Присоединиться по приглашению';
+
+  @override
+  String get discoverLisbonDemo => 'Посмотреть поездку в Лиссабон';
+
+  @override
+  String get allMyGroups => 'Все мои группы';
+
+  @override
+  String get newGroupButton => '+ Новая группа';
+
+  @override
+  String get inviteFriends => 'Пригласить друзей';
+
+  @override
+  String get exitDemo => '← Выйти из демо';
+
+  @override
+  String get joinWithoutAccount => 'Присоединиться без регистрации';
+
+  @override
+  String get invitationInputLabel => 'Ссылка или фрагмент приглашения';
+
+  @override
+  String get joinAction => 'Присоединиться';
+
+  @override
+  String get invitationEmptyError =>
+      'Вставьте ссылку-приглашение #bagatelle=…, чтобы продолжить.';
+
+  @override
+  String get invalidInvitation =>
+      'Приглашение недействительно или несовместимо с этим пространством.';
+
+  @override
+  String get whoAreYou => 'Кто вы?';
+
+  @override
+  String get identityConfirmed => 'Личность подтверждена.';
+
+  @override
+  String get addExpenseButton => '+ Добавить расход';
+
+  @override
+  String get seatUnavailable => 'Это место уже занято. Выберите другое.';
+
+  @override
+  String get addMyNameTitle => 'Добавить моё имя';
+
+  @override
+  String get addMyNameButton => '+ Добавить моё имя';
+
+  @override
+  String get yourFirstName => 'Ваше имя';
+
+  @override
+  String get continueAction => 'Продолжить';
+
+  @override
+  String get namedSlotRequestCopied =>
+      'Запрос скопирован. Отправьте его создателю группы, чтобы он подтвердил ваше место.';
+
+  @override
+  String get pasteAction => 'Вставить';
+
+  @override
+  String get enterValueError => 'Введите значение.';
+
+  @override
+  String get newGroupTitle => 'Новая группа';
+
+  @override
+  String get groupNameRequired => 'Дайте группе название.';
+
+  @override
+  String get ownFirstNameRequired => 'Укажите хотя бы своё имя.';
+
+  @override
+  String get createGroupError => 'Не удалось создать группу. Проверьте поля.';
+
+  @override
+  String get groupNameLabel => 'Название группы';
+
+  @override
+  String get groupNameExample => 'Например: Выходные в Лионе';
+
+  @override
+  String get currencyLabel => 'Валюта:';
+
+  @override
+  String get participantsLabel => 'Участники';
+
+  @override
+  String removeParticipant(String name) {
+    return 'Удалить участника $name';
+  }
+
+  @override
+  String get addParticipantTooltip => 'Добавить участника';
+
+  @override
+  String accountingPolicyLabel(String policy) {
+    return 'Учёт: $policy';
+  }
+
+  @override
+  String get fiatPreservedDefault => 'Фиат сохраняется (по умолчанию)';
+
+  @override
+  String get satsStandardAtT0 => 'Стандарт в sats на T0';
+
+  @override
+  String get fiatPreserved => 'Фиат сохраняется';
+
+  @override
+  String get creatingGroup => 'Создание…';
+
+  @override
+  String get createGroupSubmit => 'Создать группу';
+
+  @override
+  String get addParticipantLabel => 'Добавить участника';
+
+  @override
+  String get addParticipantButton => '+ Добавить участника';
+
+  @override
+  String get backupFileName => 'группа.bagatelle';
+
+  @override
+  String get lisbonTripTitle => 'Поездка в Лиссабон';
+
+  @override
+  String get insecureBrowserNotice =>
+      'Небезопасный HTTP-просмотр: используйте HTTPS-ссылку (или APK) для хранения данных, экспорта .bagatelle и синхронизации.';
+
+  @override
+  String get readOnlyNotice =>
+      'Вкладка только для чтения (открыта другая вкладка Bagatelle)';
+
+  @override
+  String get temporarySessionNotice =>
+      'Временная сессия: после закрытия данные не сохранятся.';
+
+  @override
+  String get activateTab => 'Активировать эту вкладку';
+
+  @override
+  String get lostClaimNotice =>
+      'Место уже занято — выберите или запросите место';
+
+  @override
+  String get loading => 'Загрузка…';
+
+  @override
+  String get readOnlyAddExpense =>
+      'Вкладка только для чтения (открыта другая вкладка Bagatelle). Активируйте эту вкладку, чтобы добавить расход.';
+
+  @override
+  String get actionFailed =>
+      'Не удалось выполнить действие. Проверьте данные или повторите попытку.';
+
+  @override
+  String get expenseDeleted => 'Расход удалён.';
+
+  @override
+  String get undoAction => 'Отменить';
+
+  @override
+  String get pasteManually => 'Вставить вручную';
+
+  @override
+  String get useAction => 'Использовать';
+
+  @override
+  String get expensesTab => 'Расходы';
+
+  @override
+  String get balancesTab => 'Балансы';
+
+  @override
+  String get owedToYou => 'Вам должны';
+
+  @override
+  String get youOwe => 'Вы должны';
+
+  @override
+  String get yourBalance => 'Ваш баланс';
+
+  @override
+  String get alsoOwedToYou => 'Вам также должны';
+
+  @override
+  String get youAlsoOwe => 'Вы также должны';
+
+  @override
+  String pendingSettlementRequests(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count запроса на проверку',
+      many: '$count запросов на проверку',
+      few: '$count запроса на проверку',
+      one: '$count запрос на проверку',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noResults => 'Нет результатов';
+
+  @override
+  String get noExpenses => 'Нет расходов';
+
+  @override
+  String get firstExpenseButton => '+ Первый расход';
+
+  @override
+  String get today => 'Сегодня';
+
+  @override
+  String get yesterday => 'Вчера';
+
+  @override
+  String get redactedLabel => '[Название удалено]';
+
+  @override
+  String get settlement => 'Расчёт';
+
+  @override
+  String get advance => 'Аванс';
+
+  @override
+  String get refund => 'Возврат';
+
+  @override
+  String get expense => 'Расход';
+
+  @override
+  String get yourTripShare => 'Ваша доля в поездке';
+
+  @override
+  String get myShare => 'Моя доля';
+
+  @override
+  String get youAdvanced => 'Вы авансировали';
+
+  @override
+  String get groupTotal => 'Всего по группе';
+
+  @override
+  String get firstNameLabel => 'Имя';
+
+  @override
+  String get addAction => 'Добавить';
+
+  @override
+  String get bolt11InvoiceLabel => 'Счёт Lightning BOLT11';
+
+  @override
+  String expensePayerAmount(String payer, String amount) {
+    return '$payer · $amount';
+  }
+
+  @override
+  String expenseDate(String date) {
+    return 'Дата: $date';
+  }
+
+  @override
+  String expenseCategory(String category) {
+    return 'Категория: $category';
+  }
+
+  @override
+  String expenseEditedBy(String name) {
+    return 'Изменил(а): $name';
+  }
+
+  @override
+  String get splitLabel => 'Распределение';
+
+  @override
+  String get editAction => 'Изменить';
+
+  @override
+  String get duplicateAction => 'Дублировать';
+
+  @override
+  String get copyMempoolLink => 'Скопировать ссылку mempool.space';
+
+  @override
+  String get deleteAction => 'Удалить';
+
+  @override
+  String get redactLabelAction => 'Удалить название';
+
+  @override
+  String get redactReferenceAction => 'Удалить ссылку';
+
+  @override
+  String get deleteExpenseTitle => 'Удалить этот расход?';
+
+  @override
+  String get deleteExpenseConsequence =>
+      'Расход будет исключён из балансов группы.';
+
+  @override
+  String get deleteExpenseAction => 'Удалить расход';
+
+  @override
+  String get detailsRedacted => 'Данные удалены.';
+
+  @override
+  String get linkCopied => 'Ссылка скопирована.';
+
+  @override
+  String get saveAction => 'Сохранить';
+
+  @override
+  String get whoPaid => 'Кто заплатил?';
+
+  @override
+  String get whoReceived => 'Кто получил?';
+
+  @override
+  String totalPercentage(String percentage) {
+    return 'Всего: $percentage %';
+  }
+
+  @override
+  String get rateFrozen => 'Курс на T0 зафиксирован';
+
+  @override
+  String get rateSearching => 'Поиск курса на T0…';
+
+  @override
+  String get validateAmountSplit => 'Проверьте сумму и распределение.';
+
+  @override
+  String get participantAddError => 'Не удалось добавить этого участника.';
+
+  @override
+  String get staleExpenseEdit =>
+      'Этот расход был изменён. Закройте и снова откройте его детали.';
+
+  @override
+  String get groupChangedRetry =>
+      'Группа изменилась. Проверьте доли и повторите попытку.';
+
+  @override
+  String get expenseSaveError => 'Не удалось сохранить расход.';
+
+  @override
+  String get invoiceExpiredReceipt =>
+      'Счёт просрочен: только историческая квитанция.';
+
+  @override
+  String get invoiceAmountless => 'В счёте не указана сумма: введите сумму.';
+
+  @override
+  String get invoiceBadChecksum => 'Недействительная контрольная сумма BOLT11.';
+
+  @override
+  String get invoiceBadSignature => 'Недействительная подпись BOLT11.';
+
+  @override
+  String get invoiceMalformed => 'Недействительный счёт BOLT11.';
+
+  @override
+  String get invoiceTestNetworkRejected =>
+      'Тестовый счёт отклонён в основной сети.';
+
+  @override
+  String get invoiceDuplicateHash => 'Этот счёт уже есть в расходах.';
+
+  @override
+  String get satsStandardBanner => 'Стандарт sats · T0';
+
+  @override
+  String get provisionalRatesNotice =>
+      'Предварительный курс на T0: некоторые расходы ещё не учтены.';
+
+  @override
+  String settlementRequestFrom(String creditor, String amount) {
+    return '$creditor просит у вас $amount.';
+  }
+
+  @override
+  String get allBalanced => 'Всё сбалансировано';
+
+  @override
+  String get settlementDetailsBitcoin => 'Детали / Bitcoin';
+
+  @override
+  String get recordingPayment => 'Сохранение…';
+
+  @override
+  String get markAsPaid => 'Отметить как оплаченное';
+
+  @override
+  String get repaymentRecorded => 'Возврат записан';
+
+  @override
+  String get requestRecordedNoBalanceChange =>
+      'Запрос записан · балансы не изменились.';
+
+  @override
+  String settlementReminder(String debtor, String creditor, String amount) {
+    return '$debtor → $creditor: $amount к оплате вне Bagatelle.';
+  }
+
+  @override
+  String get reminderCopied => 'Напоминание скопировано.';
+
+  @override
+  String get settlementChangedError =>
+      'Расчёт изменился или не может быть записан.';
+
+  @override
+  String get confirmReceiptAction => 'Подтвердить получение';
+
+  @override
+  String get receiptConfirmed => 'Получение подтверждено';
+
+  @override
+  String get settlementWithdrawn => 'Отозван';
+
+  @override
+  String get recreateWithProof => 'Отзовите и создайте заново с подтверждением';
+
+  @override
+  String get loadingReference => 'Загрузка ссылки…';
+
+  @override
+  String get localReferenceReadError =>
+      'Не удалось прочитать локальную ссылку.';
+
+  @override
+  String get contestAction => 'Оспорить';
+
+  @override
+  String get withdrawAction => 'Отозвать';
+
+  @override
+  String get settlementRecorded => 'Расчёт записан.';
+
+  @override
+  String get invalidAmount => 'Введите действительную сумму.';
+
+  @override
+  String get confirmOverpayment => 'Подтвердите переплату перед сохранением.';
+
+  @override
+  String get waitForValidRate => 'Дождитесь действительного курса конвертации.';
+
+  @override
+  String get currentRateUnavailable => 'Текущий курс недоступен.';
+
+  @override
+  String get paymentHashUnverified => 'Хеш платежа: ссылка не проверена.';
+
+  @override
+  String get invalidLightningProof =>
+      'Недействительное подтверждение Lightning.';
+
+  @override
+  String get onlySettlementParties =>
+      'Только две стороны могут записать этот расчёт.';
+
+  @override
+  String get debtChangedConfirmOverpayment =>
+      'Сумма долга изменилась. Подтвердите переплату.';
+
+  @override
+  String get settlementSaveError => 'Не удалось сохранить расчёт.';
+
+  @override
+  String get settlementSavedWithoutPrivateRef =>
+      'Расчёт записан без приватной ссылки.';
+
+  @override
+  String get lightningInputFormat => 'Введите хеш или BOLT11, затем прообраз.';
+
+  @override
+  String get preimageHexError =>
+      'Прообраз должен содержать 64 шестнадцатеричных символа.';
+
+  @override
+  String get invalidLightningInvoice => 'Недействительный счёт Lightning.';
+
+  @override
+  String get preimageMismatch => 'Прообраз не соответствует счёту.';
+
+  @override
+  String get invalidOnchainReference => 'Недействительная on-chain ссылка.';
+
+  @override
+  String get verificationNoProof => 'Без подтверждения';
+
+  @override
+  String get verificationUnverifiedRef => 'Непроверенная ссылка';
+
+  @override
+  String get verificationPreimage => 'Прообраз соответствует счёту';
+
+  @override
+  String get verificationContested => 'Платёж оспорен';
+
+  @override
+  String get preparingInvitation => 'Подготовка приглашения…';
+
+  @override
+  String get invitePreparationError =>
+      'Не удалось подготовить это приглашение.';
+
+  @override
+  String get invitePreparationRetry =>
+      'Не удалось подготовить приглашение. Повторите попытку.';
+
+  @override
+  String get advanced => 'Дополнительно';
+
+  @override
+  String get groupLink => 'Ссылка на группу';
+
+  @override
+  String reservedGroupLink(String name) {
+    return 'Зарезервированная ссылка · $name';
+  }
+
+  @override
+  String get shareGroupLink => 'Поделиться ссылкой на группу';
+
+  @override
+  String get shareReservedLink => 'Поделиться зарезервированной ссылкой';
+
+  @override
+  String get invitationLinkCopied => 'Ссылка-приглашение скопирована.';
+
+  @override
+  String get shareTextSummary => 'Поделиться текстовой сводкой';
+
+  @override
+  String get summaryCopied => 'Сводка скопирована в буфер обмена';
+
+  @override
+  String groupSummaryTotal(String amount) {
+    return 'Всего по группе: $amount';
+  }
+
+  @override
+  String get balancesHeading => 'Балансы:';
+
+  @override
+  String get repaymentsHeading => 'Возвраты:';
+
+  @override
+  String get noRepaymentsPlanned => 'Возвратов не требуется.';
+
+  @override
+  String summaryMemberBalance(String name, String amount) {
+    return '$name: $amount';
+  }
+
+  @override
+  String summaryRepayment(String debtor, String creditor, String amount) {
+    return '$debtor → $creditor: $amount';
+  }
+
+  @override
+  String get settings => 'Настройки';
+
+  @override
+  String get enableBauhausPaper => 'Включить Bauhaus Paper';
+
+  @override
+  String get enableOled => 'Включить OLED';
+
+  @override
+  String get bitcoinUnit => 'Единица Bitcoin';
+
+  @override
+  String bitcoinUnitValue(String unit) {
+    return 'Единица Bitcoin: $unit';
+  }
+
+  @override
+  String get participantsAddRename => 'Участники (добавить / переименовать)';
+
+  @override
+  String get timeTravelShort => 'Если бы хранили в BTC';
+
+  @override
+  String get timeTravelQuestion => 'Что, если бы хранили в bitcoin?';
+
+  @override
+  String get advancedRelaysKeys => 'Дополнительно: Ретрансляторы и ключи';
+
+  @override
+  String get synchronize => 'Синхронизировать';
+
+  @override
+  String get noRelaysConfigured => 'Ретрансляторы не настроены.';
+
+  @override
+  String syncStatus(String status) {
+    return 'Синхронизация: $status.';
+  }
+
+  @override
+  String get syncAccepted => 'публикация принята';
+
+  @override
+  String get syncDeferred => 'публикация отложена';
+
+  @override
+  String get syncRejected => 'ни один ретранслятор не принял публикацию';
+
+  @override
+  String get syncUpToDate => 'актуально';
+
+  @override
+  String get exportBackup => 'Экспортировать .bagatelle';
+
+  @override
+  String get backupExported => 'Резервная копия .bagatelle экспортирована.';
+
+  @override
+  String get importBackup => 'Импортировать .bagatelle';
+
+  @override
+  String get backupMerged => 'Резервная копия объединена.';
+
+  @override
+  String renameParticipant(String name) {
+    return 'Переименовать $name';
+  }
+
+  @override
+  String get renameParticipantTitle => 'Переименовать участника';
+
+  @override
+  String get participantRenamed => 'Участник переименован.';
+
+  @override
+  String get participantAdded => 'Участник добавлен.';
+
+  @override
+  String get relaysAndKeys => 'Ретрансляторы и ключи';
+
+  @override
+  String get nostrRelays => 'Ретрансляторы Nostr';
+
+  @override
+  String get mySeatPublicKey => 'Публичный ключ моего места';
+
+  @override
+  String get authorizeSeat => 'Разрешить место';
+
+  @override
+  String get publicKeyCopied => 'Публичный ключ скопирован.';
+
+  @override
+  String get memberIdPublicKeyLabel => 'Идентификатор m0… и публичный ключ';
+
+  @override
+  String get authorizeAction => 'Разрешить';
+
+  @override
+  String get seatAuthorized => 'Место разрешено.';
+
+  @override
+  String get relaysSaved => 'Ретрансляторы сохранены.';
+
+  @override
+  String get relayValidationError =>
+      'Введите до восьми действительных wss://-адресов ретрансляторов.';
+
+  @override
+  String get relaySaveError => 'Не удалось сохранить ретрансляторы.';
+
+  @override
+  String get relayAddressesLabel => 'Адреса wss:// через запятую';
+
+  @override
+  String get saveRelays => 'Сохранить ретрансляторы';
+
+  @override
+  String get closeOtherTabError =>
+      'Закройте другую вкладку Bagatelle и повторите попытку.';
+
+  @override
+  String get tabActivationError =>
+      'Не удалось активировать эту вкладку. Повторите попытку.';
+
+  @override
+  String get openWorkspaceError => 'Не удалось открыть пространство Bagatelle.';
+
+  @override
+  String get preparingLisbonDemo => 'Подготовка демо Лиссабона…';
+
+  @override
+  String get openingApp => 'Открытие Bagatelle…';
+
+  @override
+  String get continueTemporary => 'Продолжить во временной сессии';
+
+  @override
+  String get language => 'Язык';
+
+  @override
+  String get languageSystem => 'Системный';
+
+  @override
+  String get languageFrench => 'Français';
+
+  @override
+  String get languageSpanish => 'Español';
+
+  @override
+  String get languageRussian => 'Русский';
+
+  @override
+  String get languageUkrainian => 'Українська';
+
+  @override
+  String get languageArmenian => 'Հայերեն';
+
+  @override
+  String get languageEnglish => 'English';
+}

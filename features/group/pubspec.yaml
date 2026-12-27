@@ -16,6 +16,8 @@ dependencies:
   primitives: any
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   flutter_bloc: ^9.1.4
   bloc: ^9.2.3
   intl: ^0.20.3
@@ -30,3 +32,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   test: ^1.32.0
+
+flutter:
+  generate: true

@@ -189,7 +189,9 @@ final _generatedHeader = RegExp(
 final _drift = RegExp(
   r'^packages/(?:ledger|pricer|sync)/lib/(?:[^/]+/)*[^/]+\.g\.dart$',
 );
-final _l10n = RegExp(r'^lib/l10n/app_localizations(?:_[a-zA-Z0-9_]+)?\.dart$');
+final _l10n = RegExp(
+  r'^features/group/lib/src/l10n/app_localizations(?:_[a-zA-Z0-9_]+)?\.dart$',
+);
 final _dao = RegExp(r'\b(?:\w*DaoMixin|DatabaseAccessor|DriftAccessor)\b');
 
 void _sources() {
@@ -252,7 +254,7 @@ void _sources() {
     }
     if (_l10n.hasMatch(path) &&
         (contents.contains(
-              'package:flutter_localizations/flutter_localizations.dart',
+              "import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;",
             ) ||
             contents.contains("import 'app_localizations.dart';"))) {
       continue;

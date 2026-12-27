@@ -1,0 +1,1005 @@
+{
+  "@@locale": "en",
+  "appTitle": "Bagatelle",
+  "@appTitle": {
+    "description": "User-facing message: appTitle."
+  },
+  "welcomeTagline": "Share trip expenses, without an account.",
+  "@welcomeTagline": {
+    "description": "User-facing message: welcomeTagline."
+  },
+  "createGroupButton": "+ Create a group",
+  "@createGroupButton": {
+    "description": "User-facing message: createGroupButton."
+  },
+  "joinWithInvitation": "Join with an invitation",
+  "@joinWithInvitation": {
+    "description": "User-facing message: joinWithInvitation."
+  },
+  "discoverLisbonDemo": "Discover the Lisbon trip",
+  "@discoverLisbonDemo": {
+    "description": "User-facing message: discoverLisbonDemo."
+  },
+  "allMyGroups": "All my groups",
+  "@allMyGroups": {
+    "description": "User-facing message: allMyGroups."
+  },
+  "newGroupButton": "+ New group",
+  "@newGroupButton": {
+    "description": "User-facing message: newGroupButton."
+  },
+  "inviteFriends": "Invite friends",
+  "@inviteFriends": {
+    "description": "User-facing message: inviteFriends."
+  },
+  "exitDemo": "← Exit demo",
+  "@exitDemo": {
+    "description": "User-facing message: exitDemo."
+  },
+  "joinWithoutAccount": "Join without an account",
+  "@joinWithoutAccount": {
+    "description": "User-facing message: joinWithoutAccount."
+  },
+  "invitationInputLabel": "Invitation link or fragment",
+  "@invitationInputLabel": {
+    "description": "User-facing message: invitationInputLabel."
+  },
+  "joinAction": "Join",
+  "@joinAction": {
+    "description": "User-facing message: joinAction."
+  },
+  "invitationEmptyError": "Paste a #bagatelle=… invitation link before continuing.",
+  "@invitationEmptyError": {
+    "description": "User-facing message: invitationEmptyError."
+  },
+  "invalidInvitation": "Invalid invitation or incompatible with this workspace.",
+  "@invalidInvitation": {
+    "description": "User-facing message: invalidInvitation."
+  },
+  "whoAreYou": "Who are you?",
+  "@whoAreYou": {
+    "description": "User-facing message: whoAreYou."
+  },
+  "identityConfirmed": "Identity confirmed.",
+  "@identityConfirmed": {
+    "description": "User-facing message: identityConfirmed."
+  },
+  "addExpenseButton": "+ Add an expense",
+  "@addExpenseButton": {
+    "description": "User-facing message: addExpenseButton."
+  },
+  "seatUnavailable": "This place is no longer available. Choose another place.",
+  "@seatUnavailable": {
+    "description": "User-facing message: seatUnavailable."
+  },
+  "addMyNameTitle": "Add my first name",
+  "@addMyNameTitle": {
+    "description": "User-facing message: addMyNameTitle."
+  },
+  "addMyNameButton": "+ Add my first name",
+  "@addMyNameButton": {
+    "description": "User-facing message: addMyNameButton."
+  },
+  "yourFirstName": "Your first name",
+  "@yourFirstName": {
+    "description": "User-facing message: yourFirstName."
+  },
+  "continueAction": "Continue",
+  "@continueAction": {
+    "description": "User-facing message: continueAction."
+  },
+  "namedSlotRequestCopied": "Request copied. Send it to the creator to authorize your place.",
+  "@namedSlotRequestCopied": {
+    "description": "User-facing message: namedSlotRequestCopied."
+  },
+  "pasteAction": "Paste",
+  "@pasteAction": {
+    "description": "User-facing message: pasteAction."
+  },
+  "enterValueError": "Enter a value.",
+  "@enterValueError": {
+    "description": "User-facing message: enterValueError."
+  },
+  "newGroupTitle": "New group",
+  "@newGroupTitle": {
+    "description": "User-facing message: newGroupTitle."
+  },
+  "groupNameRequired": "Give the group a name.",
+  "@groupNameRequired": {
+    "description": "User-facing message: groupNameRequired."
+  },
+  "ownFirstNameRequired": "Enter at least your first name.",
+  "@ownFirstNameRequired": {
+    "description": "User-facing message: ownFirstNameRequired."
+  },
+  "createGroupError": "Unable to create the group. Check the fields.",
+  "@createGroupError": {
+    "description": "User-facing message: createGroupError."
+  },
+  "groupNameLabel": "Group name",
+  "@groupNameLabel": {
+    "description": "User-facing message: groupNameLabel."
+  },
+  "groupNameExample": "E.g. Lyon weekend",
+  "@groupNameExample": {
+    "description": "User-facing message: groupNameExample."
+  },
+  "currencyLabel": "Currency:",
+  "@currencyLabel": {
+    "description": "User-facing message: currencyLabel."
+  },
+  "participantsLabel": "Participants",
+  "@participantsLabel": {
+    "description": "User-facing message: participantsLabel."
+  },
+  "removeParticipant": "Remove {name}",
+  "@removeParticipant": {
+    "description": "User-facing message: removeParticipant.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "addParticipantTooltip": "Add participant",
+  "@addParticipantTooltip": {
+    "description": "User-facing message: addParticipantTooltip."
+  },
+  "accountingPolicyLabel": "Accounting: {policy}",
+  "@accountingPolicyLabel": {
+    "description": "User-facing message: accountingPolicyLabel.",
+    "placeholders": {
+      "policy": {
+        "type": "String"
+      }
+    }
+  },
+  "fiatPreservedDefault": "Fiat preserved (default)",
+  "@fiatPreservedDefault": {
+    "description": "User-facing message: fiatPreservedDefault."
+  },
+  "satsStandardAtT0": "Standard sats at T0",
+  "@satsStandardAtT0": {
+    "description": "User-facing message: satsStandardAtT0."
+  },
+  "fiatPreserved": "Fiat preserved",
+  "@fiatPreserved": {
+    "description": "User-facing message: fiatPreserved."
+  },
+  "creatingGroup": "Creating…",
+  "@creatingGroup": {
+    "description": "User-facing message: creatingGroup."
+  },
+  "createGroupSubmit": "Create group",
+  "@createGroupSubmit": {
+    "description": "User-facing message: createGroupSubmit."
+  },
+  "addParticipantLabel": "Add a participant",
+  "@addParticipantLabel": {
+    "description": "User-facing message: addParticipantLabel."
+  },
+  "addParticipantButton": "+ Add a participant",
+  "@addParticipantButton": {
+    "description": "User-facing message: addParticipantButton."
+  },
+  "backupFileName": "group.bagatelle",
+  "@backupFileName": {
+    "description": "User-facing message: backupFileName."
+  },
+  "lisbonTripTitle": "Lisbon trip",
+  "@lisbonTripTitle": {
+    "description": "User-facing message: lisbonTripTitle."
+  },
+  "insecureBrowserNotice": "Insecure HTTP preview: use the HTTPS link (or the APK) for persistence, .bagatelle export and sync.",
+  "@insecureBrowserNotice": {
+    "description": "User-facing message: insecureBrowserNotice."
+  },
+  "readOnlyNotice": "Read-only tab (another Bagatelle tab is open)",
+  "@readOnlyNotice": {
+    "description": "User-facing message: readOnlyNotice."
+  },
+  "temporarySessionNotice": "Temporary session: data will not be kept after closing.",
+  "@temporarySessionNotice": {
+    "description": "User-facing message: temporarySessionNotice."
+  },
+  "activateTab": "Activate this tab",
+  "@activateTab": {
+    "description": "User-facing message: activateTab."
+  },
+  "lostClaimNotice": "Place already claimed — choose or request a place",
+  "@lostClaimNotice": {
+    "description": "User-facing message: lostClaimNotice."
+  },
+  "loading": "Loading…",
+  "@loading": {
+    "description": "User-facing message: loading."
+  },
+  "readOnlyAddExpense": "Read-only tab (another Bagatelle tab is open). Activate this tab to add an expense.",
+  "@readOnlyAddExpense": {
+    "description": "User-facing message: readOnlyAddExpense."
+  },
+  "actionFailed": "Action failed. Check the data or try again.",
+  "@actionFailed": {
+    "description": "User-facing message: actionFailed."
+  },
+  "expenseDeleted": "Expense deleted.",
+  "@expenseDeleted": {
+    "description": "User-facing message: expenseDeleted."
+  },
+  "undoAction": "Undo",
+  "@undoAction": {
+    "description": "User-facing message: undoAction."
+  },
+  "pasteManually": "Paste manually",
+  "@pasteManually": {
+    "description": "User-facing message: pasteManually."
+  },
+  "useAction": "Use",
+  "@useAction": {
+    "description": "User-facing message: useAction."
+  },
+  "expensesTab": "Expenses",
+  "@expensesTab": {
+    "description": "User-facing message: expensesTab."
+  },
+  "balancesTab": "Balances",
+  "@balancesTab": {
+    "description": "User-facing message: balancesTab."
+  },
+  "owedToYou": "You are owed",
+  "@owedToYou": {
+    "description": "User-facing message: owedToYou."
+  },
+  "youOwe": "You owe",
+  "@youOwe": {
+    "description": "User-facing message: youOwe."
+  },
+  "yourBalance": "Your balance",
+  "@yourBalance": {
+    "description": "User-facing message: yourBalance."
+  },
+  "alsoOwedToYou": "You are also owed",
+  "@alsoOwedToYou": {
+    "description": "User-facing message: alsoOwedToYou."
+  },
+  "youAlsoOwe": "You also owe",
+  "@youAlsoOwe": {
+    "description": "User-facing message: youAlsoOwe."
+  },
+  "pendingSettlementRequests": "{count, plural, =1{1 request to review} other{{count} requests to review}}",
+  "@pendingSettlementRequests": {
+    "description": "User-facing message: pendingSettlementRequests.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noResults": "No results",
+  "@noResults": {
+    "description": "User-facing message: noResults."
+  },
+  "noExpenses": "No expenses",
+  "@noExpenses": {
+    "description": "User-facing message: noExpenses."
+  },
+  "firstExpenseButton": "+ First expense",
+  "@firstExpenseButton": {
+    "description": "User-facing message: firstExpenseButton."
+  },
+  "today": "Today",
+  "@today": {
+    "description": "User-facing message: today."
+  },
+  "yesterday": "Yesterday",
+  "@yesterday": {
+    "description": "User-facing message: yesterday."
+  },
+  "redactedLabel": "[Label erased]",
+  "@redactedLabel": {
+    "description": "User-facing message: redactedLabel."
+  },
+  "settlement": "Settlement",
+  "@settlement": {
+    "description": "User-facing message: settlement."
+  },
+  "advance": "Advance",
+  "@advance": {
+    "description": "User-facing message: advance."
+  },
+  "refund": "Refund",
+  "@refund": {
+    "description": "User-facing message: refund."
+  },
+  "expense": "Expense",
+  "@expense": {
+    "description": "User-facing message: expense."
+  },
+  "yourTripShare": "Your trip share",
+  "@yourTripShare": {
+    "description": "User-facing message: yourTripShare."
+  },
+  "myShare": "My share",
+  "@myShare": {
+    "description": "User-facing message: myShare."
+  },
+  "youAdvanced": "You advanced",
+  "@youAdvanced": {
+    "description": "User-facing message: youAdvanced."
+  },
+  "groupTotal": "Group total",
+  "@groupTotal": {
+    "description": "User-facing message: groupTotal."
+  },
+  "firstNameLabel": "First name",
+  "@firstNameLabel": {
+    "description": "User-facing message: firstNameLabel."
+  },
+  "addAction": "Add",
+  "@addAction": {
+    "description": "User-facing message: addAction."
+  },
+  "bolt11InvoiceLabel": "BOLT11 Lightning invoice",
+  "@bolt11InvoiceLabel": {
+    "description": "User-facing message: bolt11InvoiceLabel."
+  },
+  "expensePayerAmount": "{payer} · {amount}",
+  "@expensePayerAmount": {
+    "description": "User-facing message: expensePayerAmount.",
+    "placeholders": {
+      "payer": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "expenseDate": "Date: {date}",
+  "@expenseDate": {
+    "description": "User-facing message: expenseDate.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "expenseCategory": "Category: {category}",
+  "@expenseCategory": {
+    "description": "User-facing message: expenseCategory.",
+    "placeholders": {
+      "category": {
+        "type": "String"
+      }
+    }
+  },
+  "expenseEditedBy": "Edited by {name}",
+  "@expenseEditedBy": {
+    "description": "User-facing message: expenseEditedBy.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "splitLabel": "Split",
+  "@splitLabel": {
+    "description": "User-facing message: splitLabel."
+  },
+  "editAction": "Edit",
+  "@editAction": {
+    "description": "User-facing message: editAction."
+  },
+  "duplicateAction": "Duplicate",
+  "@duplicateAction": {
+    "description": "User-facing message: duplicateAction."
+  },
+  "copyMempoolLink": "Copy mempool.space link",
+  "@copyMempoolLink": {
+    "description": "User-facing message: copyMempoolLink."
+  },
+  "deleteAction": "Delete",
+  "@deleteAction": {
+    "description": "User-facing message: deleteAction."
+  },
+  "redactLabelAction": "Erase label",
+  "@redactLabelAction": {
+    "description": "User-facing message: redactLabelAction."
+  },
+  "redactReferenceAction": "Erase reference",
+  "@redactReferenceAction": {
+    "description": "User-facing message: redactReferenceAction."
+  },
+  "deleteExpenseTitle": "Delete this expense?",
+  "@deleteExpenseTitle": {
+    "description": "User-facing message: deleteExpenseTitle."
+  },
+  "deleteExpenseConsequence": "This removes the expense from the group balances.",
+  "@deleteExpenseConsequence": {
+    "description": "User-facing message: deleteExpenseConsequence."
+  },
+  "deleteExpenseAction": "Delete expense",
+  "@deleteExpenseAction": {
+    "description": "User-facing message: deleteExpenseAction."
+  },
+  "detailsRedacted": "Details erased.",
+  "@detailsRedacted": {
+    "description": "User-facing message: detailsRedacted."
+  },
+  "linkCopied": "Link copied.",
+  "@linkCopied": {
+    "description": "User-facing message: linkCopied."
+  },
+  "saveAction": "Save",
+  "@saveAction": {
+    "description": "User-facing message: saveAction."
+  },
+  "whoPaid": "Who paid?",
+  "@whoPaid": {
+    "description": "User-facing message: whoPaid."
+  },
+  "whoReceived": "Who received it?",
+  "@whoReceived": {
+    "description": "User-facing message: whoReceived."
+  },
+  "totalPercentage": "Total: {percentage} %",
+  "@totalPercentage": {
+    "description": "User-facing message: totalPercentage.",
+    "placeholders": {
+      "percentage": {
+        "type": "String"
+      }
+    }
+  },
+  "rateFrozen": "T0 rate locked",
+  "@rateFrozen": {
+    "description": "User-facing message: rateFrozen."
+  },
+  "rateSearching": "Looking up T0 rate…",
+  "@rateSearching": {
+    "description": "User-facing message: rateSearching."
+  },
+  "validateAmountSplit": "Check the amount and split.",
+  "@validateAmountSplit": {
+    "description": "User-facing message: validateAmountSplit."
+  },
+  "participantAddError": "Unable to add this participant.",
+  "@participantAddError": {
+    "description": "User-facing message: participantAddError."
+  },
+  "staleExpenseEdit": "This expense has changed. Close and reopen its details.",
+  "@staleExpenseEdit": {
+    "description": "User-facing message: staleExpenseEdit."
+  },
+  "groupChangedRetry": "The group has changed. Check the shares and try again.",
+  "@groupChangedRetry": {
+    "description": "User-facing message: groupChangedRetry."
+  },
+  "expenseSaveError": "Unable to save the expense.",
+  "@expenseSaveError": {
+    "description": "User-facing message: expenseSaveError."
+  },
+  "invoiceExpiredReceipt": "Expired invoice: historical receipt only.",
+  "@invoiceExpiredReceipt": {
+    "description": "User-facing message: invoiceExpiredReceipt."
+  },
+  "invoiceAmountless": "Invoice without amount: enter an amount.",
+  "@invoiceAmountless": {
+    "description": "User-facing message: invoiceAmountless."
+  },
+  "invoiceBadChecksum": "Invalid BOLT11 checksum.",
+  "@invoiceBadChecksum": {
+    "description": "User-facing message: invoiceBadChecksum."
+  },
+  "invoiceBadSignature": "Invalid BOLT11 signature.",
+  "@invoiceBadSignature": {
+    "description": "User-facing message: invoiceBadSignature."
+  },
+  "invoiceMalformed": "Invalid BOLT11 invoice.",
+  "@invoiceMalformed": {
+    "description": "User-facing message: invoiceMalformed."
+  },
+  "invoiceTestNetworkRejected": "Test invoice rejected on mainnet.",
+  "@invoiceTestNetworkRejected": {
+    "description": "User-facing message: invoiceTestNetworkRejected."
+  },
+  "invoiceDuplicateHash": "This invoice is already in the expenses.",
+  "@invoiceDuplicateHash": {
+    "description": "User-facing message: invoiceDuplicateHash."
+  },
+  "satsStandardBanner": "Sats standard · T0",
+  "@satsStandardBanner": {
+    "description": "User-facing message: satsStandardBanner."
+  },
+  "provisionalRatesNotice": "Provisional T0 rate: some expenses are not yet included.",
+  "@provisionalRatesNotice": {
+    "description": "User-facing message: provisionalRatesNotice."
+  },
+  "settlementRequestFrom": "{creditor} is asking you for {amount}.",
+  "@settlementRequestFrom": {
+    "description": "User-facing message: settlementRequestFrom.",
+    "placeholders": {
+      "creditor": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "allBalanced": "Everything is balanced",
+  "@allBalanced": {
+    "description": "User-facing message: allBalanced."
+  },
+  "settlementDetailsBitcoin": "Details / Bitcoin",
+  "@settlementDetailsBitcoin": {
+    "description": "User-facing message: settlementDetailsBitcoin."
+  },
+  "recordingPayment": "Recording…",
+  "@recordingPayment": {
+    "description": "User-facing message: recordingPayment."
+  },
+  "markAsPaid": "Mark as paid",
+  "@markAsPaid": {
+    "description": "User-facing message: markAsPaid."
+  },
+  "repaymentRecorded": "Repayment recorded",
+  "@repaymentRecorded": {
+    "description": "User-facing message: repaymentRecorded."
+  },
+  "requestRecordedNoBalanceChange": "Request recorded · balances unchanged.",
+  "@requestRecordedNoBalanceChange": {
+    "description": "User-facing message: requestRecordedNoBalanceChange."
+  },
+  "settlementReminder": "{debtor} → {creditor}: {amount} to settle outside Bagatelle.",
+  "@settlementReminder": {
+    "description": "User-facing message: settlementReminder.",
+    "placeholders": {
+      "debtor": {
+        "type": "String"
+      },
+      "creditor": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderCopied": "Reminder copied.",
+  "@reminderCopied": {
+    "description": "User-facing message: reminderCopied."
+  },
+  "settlementChangedError": "The settlement changed or could not be recorded.",
+  "@settlementChangedError": {
+    "description": "User-facing message: settlementChangedError."
+  },
+  "confirmReceiptAction": "Confirm receipt",
+  "@confirmReceiptAction": {
+    "description": "User-facing message: confirmReceiptAction."
+  },
+  "receiptConfirmed": "Receipt confirmed",
+  "@receiptConfirmed": {
+    "description": "User-facing message: receiptConfirmed."
+  },
+  "settlementWithdrawn": "Withdrawn",
+  "@settlementWithdrawn": {
+    "description": "User-facing message: settlementWithdrawn."
+  },
+  "recreateWithProof": "Withdraw, then recreate with proof",
+  "@recreateWithProof": {
+    "description": "User-facing message: recreateWithProof."
+  },
+  "loadingReference": "Loading reference…",
+  "@loadingReference": {
+    "description": "User-facing message: loadingReference."
+  },
+  "localReferenceReadError": "Unable to read the local reference.",
+  "@localReferenceReadError": {
+    "description": "User-facing message: localReferenceReadError."
+  },
+  "contestAction": "Contest",
+  "@contestAction": {
+    "description": "User-facing message: contestAction."
+  },
+  "withdrawAction": "Withdraw",
+  "@withdrawAction": {
+    "description": "User-facing message: withdrawAction."
+  },
+  "settlementRecorded": "Settlement recorded.",
+  "@settlementRecorded": {
+    "description": "User-facing message: settlementRecorded."
+  },
+  "invalidAmount": "Enter a valid amount.",
+  "@invalidAmount": {
+    "description": "User-facing message: invalidAmount."
+  },
+  "confirmOverpayment": "Confirm the overpayment before recording.",
+  "@confirmOverpayment": {
+    "description": "User-facing message: confirmOverpayment."
+  },
+  "waitForValidRate": "Wait for a valid conversion rate.",
+  "@waitForValidRate": {
+    "description": "User-facing message: waitForValidRate."
+  },
+  "currentRateUnavailable": "Current rate unavailable.",
+  "@currentRateUnavailable": {
+    "description": "User-facing message: currentRateUnavailable."
+  },
+  "paymentHashUnverified": "Payment hash: unverified reference.",
+  "@paymentHashUnverified": {
+    "description": "User-facing message: paymentHashUnverified."
+  },
+  "invalidLightningProof": "Invalid Lightning proof.",
+  "@invalidLightningProof": {
+    "description": "User-facing message: invalidLightningProof."
+  },
+  "onlySettlementParties": "Only the two parties can record this settlement.",
+  "@onlySettlementParties": {
+    "description": "User-facing message: onlySettlementParties."
+  },
+  "debtChangedConfirmOverpayment": "The amount due has changed. Confirm the overpayment.",
+  "@debtChangedConfirmOverpayment": {
+    "description": "User-facing message: debtChangedConfirmOverpayment."
+  },
+  "settlementSaveError": "Unable to save the settlement.",
+  "@settlementSaveError": {
+    "description": "User-facing message: settlementSaveError."
+  },
+  "settlementSavedWithoutPrivateRef": "Settlement recorded without the private reference.",
+  "@settlementSavedWithoutPrivateRef": {
+    "description": "User-facing message: settlementSavedWithoutPrivateRef."
+  },
+  "lightningInputFormat": "Enter the hash or BOLT11, then the preimage.",
+  "@lightningInputFormat": {
+    "description": "User-facing message: lightningInputFormat."
+  },
+  "preimageHexError": "The preimage must contain 64 hexadecimal characters.",
+  "@preimageHexError": {
+    "description": "User-facing message: preimageHexError."
+  },
+  "invalidLightningInvoice": "Invalid Lightning invoice.",
+  "@invalidLightningInvoice": {
+    "description": "User-facing message: invalidLightningInvoice."
+  },
+  "preimageMismatch": "The preimage does not match the invoice.",
+  "@preimageMismatch": {
+    "description": "User-facing message: preimageMismatch."
+  },
+  "invalidOnchainReference": "Invalid on-chain reference.",
+  "@invalidOnchainReference": {
+    "description": "User-facing message: invalidOnchainReference."
+  },
+  "verificationNoProof": "Without proof",
+  "@verificationNoProof": {
+    "description": "User-facing message: verificationNoProof."
+  },
+  "verificationUnverifiedRef": "Unverified reference",
+  "@verificationUnverifiedRef": {
+    "description": "User-facing message: verificationUnverifiedRef."
+  },
+  "verificationPreimage": "Preimage matches the invoice",
+  "@verificationPreimage": {
+    "description": "User-facing message: verificationPreimage."
+  },
+  "verificationContested": "Payment contested",
+  "@verificationContested": {
+    "description": "User-facing message: verificationContested."
+  },
+  "preparingInvitation": "Preparing invitation…",
+  "@preparingInvitation": {
+    "description": "User-facing message: preparingInvitation."
+  },
+  "invitePreparationError": "Unable to prepare this invitation.",
+  "@invitePreparationError": {
+    "description": "User-facing message: invitePreparationError."
+  },
+  "invitePreparationRetry": "Unable to prepare this invitation. Try again.",
+  "@invitePreparationRetry": {
+    "description": "User-facing message: invitePreparationRetry."
+  },
+  "advanced": "Advanced",
+  "@advanced": {
+    "description": "User-facing message: advanced."
+  },
+  "groupLink": "Group link",
+  "@groupLink": {
+    "description": "User-facing message: groupLink."
+  },
+  "reservedGroupLink": "Reserved link · {name}",
+  "@reservedGroupLink": {
+    "description": "User-facing message: reservedGroupLink.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareGroupLink": "Share group link",
+  "@shareGroupLink": {
+    "description": "User-facing message: shareGroupLink."
+  },
+  "shareReservedLink": "Share reserved link",
+  "@shareReservedLink": {
+    "description": "User-facing message: shareReservedLink."
+  },
+  "invitationLinkCopied": "Invitation link copied.",
+  "@invitationLinkCopied": {
+    "description": "User-facing message: invitationLinkCopied."
+  },
+  "shareTextSummary": "Share a text summary",
+  "@shareTextSummary": {
+    "description": "User-facing message: shareTextSummary."
+  },
+  "summaryCopied": "Summary copied to clipboard",
+  "@summaryCopied": {
+    "description": "User-facing message: summaryCopied."
+  },
+  "groupSummaryTotal": "Group total: {amount}",
+  "@groupSummaryTotal": {
+    "description": "User-facing message: groupSummaryTotal.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "balancesHeading": "Balances:",
+  "@balancesHeading": {
+    "description": "User-facing message: balancesHeading."
+  },
+  "repaymentsHeading": "Repayments:",
+  "@repaymentsHeading": {
+    "description": "User-facing message: repaymentsHeading."
+  },
+  "noRepaymentsPlanned": "No repayments to make.",
+  "@noRepaymentsPlanned": {
+    "description": "User-facing message: noRepaymentsPlanned."
+  },
+  "summaryMemberBalance": "{name}: {amount}",
+  "@summaryMemberBalance": {
+    "description": "User-facing message: summaryMemberBalance.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "summaryRepayment": "{debtor} → {creditor}: {amount}",
+  "@summaryRepayment": {
+    "description": "User-facing message: summaryRepayment.",
+    "placeholders": {
+      "debtor": {
+        "type": "String"
+      },
+      "creditor": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "User-facing message: settings."
+  },
+  "enableBauhausPaper": "Enable Bauhaus Paper",
+  "@enableBauhausPaper": {
+    "description": "User-facing message: enableBauhausPaper."
+  },
+  "enableOled": "Enable OLED",
+  "@enableOled": {
+    "description": "User-facing message: enableOled."
+  },
+  "bitcoinUnit": "Bitcoin unit",
+  "@bitcoinUnit": {
+    "description": "User-facing message: bitcoinUnit."
+  },
+  "bitcoinUnitValue": "Bitcoin unit: {unit}",
+  "@bitcoinUnitValue": {
+    "description": "User-facing message: bitcoinUnitValue.",
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "participantsAddRename": "Participants (add / rename)",
+  "@participantsAddRename": {
+    "description": "User-facing message: participantsAddRename."
+  },
+  "timeTravelShort": "If kept in BTC",
+  "@timeTravelShort": {
+    "description": "User-facing message: timeTravelShort."
+  },
+  "timeTravelQuestion": "What if kept in bitcoin?",
+  "@timeTravelQuestion": {
+    "description": "User-facing message: timeTravelQuestion."
+  },
+  "advancedRelaysKeys": "Advanced: Relays & Keys",
+  "@advancedRelaysKeys": {
+    "description": "User-facing message: advancedRelaysKeys."
+  },
+  "synchronize": "Synchronize",
+  "@synchronize": {
+    "description": "User-facing message: synchronize."
+  },
+  "noRelaysConfigured": "No relays configured.",
+  "@noRelaysConfigured": {
+    "description": "User-facing message: noRelaysConfigured."
+  },
+  "syncStatus": "Sync: {status}.",
+  "@syncStatus": {
+    "description": "User-facing message: syncStatus.",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "syncAccepted": "publish accepted",
+  "@syncAccepted": {
+    "description": "User-facing message: syncAccepted."
+  },
+  "syncDeferred": "publish deferred",
+  "@syncDeferred": {
+    "description": "User-facing message: syncDeferred."
+  },
+  "syncRejected": "no relay accepted the publication",
+  "@syncRejected": {
+    "description": "User-facing message: syncRejected."
+  },
+  "syncUpToDate": "up to date",
+  "@syncUpToDate": {
+    "description": "User-facing message: syncUpToDate."
+  },
+  "exportBackup": "Export .bagatelle",
+  "@exportBackup": {
+    "description": "User-facing message: exportBackup."
+  },
+  "backupExported": ".bagatelle backup exported.",
+  "@backupExported": {
+    "description": "User-facing message: backupExported."
+  },
+  "importBackup": "Import .bagatelle",
+  "@importBackup": {
+    "description": "User-facing message: importBackup."
+  },
+  "backupMerged": "Backup merged.",
+  "@backupMerged": {
+    "description": "User-facing message: backupMerged."
+  },
+  "renameParticipant": "Rename {name}",
+  "@renameParticipant": {
+    "description": "User-facing message: renameParticipant.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "renameParticipantTitle": "Rename participant",
+  "@renameParticipantTitle": {
+    "description": "User-facing message: renameParticipantTitle."
+  },
+  "participantRenamed": "Participant renamed.",
+  "@participantRenamed": {
+    "description": "User-facing message: participantRenamed."
+  },
+  "participantAdded": "Participant added.",
+  "@participantAdded": {
+    "description": "User-facing message: participantAdded."
+  },
+  "relaysAndKeys": "Relays & Keys",
+  "@relaysAndKeys": {
+    "description": "User-facing message: relaysAndKeys."
+  },
+  "nostrRelays": "Nostr relays",
+  "@nostrRelays": {
+    "description": "User-facing message: nostrRelays."
+  },
+  "mySeatPublicKey": "Public key for my place",
+  "@mySeatPublicKey": {
+    "description": "User-facing message: mySeatPublicKey."
+  },
+  "authorizeSeat": "Authorize a place",
+  "@authorizeSeat": {
+    "description": "User-facing message: authorizeSeat."
+  },
+  "publicKeyCopied": "Public key copied.",
+  "@publicKeyCopied": {
+    "description": "User-facing message: publicKeyCopied."
+  },
+  "memberIdPublicKeyLabel": "Member ID m0… and public key",
+  "@memberIdPublicKeyLabel": {
+    "description": "User-facing message: memberIdPublicKeyLabel."
+  },
+  "authorizeAction": "Authorize",
+  "@authorizeAction": {
+    "description": "User-facing message: authorizeAction."
+  },
+  "seatAuthorized": "Place authorized.",
+  "@seatAuthorized": {
+    "description": "User-facing message: seatAuthorized."
+  },
+  "relaysSaved": "Relays saved.",
+  "@relaysSaved": {
+    "description": "User-facing message: relaysSaved."
+  },
+  "relayValidationError": "Enter up to eight valid wss:// relay addresses.",
+  "@relayValidationError": {
+    "description": "User-facing message: relayValidationError."
+  },
+  "relaySaveError": "Unable to save relays.",
+  "@relaySaveError": {
+    "description": "User-facing message: relaySaveError."
+  },
+  "relayAddressesLabel": "wss:// addresses separated by commas",
+  "@relayAddressesLabel": {
+    "description": "User-facing message: relayAddressesLabel."
+  },
+  "saveRelays": "Save relays",
+  "@saveRelays": {
+    "description": "User-facing message: saveRelays."
+  },
+  "closeOtherTabError": "Close the other Bagatelle tab, then try again.",
+  "@closeOtherTabError": {
+    "description": "User-facing message: closeOtherTabError."
+  },
+  "tabActivationError": "Unable to activate this tab. Try again.",
+  "@tabActivationError": {
+    "description": "User-facing message: tabActivationError."
+  },
+  "openWorkspaceError": "Unable to open the Bagatelle workspace.",
+  "@openWorkspaceError": {
+    "description": "User-facing message: openWorkspaceError."
+  },
+  "preparingLisbonDemo": "Preparing the Lisbon demo…",
+  "@preparingLisbonDemo": {
+    "description": "User-facing message: preparingLisbonDemo."
+  },
+  "openingApp": "Opening Bagatelle…",
+  "@openingApp": {
+    "description": "User-facing message: openingApp."
+  },
+  "continueTemporary": "Continue in a temporary session",
+  "@continueTemporary": {
+    "description": "User-facing message: continueTemporary."
+  },
+  "language": "Language",
+  "@language": {
+    "description": "User-facing message: language."
+  },
+  "languageSystem": "System",
+  "@languageSystem": {
+    "description": "User-facing message: languageSystem."
+  },
+  "languageFrench": "Français",
+  "@languageFrench": {
+    "description": "User-facing message: languageFrench."
+  },
+  "languageSpanish": "Español",
+  "@languageSpanish": {
+    "description": "User-facing message: languageSpanish."
+  },
+  "languageRussian": "Русский",
+  "@languageRussian": {
+    "description": "User-facing message: languageRussian."
+  },
+  "languageUkrainian": "Українська",
+  "@languageUkrainian": {
+    "description": "User-facing message: languageUkrainian."
+  },
+  "languageArmenian": "Հայերեն",
+  "@languageArmenian": {
+    "description": "User-facing message: languageArmenian."
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "User-facing message: languageEnglish."
+  }
+}

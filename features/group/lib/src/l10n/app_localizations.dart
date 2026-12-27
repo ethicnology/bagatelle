@@ -1,0 +1,1502 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_es.dart';
+import 'app_localizations_fr.dart';
+import 'app_localizations_hy.dart';
+import 'app_localizations_ru.dart';
+import 'app_localizations_uk.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of BagatelleLocalizations
+/// returned by `BagatelleLocalizations.of(context)`.
+///
+/// Applications need to include `BagatelleLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: BagatelleLocalizations.localizationsDelegates,
+///   supportedLocales: BagatelleLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the BagatelleLocalizations.supportedLocales
+/// property.
+abstract class BagatelleLocalizations {
+  BagatelleLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static BagatelleLocalizations? of(BuildContext context) {
+    return Localizations.of<BagatelleLocalizations>(
+      context,
+      BagatelleLocalizations,
+    );
+  }
+
+  static const LocalizationsDelegate<BagatelleLocalizations> delegate =
+      _BagatelleLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegates.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('es'),
+    Locale('fr'),
+    Locale('hy'),
+    Locale('ru'),
+    Locale('uk'),
+  ];
+
+  /// User-facing message: appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bagatelle'**
+  String get appTitle;
+
+  /// User-facing message: welcomeTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Share trip expenses, without an account.'**
+  String get welcomeTagline;
+
+  /// User-facing message: createGroupButton.
+  ///
+  /// In en, this message translates to:
+  /// **'+ Create a group'**
+  String get createGroupButton;
+
+  /// User-facing message: joinWithInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Join with an invitation'**
+  String get joinWithInvitation;
+
+  /// User-facing message: discoverLisbonDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Discover the Lisbon trip'**
+  String get discoverLisbonDemo;
+
+  /// User-facing message: allMyGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'All my groups'**
+  String get allMyGroups;
+
+  /// User-facing message: newGroupButton.
+  ///
+  /// In en, this message translates to:
+  /// **'+ New group'**
+  String get newGroupButton;
+
+  /// User-facing message: inviteFriends.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite friends'**
+  String get inviteFriends;
+
+  /// User-facing message: exitDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'← Exit demo'**
+  String get exitDemo;
+
+  /// User-facing message: joinWithoutAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Join without an account'**
+  String get joinWithoutAccount;
+
+  /// User-facing message: invitationInputLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation link or fragment'**
+  String get invitationInputLabel;
+
+  /// User-facing message: joinAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get joinAction;
+
+  /// User-facing message: invitationEmptyError.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a #bagatelle=… invitation link before continuing.'**
+  String get invitationEmptyError;
+
+  /// User-facing message: invalidInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid invitation or incompatible with this workspace.'**
+  String get invalidInvitation;
+
+  /// User-facing message: whoAreYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Who are you?'**
+  String get whoAreYou;
+
+  /// User-facing message: identityConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity confirmed.'**
+  String get identityConfirmed;
+
+  /// User-facing message: addExpenseButton.
+  ///
+  /// In en, this message translates to:
+  /// **'+ Add an expense'**
+  String get addExpenseButton;
+
+  /// User-facing message: seatUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This place is no longer available. Choose another place.'**
+  String get seatUnavailable;
+
+  /// User-facing message: addMyNameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add my first name'**
+  String get addMyNameTitle;
+
+  /// User-facing message: addMyNameButton.
+  ///
+  /// In en, this message translates to:
+  /// **'+ Add my first name'**
+  String get addMyNameButton;
+
+  /// User-facing message: yourFirstName.
+  ///
+  /// In en, this message translates to:
+  /// **'Your first name'**
+  String get yourFirstName;
+
+  /// User-facing message: continueAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueAction;
+
+  /// User-facing message: namedSlotRequestCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Request copied. Send it to the creator to authorize your place.'**
+  String get namedSlotRequestCopied;
+
+  /// User-facing message: pasteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get pasteAction;
+
+  /// User-facing message: enterValueError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a value.'**
+  String get enterValueError;
+
+  /// User-facing message: newGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New group'**
+  String get newGroupTitle;
+
+  /// User-facing message: groupNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Give the group a name.'**
+  String get groupNameRequired;
+
+  /// User-facing message: ownFirstNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter at least your first name.'**
+  String get ownFirstNameRequired;
+
+  /// User-facing message: createGroupError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to create the group. Check the fields.'**
+  String get createGroupError;
+
+  /// User-facing message: groupNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Group name'**
+  String get groupNameLabel;
+
+  /// User-facing message: groupNameExample.
+  ///
+  /// In en, this message translates to:
+  /// **'E.g. Lyon weekend'**
+  String get groupNameExample;
+
+  /// User-facing message: currencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Currency:'**
+  String get currencyLabel;
+
+  /// User-facing message: participantsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get participantsLabel;
+
+  /// User-facing message: removeParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String removeParticipant(String name);
+
+  /// User-facing message: addParticipantTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Add participant'**
+  String get addParticipantTooltip;
+
+  /// User-facing message: accountingPolicyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounting: {policy}'**
+  String accountingPolicyLabel(String policy);
+
+  /// User-facing message: fiatPreservedDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Fiat preserved (default)'**
+  String get fiatPreservedDefault;
+
+  /// User-facing message: satsStandardAtT0.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard sats at T0'**
+  String get satsStandardAtT0;
+
+  /// User-facing message: fiatPreserved.
+  ///
+  /// In en, this message translates to:
+  /// **'Fiat preserved'**
+  String get fiatPreserved;
+
+  /// User-facing message: creatingGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating…'**
+  String get creatingGroup;
+
+  /// User-facing message: createGroupSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Create group'**
+  String get createGroupSubmit;
+
+  /// User-facing message: addParticipantLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a participant'**
+  String get addParticipantLabel;
+
+  /// User-facing message: addParticipantButton.
+  ///
+  /// In en, this message translates to:
+  /// **'+ Add a participant'**
+  String get addParticipantButton;
+
+  /// User-facing message: backupFileName.
+  ///
+  /// In en, this message translates to:
+  /// **'group.bagatelle'**
+  String get backupFileName;
+
+  /// User-facing message: lisbonTripTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lisbon trip'**
+  String get lisbonTripTitle;
+
+  /// User-facing message: insecureBrowserNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Insecure HTTP preview: use the HTTPS link (or the APK) for persistence, .bagatelle export and sync.'**
+  String get insecureBrowserNotice;
+
+  /// User-facing message: readOnlyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only tab (another Bagatelle tab is open)'**
+  String get readOnlyNotice;
+
+  /// User-facing message: temporarySessionNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporary session: data will not be kept after closing.'**
+  String get temporarySessionNotice;
+
+  /// User-facing message: activateTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate this tab'**
+  String get activateTab;
+
+  /// User-facing message: lostClaimNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Place already claimed — choose or request a place'**
+  String get lostClaimNotice;
+
+  /// User-facing message: loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get loading;
+
+  /// User-facing message: readOnlyAddExpense.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only tab (another Bagatelle tab is open). Activate this tab to add an expense.'**
+  String get readOnlyAddExpense;
+
+  /// User-facing message: actionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Action failed. Check the data or try again.'**
+  String get actionFailed;
+
+  /// User-facing message: expenseDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense deleted.'**
+  String get expenseDeleted;
+
+  /// User-facing message: undoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undoAction;
+
+  /// User-facing message: pasteManually.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste manually'**
+  String get pasteManually;
+
+  /// User-facing message: useAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Use'**
+  String get useAction;
+
+  /// User-facing message: expensesTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Expenses'**
+  String get expensesTab;
+
+  /// User-facing message: balancesTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Balances'**
+  String get balancesTab;
+
+  /// User-facing message: owedToYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You are owed'**
+  String get owedToYou;
+
+  /// User-facing message: youOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe'**
+  String get youOwe;
+
+  /// User-facing message: yourBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance'**
+  String get yourBalance;
+
+  /// User-facing message: alsoOwedToYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You are also owed'**
+  String get alsoOwedToYou;
+
+  /// User-facing message: youAlsoOwe.
+  ///
+  /// In en, this message translates to:
+  /// **'You also owe'**
+  String get youAlsoOwe;
+
+  /// User-facing message: pendingSettlementRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 request to review} other{{count} requests to review}}'**
+  String pendingSettlementRequests(int count);
+
+  /// User-facing message: noResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No results'**
+  String get noResults;
+
+  /// User-facing message: noExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'No expenses'**
+  String get noExpenses;
+
+  /// User-facing message: firstExpenseButton.
+  ///
+  /// In en, this message translates to:
+  /// **'+ First expense'**
+  String get firstExpenseButton;
+
+  /// User-facing message: today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get today;
+
+  /// User-facing message: yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get yesterday;
+
+  /// User-facing message: redactedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'[Label erased]'**
+  String get redactedLabel;
+
+  /// User-facing message: settlement.
+  ///
+  /// In en, this message translates to:
+  /// **'Settlement'**
+  String get settlement;
+
+  /// User-facing message: advance.
+  ///
+  /// In en, this message translates to:
+  /// **'Advance'**
+  String get advance;
+
+  /// User-facing message: refund.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund'**
+  String get refund;
+
+  /// User-facing message: expense.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense'**
+  String get expense;
+
+  /// User-facing message: yourTripShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Your trip share'**
+  String get yourTripShare;
+
+  /// User-facing message: myShare.
+  ///
+  /// In en, this message translates to:
+  /// **'My share'**
+  String get myShare;
+
+  /// User-facing message: youAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'You advanced'**
+  String get youAdvanced;
+
+  /// User-facing message: groupTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Group total'**
+  String get groupTotal;
+
+  /// User-facing message: firstNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'First name'**
+  String get firstNameLabel;
+
+  /// User-facing message: addAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get addAction;
+
+  /// User-facing message: bolt11InvoiceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'BOLT11 Lightning invoice'**
+  String get bolt11InvoiceLabel;
+
+  /// User-facing message: expensePayerAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'{payer} · {amount}'**
+  String expensePayerAmount(String payer, String amount);
+
+  /// User-facing message: expenseDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date: {date}'**
+  String expenseDate(String date);
+
+  /// User-facing message: expenseCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category: {category}'**
+  String expenseCategory(String category);
+
+  /// User-facing message: expenseEditedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited by {name}'**
+  String expenseEditedBy(String name);
+
+  /// User-facing message: splitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Split'**
+  String get splitLabel;
+
+  /// User-facing message: editAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get editAction;
+
+  /// User-facing message: duplicateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get duplicateAction;
+
+  /// User-facing message: copyMempoolLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy mempool.space link'**
+  String get copyMempoolLink;
+
+  /// User-facing message: deleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get deleteAction;
+
+  /// User-facing message: redactLabelAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase label'**
+  String get redactLabelAction;
+
+  /// User-facing message: redactReferenceAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase reference'**
+  String get redactReferenceAction;
+
+  /// User-facing message: deleteExpenseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this expense?'**
+  String get deleteExpenseTitle;
+
+  /// User-facing message: deleteExpenseConsequence.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the expense from the group balances.'**
+  String get deleteExpenseConsequence;
+
+  /// User-facing message: deleteExpenseAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete expense'**
+  String get deleteExpenseAction;
+
+  /// User-facing message: detailsRedacted.
+  ///
+  /// In en, this message translates to:
+  /// **'Details erased.'**
+  String get detailsRedacted;
+
+  /// User-facing message: linkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied.'**
+  String get linkCopied;
+
+  /// User-facing message: saveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get saveAction;
+
+  /// User-facing message: whoPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Who paid?'**
+  String get whoPaid;
+
+  /// User-facing message: whoReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Who received it?'**
+  String get whoReceived;
+
+  /// User-facing message: totalPercentage.
+  ///
+  /// In en, this message translates to:
+  /// **'Total: {percentage} %'**
+  String totalPercentage(String percentage);
+
+  /// User-facing message: rateFrozen.
+  ///
+  /// In en, this message translates to:
+  /// **'T0 rate locked'**
+  String get rateFrozen;
+
+  /// User-facing message: rateSearching.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking up T0 rate…'**
+  String get rateSearching;
+
+  /// User-facing message: validateAmountSplit.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the amount and split.'**
+  String get validateAmountSplit;
+
+  /// User-facing message: participantAddError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to add this participant.'**
+  String get participantAddError;
+
+  /// User-facing message: staleExpenseEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'This expense has changed. Close and reopen its details.'**
+  String get staleExpenseEdit;
+
+  /// User-facing message: groupChangedRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'The group has changed. Check the shares and try again.'**
+  String get groupChangedRetry;
+
+  /// User-facing message: expenseSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to save the expense.'**
+  String get expenseSaveError;
+
+  /// User-facing message: invoiceExpiredReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired invoice: historical receipt only.'**
+  String get invoiceExpiredReceipt;
+
+  /// User-facing message: invoiceAmountless.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice without amount: enter an amount.'**
+  String get invoiceAmountless;
+
+  /// User-facing message: invoiceBadChecksum.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid BOLT11 checksum.'**
+  String get invoiceBadChecksum;
+
+  /// User-facing message: invoiceBadSignature.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid BOLT11 signature.'**
+  String get invoiceBadSignature;
+
+  /// User-facing message: invoiceMalformed.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid BOLT11 invoice.'**
+  String get invoiceMalformed;
+
+  /// User-facing message: invoiceTestNetworkRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Test invoice rejected on mainnet.'**
+  String get invoiceTestNetworkRejected;
+
+  /// User-facing message: invoiceDuplicateHash.
+  ///
+  /// In en, this message translates to:
+  /// **'This invoice is already in the expenses.'**
+  String get invoiceDuplicateHash;
+
+  /// User-facing message: satsStandardBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Sats standard · T0'**
+  String get satsStandardBanner;
+
+  /// User-facing message: provisionalRatesNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Provisional T0 rate: some expenses are not yet included.'**
+  String get provisionalRatesNotice;
+
+  /// User-facing message: settlementRequestFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{creditor} is asking you for {amount}.'**
+  String settlementRequestFrom(String creditor, String amount);
+
+  /// User-facing message: allBalanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is balanced'**
+  String get allBalanced;
+
+  /// User-facing message: settlementDetailsBitcoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Details / Bitcoin'**
+  String get settlementDetailsBitcoin;
+
+  /// User-facing message: recordingPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording…'**
+  String get recordingPayment;
+
+  /// User-facing message: markAsPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as paid'**
+  String get markAsPaid;
+
+  /// User-facing message: repaymentRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment recorded'**
+  String get repaymentRecorded;
+
+  /// User-facing message: requestRecordedNoBalanceChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Request recorded · balances unchanged.'**
+  String get requestRecordedNoBalanceChange;
+
+  /// User-facing message: settlementReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'{debtor} → {creditor}: {amount} to settle outside Bagatelle.'**
+  String settlementReminder(String debtor, String creditor, String amount);
+
+  /// User-facing message: reminderCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder copied.'**
+  String get reminderCopied;
+
+  /// User-facing message: settlementChangedError.
+  ///
+  /// In en, this message translates to:
+  /// **'The settlement changed or could not be recorded.'**
+  String get settlementChangedError;
+
+  /// User-facing message: confirmReceiptAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm receipt'**
+  String get confirmReceiptAction;
+
+  /// User-facing message: receiptConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt confirmed'**
+  String get receiptConfirmed;
+
+  /// User-facing message: settlementWithdrawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn'**
+  String get settlementWithdrawn;
+
+  /// User-facing message: recreateWithProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw, then recreate with proof'**
+  String get recreateWithProof;
+
+  /// User-facing message: loadingReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading reference…'**
+  String get loadingReference;
+
+  /// User-facing message: localReferenceReadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to read the local reference.'**
+  String get localReferenceReadError;
+
+  /// User-facing message: contestAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Contest'**
+  String get contestAction;
+
+  /// User-facing message: withdrawAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw'**
+  String get withdrawAction;
+
+  /// User-facing message: settlementRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Settlement recorded.'**
+  String get settlementRecorded;
+
+  /// User-facing message: invalidAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid amount.'**
+  String get invalidAmount;
+
+  /// User-facing message: confirmOverpayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the overpayment before recording.'**
+  String get confirmOverpayment;
+
+  /// User-facing message: waitForValidRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for a valid conversion rate.'**
+  String get waitForValidRate;
+
+  /// User-facing message: currentRateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Current rate unavailable.'**
+  String get currentRateUnavailable;
+
+  /// User-facing message: paymentHashUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment hash: unverified reference.'**
+  String get paymentHashUnverified;
+
+  /// User-facing message: invalidLightningProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid Lightning proof.'**
+  String get invalidLightningProof;
+
+  /// User-facing message: onlySettlementParties.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the two parties can record this settlement.'**
+  String get onlySettlementParties;
+
+  /// User-facing message: debtChangedConfirmOverpayment.
+  ///
+  /// In en, this message translates to:
+  /// **'The amount due has changed. Confirm the overpayment.'**
+  String get debtChangedConfirmOverpayment;
+
+  /// User-facing message: settlementSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to save the settlement.'**
+  String get settlementSaveError;
+
+  /// User-facing message: settlementSavedWithoutPrivateRef.
+  ///
+  /// In en, this message translates to:
+  /// **'Settlement recorded without the private reference.'**
+  String get settlementSavedWithoutPrivateRef;
+
+  /// User-facing message: lightningInputFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the hash or BOLT11, then the preimage.'**
+  String get lightningInputFormat;
+
+  /// User-facing message: preimageHexError.
+  ///
+  /// In en, this message translates to:
+  /// **'The preimage must contain 64 hexadecimal characters.'**
+  String get preimageHexError;
+
+  /// User-facing message: invalidLightningInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid Lightning invoice.'**
+  String get invalidLightningInvoice;
+
+  /// User-facing message: preimageMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The preimage does not match the invoice.'**
+  String get preimageMismatch;
+
+  /// User-facing message: invalidOnchainReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid on-chain reference.'**
+  String get invalidOnchainReference;
+
+  /// User-facing message: verificationNoProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Without proof'**
+  String get verificationNoProof;
+
+  /// User-facing message: verificationUnverifiedRef.
+  ///
+  /// In en, this message translates to:
+  /// **'Unverified reference'**
+  String get verificationUnverifiedRef;
+
+  /// User-facing message: verificationPreimage.
+  ///
+  /// In en, this message translates to:
+  /// **'Preimage matches the invoice'**
+  String get verificationPreimage;
+
+  /// User-facing message: verificationContested.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment contested'**
+  String get verificationContested;
+
+  /// User-facing message: preparingInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing invitation…'**
+  String get preparingInvitation;
+
+  /// User-facing message: invitePreparationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to prepare this invitation.'**
+  String get invitePreparationError;
+
+  /// User-facing message: invitePreparationRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to prepare this invitation. Try again.'**
+  String get invitePreparationRetry;
+
+  /// User-facing message: advanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get advanced;
+
+  /// User-facing message: groupLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Group link'**
+  String get groupLink;
+
+  /// User-facing message: reservedGroupLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Reserved link · {name}'**
+  String reservedGroupLink(String name);
+
+  /// User-facing message: shareGroupLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Share group link'**
+  String get shareGroupLink;
+
+  /// User-facing message: shareReservedLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Share reserved link'**
+  String get shareReservedLink;
+
+  /// User-facing message: invitationLinkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation link copied.'**
+  String get invitationLinkCopied;
+
+  /// User-facing message: shareTextSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a text summary'**
+  String get shareTextSummary;
+
+  /// User-facing message: summaryCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary copied to clipboard'**
+  String get summaryCopied;
+
+  /// User-facing message: groupSummaryTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Group total: {amount}'**
+  String groupSummaryTotal(String amount);
+
+  /// User-facing message: balancesHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Balances:'**
+  String get balancesHeading;
+
+  /// User-facing message: repaymentsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayments:'**
+  String get repaymentsHeading;
+
+  /// User-facing message: noRepaymentsPlanned.
+  ///
+  /// In en, this message translates to:
+  /// **'No repayments to make.'**
+  String get noRepaymentsPlanned;
+
+  /// User-facing message: summaryMemberBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: {amount}'**
+  String summaryMemberBalance(String name, String amount);
+
+  /// User-facing message: summaryRepayment.
+  ///
+  /// In en, this message translates to:
+  /// **'{debtor} → {creditor}: {amount}'**
+  String summaryRepayment(String debtor, String creditor, String amount);
+
+  /// User-facing message: settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// User-facing message: enableBauhausPaper.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Bauhaus Paper'**
+  String get enableBauhausPaper;
+
+  /// User-facing message: enableOled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable OLED'**
+  String get enableOled;
+
+  /// User-facing message: bitcoinUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitcoin unit'**
+  String get bitcoinUnit;
+
+  /// User-facing message: bitcoinUnitValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitcoin unit: {unit}'**
+  String bitcoinUnitValue(String unit);
+
+  /// User-facing message: participantsAddRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants (add / rename)'**
+  String get participantsAddRename;
+
+  /// User-facing message: timeTravelShort.
+  ///
+  /// In en, this message translates to:
+  /// **'If kept in BTC'**
+  String get timeTravelShort;
+
+  /// User-facing message: timeTravelQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'What if kept in bitcoin?'**
+  String get timeTravelQuestion;
+
+  /// User-facing message: advancedRelaysKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced: Relays & Keys'**
+  String get advancedRelaysKeys;
+
+  /// User-facing message: synchronize.
+  ///
+  /// In en, this message translates to:
+  /// **'Synchronize'**
+  String get synchronize;
+
+  /// User-facing message: noRelaysConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'No relays configured.'**
+  String get noRelaysConfigured;
+
+  /// User-facing message: syncStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync: {status}.'**
+  String syncStatus(String status);
+
+  /// User-facing message: syncAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'publish accepted'**
+  String get syncAccepted;
+
+  /// User-facing message: syncDeferred.
+  ///
+  /// In en, this message translates to:
+  /// **'publish deferred'**
+  String get syncDeferred;
+
+  /// User-facing message: syncRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'no relay accepted the publication'**
+  String get syncRejected;
+
+  /// User-facing message: syncUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'up to date'**
+  String get syncUpToDate;
+
+  /// User-facing message: exportBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Export .bagatelle'**
+  String get exportBackup;
+
+  /// User-facing message: backupExported.
+  ///
+  /// In en, this message translates to:
+  /// **'.bagatelle backup exported.'**
+  String get backupExported;
+
+  /// User-facing message: importBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Import .bagatelle'**
+  String get importBackup;
+
+  /// User-facing message: backupMerged.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup merged.'**
+  String get backupMerged;
+
+  /// User-facing message: renameParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename {name}'**
+  String renameParticipant(String name);
+
+  /// User-facing message: renameParticipantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename participant'**
+  String get renameParticipantTitle;
+
+  /// User-facing message: participantRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant renamed.'**
+  String get participantRenamed;
+
+  /// User-facing message: participantAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Participant added.'**
+  String get participantAdded;
+
+  /// User-facing message: relaysAndKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Relays & Keys'**
+  String get relaysAndKeys;
+
+  /// User-facing message: nostrRelays.
+  ///
+  /// In en, this message translates to:
+  /// **'Nostr relays'**
+  String get nostrRelays;
+
+  /// User-facing message: mySeatPublicKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Public key for my place'**
+  String get mySeatPublicKey;
+
+  /// User-facing message: authorizeSeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize a place'**
+  String get authorizeSeat;
+
+  /// User-facing message: publicKeyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Public key copied.'**
+  String get publicKeyCopied;
+
+  /// User-facing message: memberIdPublicKeyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Member ID m0… and public key'**
+  String get memberIdPublicKeyLabel;
+
+  /// User-facing message: authorizeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize'**
+  String get authorizeAction;
+
+  /// User-facing message: seatAuthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Place authorized.'**
+  String get seatAuthorized;
+
+  /// User-facing message: relaysSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Relays saved.'**
+  String get relaysSaved;
+
+  /// User-facing message: relayValidationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter up to eight valid wss:// relay addresses.'**
+  String get relayValidationError;
+
+  /// User-facing message: relaySaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to save relays.'**
+  String get relaySaveError;
+
+  /// User-facing message: relayAddressesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'wss:// addresses separated by commas'**
+  String get relayAddressesLabel;
+
+  /// User-facing message: saveRelays.
+  ///
+  /// In en, this message translates to:
+  /// **'Save relays'**
+  String get saveRelays;
+
+  /// User-facing message: closeOtherTabError.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the other Bagatelle tab, then try again.'**
+  String get closeOtherTabError;
+
+  /// User-facing message: tabActivationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to activate this tab. Try again.'**
+  String get tabActivationError;
+
+  /// User-facing message: openWorkspaceError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to open the Bagatelle workspace.'**
+  String get openWorkspaceError;
+
+  /// User-facing message: preparingLisbonDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the Lisbon demo…'**
+  String get preparingLisbonDemo;
+
+  /// User-facing message: openingApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening Bagatelle…'**
+  String get openingApp;
+
+  /// User-facing message: continueTemporary.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in a temporary session'**
+  String get continueTemporary;
+
+  /// User-facing message: language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// User-facing message: languageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
+  /// User-facing message: languageFrench.
+  ///
+  /// In en, this message translates to:
+  /// **'Français'**
+  String get languageFrench;
+
+  /// User-facing message: languageSpanish.
+  ///
+  /// In en, this message translates to:
+  /// **'Español'**
+  String get languageSpanish;
+
+  /// User-facing message: languageRussian.
+  ///
+  /// In en, this message translates to:
+  /// **'Русский'**
+  String get languageRussian;
+
+  /// User-facing message: languageUkrainian.
+  ///
+  /// In en, this message translates to:
+  /// **'Українська'**
+  String get languageUkrainian;
+
+  /// User-facing message: languageArmenian.
+  ///
+  /// In en, this message translates to:
+  /// **'Հայերեն'**
+  String get languageArmenian;
+
+  /// User-facing message: languageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEnglish;
+}
+
+class _BagatelleLocalizationsDelegate
+    extends LocalizationsDelegate<BagatelleLocalizations> {
+  const _BagatelleLocalizationsDelegate();
+
+  @override
+  Future<BagatelleLocalizations> load(Locale locale) {
+    return SynchronousFuture<BagatelleLocalizations>(
+      lookupBagatelleLocalizations(locale),
+    );
+  }
+
+  @override
+  bool isSupported(Locale locale) => <String>[
+    'en',
+    'es',
+    'fr',
+    'hy',
+    'ru',
+    'uk',
+  ].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_BagatelleLocalizationsDelegate old) => false;
+}
+
+BagatelleLocalizations lookupBagatelleLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return BagatelleLocalizationsEn();
+    case 'es':
+      return BagatelleLocalizationsEs();
+    case 'fr':
+      return BagatelleLocalizationsFr();
+    case 'hy':
+      return BagatelleLocalizationsHy();
+    case 'ru':
+      return BagatelleLocalizationsRu();
+    case 'uk':
+      return BagatelleLocalizationsUk();
+  }
+
+  throw FlutterError(
+    'BagatelleLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

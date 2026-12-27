@@ -1,0 +1,747 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class BagatelleLocalizationsEn extends BagatelleLocalizations {
+  BagatelleLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'Bagatelle';
+
+  @override
+  String get welcomeTagline => 'Share trip expenses, without an account.';
+
+  @override
+  String get createGroupButton => '+ Create a group';
+
+  @override
+  String get joinWithInvitation => 'Join with an invitation';
+
+  @override
+  String get discoverLisbonDemo => 'Discover the Lisbon trip';
+
+  @override
+  String get allMyGroups => 'All my groups';
+
+  @override
+  String get newGroupButton => '+ New group';
+
+  @override
+  String get inviteFriends => 'Invite friends';
+
+  @override
+  String get exitDemo => '← Exit demo';
+
+  @override
+  String get joinWithoutAccount => 'Join without an account';
+
+  @override
+  String get invitationInputLabel => 'Invitation link or fragment';
+
+  @override
+  String get joinAction => 'Join';
+
+  @override
+  String get invitationEmptyError =>
+      'Paste a #bagatelle=… invitation link before continuing.';
+
+  @override
+  String get invalidInvitation =>
+      'Invalid invitation or incompatible with this workspace.';
+
+  @override
+  String get whoAreYou => 'Who are you?';
+
+  @override
+  String get identityConfirmed => 'Identity confirmed.';
+
+  @override
+  String get addExpenseButton => '+ Add an expense';
+
+  @override
+  String get seatUnavailable =>
+      'This place is no longer available. Choose another place.';
+
+  @override
+  String get addMyNameTitle => 'Add my first name';
+
+  @override
+  String get addMyNameButton => '+ Add my first name';
+
+  @override
+  String get yourFirstName => 'Your first name';
+
+  @override
+  String get continueAction => 'Continue';
+
+  @override
+  String get namedSlotRequestCopied =>
+      'Request copied. Send it to the creator to authorize your place.';
+
+  @override
+  String get pasteAction => 'Paste';
+
+  @override
+  String get enterValueError => 'Enter a value.';
+
+  @override
+  String get newGroupTitle => 'New group';
+
+  @override
+  String get groupNameRequired => 'Give the group a name.';
+
+  @override
+  String get ownFirstNameRequired => 'Enter at least your first name.';
+
+  @override
+  String get createGroupError =>
+      'Unable to create the group. Check the fields.';
+
+  @override
+  String get groupNameLabel => 'Group name';
+
+  @override
+  String get groupNameExample => 'E.g. Lyon weekend';
+
+  @override
+  String get currencyLabel => 'Currency:';
+
+  @override
+  String get participantsLabel => 'Participants';
+
+  @override
+  String removeParticipant(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get addParticipantTooltip => 'Add participant';
+
+  @override
+  String accountingPolicyLabel(String policy) {
+    return 'Accounting: $policy';
+  }
+
+  @override
+  String get fiatPreservedDefault => 'Fiat preserved (default)';
+
+  @override
+  String get satsStandardAtT0 => 'Standard sats at T0';
+
+  @override
+  String get fiatPreserved => 'Fiat preserved';
+
+  @override
+  String get creatingGroup => 'Creating…';
+
+  @override
+  String get createGroupSubmit => 'Create group';
+
+  @override
+  String get addParticipantLabel => 'Add a participant';
+
+  @override
+  String get addParticipantButton => '+ Add a participant';
+
+  @override
+  String get backupFileName => 'group.bagatelle';
+
+  @override
+  String get lisbonTripTitle => 'Lisbon trip';
+
+  @override
+  String get insecureBrowserNotice =>
+      'Insecure HTTP preview: use the HTTPS link (or the APK) for persistence, .bagatelle export and sync.';
+
+  @override
+  String get readOnlyNotice => 'Read-only tab (another Bagatelle tab is open)';
+
+  @override
+  String get temporarySessionNotice =>
+      'Temporary session: data will not be kept after closing.';
+
+  @override
+  String get activateTab => 'Activate this tab';
+
+  @override
+  String get lostClaimNotice =>
+      'Place already claimed — choose or request a place';
+
+  @override
+  String get loading => 'Loading…';
+
+  @override
+  String get readOnlyAddExpense =>
+      'Read-only tab (another Bagatelle tab is open). Activate this tab to add an expense.';
+
+  @override
+  String get actionFailed => 'Action failed. Check the data or try again.';
+
+  @override
+  String get expenseDeleted => 'Expense deleted.';
+
+  @override
+  String get undoAction => 'Undo';
+
+  @override
+  String get pasteManually => 'Paste manually';
+
+  @override
+  String get useAction => 'Use';
+
+  @override
+  String get expensesTab => 'Expenses';
+
+  @override
+  String get balancesTab => 'Balances';
+
+  @override
+  String get owedToYou => 'You are owed';
+
+  @override
+  String get youOwe => 'You owe';
+
+  @override
+  String get yourBalance => 'Your balance';
+
+  @override
+  String get alsoOwedToYou => 'You are also owed';
+
+  @override
+  String get youAlsoOwe => 'You also owe';
+
+  @override
+  String pendingSettlementRequests(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count requests to review',
+      one: '1 request to review',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get noResults => 'No results';
+
+  @override
+  String get noExpenses => 'No expenses';
+
+  @override
+  String get firstExpenseButton => '+ First expense';
+
+  @override
+  String get today => 'Today';
+
+  @override
+  String get yesterday => 'Yesterday';
+
+  @override
+  String get redactedLabel => '[Label erased]';
+
+  @override
+  String get settlement => 'Settlement';
+
+  @override
+  String get advance => 'Advance';
+
+  @override
+  String get refund => 'Refund';
+
+  @override
+  String get expense => 'Expense';
+
+  @override
+  String get yourTripShare => 'Your trip share';
+
+  @override
+  String get myShare => 'My share';
+
+  @override
+  String get youAdvanced => 'You advanced';
+
+  @override
+  String get groupTotal => 'Group total';
+
+  @override
+  String get firstNameLabel => 'First name';
+
+  @override
+  String get addAction => 'Add';
+
+  @override
+  String get bolt11InvoiceLabel => 'BOLT11 Lightning invoice';
+
+  @override
+  String expensePayerAmount(String payer, String amount) {
+    return '$payer · $amount';
+  }
+
+  @override
+  String expenseDate(String date) {
+    return 'Date: $date';
+  }
+
+  @override
+  String expenseCategory(String category) {
+    return 'Category: $category';
+  }
+
+  @override
+  String expenseEditedBy(String name) {
+    return 'Edited by $name';
+  }
+
+  @override
+  String get splitLabel => 'Split';
+
+  @override
+  String get editAction => 'Edit';
+
+  @override
+  String get duplicateAction => 'Duplicate';
+
+  @override
+  String get copyMempoolLink => 'Copy mempool.space link';
+
+  @override
+  String get deleteAction => 'Delete';
+
+  @override
+  String get redactLabelAction => 'Erase label';
+
+  @override
+  String get redactReferenceAction => 'Erase reference';
+
+  @override
+  String get deleteExpenseTitle => 'Delete this expense?';
+
+  @override
+  String get deleteExpenseConsequence =>
+      'This removes the expense from the group balances.';
+
+  @override
+  String get deleteExpenseAction => 'Delete expense';
+
+  @override
+  String get detailsRedacted => 'Details erased.';
+
+  @override
+  String get linkCopied => 'Link copied.';
+
+  @override
+  String get saveAction => 'Save';
+
+  @override
+  String get whoPaid => 'Who paid?';
+
+  @override
+  String get whoReceived => 'Who received it?';
+
+  @override
+  String totalPercentage(String percentage) {
+    return 'Total: $percentage %';
+  }
+
+  @override
+  String get rateFrozen => 'T0 rate locked';
+
+  @override
+  String get rateSearching => 'Looking up T0 rate…';
+
+  @override
+  String get validateAmountSplit => 'Check the amount and split.';
+
+  @override
+  String get participantAddError => 'Unable to add this participant.';
+
+  @override
+  String get staleExpenseEdit =>
+      'This expense has changed. Close and reopen its details.';
+
+  @override
+  String get groupChangedRetry =>
+      'The group has changed. Check the shares and try again.';
+
+  @override
+  String get expenseSaveError => 'Unable to save the expense.';
+
+  @override
+  String get invoiceExpiredReceipt =>
+      'Expired invoice: historical receipt only.';
+
+  @override
+  String get invoiceAmountless => 'Invoice without amount: enter an amount.';
+
+  @override
+  String get invoiceBadChecksum => 'Invalid BOLT11 checksum.';
+
+  @override
+  String get invoiceBadSignature => 'Invalid BOLT11 signature.';
+
+  @override
+  String get invoiceMalformed => 'Invalid BOLT11 invoice.';
+
+  @override
+  String get invoiceTestNetworkRejected => 'Test invoice rejected on mainnet.';
+
+  @override
+  String get invoiceDuplicateHash => 'This invoice is already in the expenses.';
+
+  @override
+  String get satsStandardBanner => 'Sats standard · T0';
+
+  @override
+  String get provisionalRatesNotice =>
+      'Provisional T0 rate: some expenses are not yet included.';
+
+  @override
+  String settlementRequestFrom(String creditor, String amount) {
+    return '$creditor is asking you for $amount.';
+  }
+
+  @override
+  String get allBalanced => 'Everything is balanced';
+
+  @override
+  String get settlementDetailsBitcoin => 'Details / Bitcoin';
+
+  @override
+  String get recordingPayment => 'Recording…';
+
+  @override
+  String get markAsPaid => 'Mark as paid';
+
+  @override
+  String get repaymentRecorded => 'Repayment recorded';
+
+  @override
+  String get requestRecordedNoBalanceChange =>
+      'Request recorded · balances unchanged.';
+
+  @override
+  String settlementReminder(String debtor, String creditor, String amount) {
+    return '$debtor → $creditor: $amount to settle outside Bagatelle.';
+  }
+
+  @override
+  String get reminderCopied => 'Reminder copied.';
+
+  @override
+  String get settlementChangedError =>
+      'The settlement changed or could not be recorded.';
+
+  @override
+  String get confirmReceiptAction => 'Confirm receipt';
+
+  @override
+  String get receiptConfirmed => 'Receipt confirmed';
+
+  @override
+  String get settlementWithdrawn => 'Withdrawn';
+
+  @override
+  String get recreateWithProof => 'Withdraw, then recreate with proof';
+
+  @override
+  String get loadingReference => 'Loading reference…';
+
+  @override
+  String get localReferenceReadError => 'Unable to read the local reference.';
+
+  @override
+  String get contestAction => 'Contest';
+
+  @override
+  String get withdrawAction => 'Withdraw';
+
+  @override
+  String get settlementRecorded => 'Settlement recorded.';
+
+  @override
+  String get invalidAmount => 'Enter a valid amount.';
+
+  @override
+  String get confirmOverpayment => 'Confirm the overpayment before recording.';
+
+  @override
+  String get waitForValidRate => 'Wait for a valid conversion rate.';
+
+  @override
+  String get currentRateUnavailable => 'Current rate unavailable.';
+
+  @override
+  String get paymentHashUnverified => 'Payment hash: unverified reference.';
+
+  @override
+  String get invalidLightningProof => 'Invalid Lightning proof.';
+
+  @override
+  String get onlySettlementParties =>
+      'Only the two parties can record this settlement.';
+
+  @override
+  String get debtChangedConfirmOverpayment =>
+      'The amount due has changed. Confirm the overpayment.';
+
+  @override
+  String get settlementSaveError => 'Unable to save the settlement.';
+
+  @override
+  String get settlementSavedWithoutPrivateRef =>
+      'Settlement recorded without the private reference.';
+
+  @override
+  String get lightningInputFormat =>
+      'Enter the hash or BOLT11, then the preimage.';
+
+  @override
+  String get preimageHexError =>
+      'The preimage must contain 64 hexadecimal characters.';
+
+  @override
+  String get invalidLightningInvoice => 'Invalid Lightning invoice.';
+
+  @override
+  String get preimageMismatch => 'The preimage does not match the invoice.';
+
+  @override
+  String get invalidOnchainReference => 'Invalid on-chain reference.';
+
+  @override
+  String get verificationNoProof => 'Without proof';
+
+  @override
+  String get verificationUnverifiedRef => 'Unverified reference';
+
+  @override
+  String get verificationPreimage => 'Preimage matches the invoice';
+
+  @override
+  String get verificationContested => 'Payment contested';
+
+  @override
+  String get preparingInvitation => 'Preparing invitation…';
+
+  @override
+  String get invitePreparationError => 'Unable to prepare this invitation.';
+
+  @override
+  String get invitePreparationRetry =>
+      'Unable to prepare this invitation. Try again.';
+
+  @override
+  String get advanced => 'Advanced';
+
+  @override
+  String get groupLink => 'Group link';
+
+  @override
+  String reservedGroupLink(String name) {
+    return 'Reserved link · $name';
+  }
+
+  @override
+  String get shareGroupLink => 'Share group link';
+
+  @override
+  String get shareReservedLink => 'Share reserved link';
+
+  @override
+  String get invitationLinkCopied => 'Invitation link copied.';
+
+  @override
+  String get shareTextSummary => 'Share a text summary';
+
+  @override
+  String get summaryCopied => 'Summary copied to clipboard';
+
+  @override
+  String groupSummaryTotal(String amount) {
+    return 'Group total: $amount';
+  }
+
+  @override
+  String get balancesHeading => 'Balances:';
+
+  @override
+  String get repaymentsHeading => 'Repayments:';
+
+  @override
+  String get noRepaymentsPlanned => 'No repayments to make.';
+
+  @override
+  String summaryMemberBalance(String name, String amount) {
+    return '$name: $amount';
+  }
+
+  @override
+  String summaryRepayment(String debtor, String creditor, String amount) {
+    return '$debtor → $creditor: $amount';
+  }
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get enableBauhausPaper => 'Enable Bauhaus Paper';
+
+  @override
+  String get enableOled => 'Enable OLED';
+
+  @override
+  String get bitcoinUnit => 'Bitcoin unit';
+
+  @override
+  String bitcoinUnitValue(String unit) {
+    return 'Bitcoin unit: $unit';
+  }
+
+  @override
+  String get participantsAddRename => 'Participants (add / rename)';
+
+  @override
+  String get timeTravelShort => 'If kept in BTC';
+
+  @override
+  String get timeTravelQuestion => 'What if kept in bitcoin?';
+
+  @override
+  String get advancedRelaysKeys => 'Advanced: Relays & Keys';
+
+  @override
+  String get synchronize => 'Synchronize';
+
+  @override
+  String get noRelaysConfigured => 'No relays configured.';
+
+  @override
+  String syncStatus(String status) {
+    return 'Sync: $status.';
+  }
+
+  @override
+  String get syncAccepted => 'publish accepted';
+
+  @override
+  String get syncDeferred => 'publish deferred';
+
+  @override
+  String get syncRejected => 'no relay accepted the publication';
+
+  @override
+  String get syncUpToDate => 'up to date';
+
+  @override
+  String get exportBackup => 'Export .bagatelle';
+
+  @override
+  String get backupExported => '.bagatelle backup exported.';
+
+  @override
+  String get importBackup => 'Import .bagatelle';
+
+  @override
+  String get backupMerged => 'Backup merged.';
+
+  @override
+  String renameParticipant(String name) {
+    return 'Rename $name';
+  }
+
+  @override
+  String get renameParticipantTitle => 'Rename participant';
+
+  @override
+  String get participantRenamed => 'Participant renamed.';
+
+  @override
+  String get participantAdded => 'Participant added.';
+
+  @override
+  String get relaysAndKeys => 'Relays & Keys';
+
+  @override
+  String get nostrRelays => 'Nostr relays';
+
+  @override
+  String get mySeatPublicKey => 'Public key for my place';
+
+  @override
+  String get authorizeSeat => 'Authorize a place';
+
+  @override
+  String get publicKeyCopied => 'Public key copied.';
+
+  @override
+  String get memberIdPublicKeyLabel => 'Member ID m0… and public key';
+
+  @override
+  String get authorizeAction => 'Authorize';
+
+  @override
+  String get seatAuthorized => 'Place authorized.';
+
+  @override
+  String get relaysSaved => 'Relays saved.';
+
+  @override
+  String get relayValidationError =>
+      'Enter up to eight valid wss:// relay addresses.';
+
+  @override
+  String get relaySaveError => 'Unable to save relays.';
+
+  @override
+  String get relayAddressesLabel => 'wss:// addresses separated by commas';
+
+  @override
+  String get saveRelays => 'Save relays';
+
+  @override
+  String get closeOtherTabError =>
+      'Close the other Bagatelle tab, then try again.';
+
+  @override
+  String get tabActivationError => 'Unable to activate this tab. Try again.';
+
+  @override
+  String get openWorkspaceError => 'Unable to open the Bagatelle workspace.';
+
+  @override
+  String get preparingLisbonDemo => 'Preparing the Lisbon demo…';
+
+  @override
+  String get openingApp => 'Opening Bagatelle…';
+
+  @override
+  String get continueTemporary => 'Continue in a temporary session';
+
+  @override
+  String get language => 'Language';
+
+  @override
+  String get languageSystem => 'System';
+
+  @override
+  String get languageFrench => 'Français';
+
+  @override
+  String get languageSpanish => 'Español';
+
+  @override
+  String get languageRussian => 'Русский';
+
+  @override
+  String get languageUkrainian => 'Українська';
+
+  @override
+  String get languageArmenian => 'Հայերեն';
+
+  @override
+  String get languageEnglish => 'English';
+}
