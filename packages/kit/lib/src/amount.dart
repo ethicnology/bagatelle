@@ -102,10 +102,8 @@ final class KitAmount {
         '$fraction';
   }
 
-  String digits([
-    String separator = '\u202F',
-    String decimalSeparator = ',',
-  ]) => digitsFor(BitcoinUnit.sats, separator, decimalSeparator);
+  String digits([String separator = '\u202F', String decimalSeparator = ',']) =>
+      digitsFor(BitcoinUnit.sats, separator, decimalSeparator);
 
   String spokenFor(BitcoinUnit unit, {String decimalSeparator = ','}) {
     final spokenUnit = pocket.isSats

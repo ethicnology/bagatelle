@@ -227,16 +227,13 @@ extension _SettingsView on _GroupScreenState {
     );
     if (name == null) return;
     final group = data.local.groupId;
-    await _act(
-      () async {
-        if (member is MemberId) {
-          await workspace.renameMember(group, member, name);
-        } else {
-          await workspace.addOpenMember(group, name);
-        }
-      },
-      done: member is MemberId ? _t.participantRenamed : _t.participantAdded,
-    );
+    await _act(() async {
+      if (member is MemberId) {
+        await workspace.renameMember(group, member, name);
+      } else {
+        await workspace.addOpenMember(group, name);
+      }
+    }, done: member is MemberId ? _t.participantRenamed : _t.participantAdded);
   }
 
   Future<void> _advancedSettings(BuildContext context, GroupId group) async {

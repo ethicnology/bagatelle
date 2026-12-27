@@ -525,7 +525,8 @@ class _GroupScreenState extends State<GroupScreen> {
         if (!pending.contains(row.effectiveOpId)) continue;
         final expense = row.expense;
         final needsFinalization =
-            row.t0Rate == null || row.t0Rate!.finality == RateFinality.provisional;
+            row.t0Rate == null ||
+            row.t0Rate!.finality == RateFinality.provisional;
         if (expense.pocket == Pocket.sats ||
             !needsFinalization ||
             projection.finalizedExpenseRates.containsKey(row.effectiveOpId)) {
@@ -789,10 +790,7 @@ class _GroupScreenState extends State<GroupScreen> {
                             if (widget.readOnly) ...[
                               _note(t.readOnlyNotice),
                               if (widget.onActivateTab case final activate?)
-                                KitTextControl(
-                                  t.activateTab,
-                                  onTap: activate,
-                                ),
+                                KitTextControl(t.activateTab, onTap: activate),
                               if (widget.activationError case final error?)
                                 _note(error),
                             ] else if (widget.insecureBrowser) ...[

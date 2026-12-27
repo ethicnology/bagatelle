@@ -154,10 +154,7 @@ void main() {
         );
         try {
           await tester.pumpWidget(
-            BagatelleApp(
-              dependencies: deps,
-              initialLocale: Locale(spec.code),
-            ),
+            BagatelleApp(dependencies: deps, initialLocale: Locale(spec.code)),
           );
           await _awaitWidget(tester, find.text(spec.createGroupButton));
           final l10n = BagatelleLocalizations.of(
@@ -188,10 +185,9 @@ void main() {
           expect(find.text(spec.decimalSeparator), findsOneWidget);
 
           // Open Calendar picker sheet from keypad
-          final todayLabel =
-              BagatelleLocalizations.of(
-                tester.element(find.byType(KitKineticKeypadSheet)),
-              )!.today;
+          final todayLabel = BagatelleLocalizations.of(
+            tester.element(find.byType(KitKineticKeypadSheet)),
+          )!.today;
           await _tap(tester, find.text(todayLabel));
           await _awaitWidget(tester, find.byType(KitCalendarPickerSheet));
           await tester.tap(find.bySemanticsLabel(kitStrings.close).last);
@@ -227,10 +223,7 @@ void main() {
         await deps.workspace.activate(group);
       });
       await tester.pumpWidget(
-        BagatelleApp(
-          dependencies: deps,
-          initialLocale: const Locale('fr'),
-        ),
+        BagatelleApp(dependencies: deps, initialLocale: const Locale('fr')),
       );
       await _awaitWidget(tester, find.text('Dépenses'));
 

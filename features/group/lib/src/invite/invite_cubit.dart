@@ -15,12 +15,9 @@ typedef InvitePresentation = ({
 });
 
 final class InviteCubit extends Cubit<InvitePresentation?> {
-  InviteCubit(
-    this.workspace,
-    this.group, {
-    BagatelleLocalizations? l10n,
-  }) : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
-       super(null);
+  InviteCubit(this.workspace, this.group, {BagatelleLocalizations? l10n})
+    : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
+      super(null);
   final GroupWorkspace workspace;
   final GroupId group;
   final BagatelleLocalizations _l10n;

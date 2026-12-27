@@ -383,8 +383,7 @@ final class KitStrings {
         clearSearch: 'Borrar búsqueda',
         allParticipants: 'Todos',
         groupInvitation: 'Invitación al grupo',
-        localLinkWarning:
-            'Enlace local no seguro: ábrelo en la misma red.',
+        localLinkWarning: 'Enlace local no seguro: ábrelo en la misma red.',
         copyLink: 'Copiar enlace',
         textSummaryTitle: 'Resumen de texto (WhatsApp / Signal)',
         shareSummary: 'Compartir resumen',
@@ -860,8 +859,7 @@ final class KitStrings {
         clearSearch: 'Մաքրել որոնումը',
         allParticipants: 'Բոլորը',
         groupInvitation: 'Խմբի հրավեր',
-        localLinkWarning:
-            'Անապահով տեղական հղում՝ բացեք նույն ցանցում։',
+        localLinkWarning: 'Անապահով տեղական հղում՝ բացեք նույն ցանցում։',
         copyLink: 'Պատճենել հղումը',
         textSummaryTitle: 'Տեքստային ամփոփում (WhatsApp / Signal)',
         shareSummary: 'Կիսվել ամփոփումով',
@@ -1018,8 +1016,7 @@ final class KitStrings {
         clearSearch: 'Clear search',
         allParticipants: 'All',
         groupInvitation: 'Group invitation',
-        localLinkWarning:
-            'Unsecured local link: open it on the same network.',
+        localLinkWarning: 'Unsecured local link: open it on the same network.',
         copyLink: 'Copy link',
         textSummaryTitle: 'Text summary (WhatsApp / Signal)',
         shareSummary: 'Share summary',
@@ -1362,16 +1359,18 @@ final class KitStrings {
         mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14);
     return switch (languageCode) {
       'es' => count == 1 ? '+ 1 otro' : '+ $count otros',
-      'ru' => isSlavicOne
-          ? '+ $count другой'
-          : isSlavicFew
-          ? '+ $count других'
-          : '+ $count других',
-      'uk' => isSlavicOne
-          ? '+ $count інший'
-          : isSlavicFew
-          ? '+ $count інших'
-          : '+ $count інших',
+      'ru' =>
+        isSlavicOne
+            ? '+ $count другой'
+            : isSlavicFew
+            ? '+ $count других'
+            : '+ $count других',
+      'uk' =>
+        isSlavicOne
+            ? '+ $count інший'
+            : isSlavicFew
+            ? '+ $count інших'
+            : '+ $count інших',
       'hy' => '+ $count այլ',
       'en' => count == 1 ? '+ 1 other' : '+ $count others',
       _ => '+ $count autres',

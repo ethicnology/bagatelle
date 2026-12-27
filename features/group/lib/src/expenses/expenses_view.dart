@@ -334,8 +334,7 @@ extension _ExpensesView on _GroupScreenState {
                 ),
             ],
           ),
-          paste: () =>
-              _pasteOrPrompt(sheet, _l10n(sheet).bolt11InvoiceLabel),
+          paste: () => _pasteOrPrompt(sheet, _l10n(sheet).bolt11InvoiceLabel),
         ),
       );
       if (pocket != null) {
@@ -426,9 +425,8 @@ extension _ExpensesView on _GroupScreenState {
           : AccountingPolicy.twoPocketFiatPreserved,
     );
     final t = _l10n(context);
-    final categoryLabel = KitTheme.stringsOf(
-      context,
-    ).categoryLabel(_kitCategory(expense.category));
+    final categoryLabel = KitTheme.stringsOf(context)
+        .categoryLabel(_kitCategory(expense.category));
     final action = await _listSheet<Object>(
       context,
       _expenseLabel(data, op.opId),

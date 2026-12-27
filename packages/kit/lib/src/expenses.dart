@@ -70,10 +70,7 @@ class KitStaySummaryStrip extends StatelessWidget {
         : Row(
             children: [
               Flexible(
-                child: Text(
-                  strings.yourStaySharePrefix,
-                  style: type.style(15),
-                ),
+                child: Text(strings.yourStaySharePrefix, style: type.style(15)),
               ),
               Flexible(child: KitFormattedAmount(amount: share)),
               if (onOpenBreakdown != null) Text(' ›', style: type.body),

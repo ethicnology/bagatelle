@@ -324,98 +324,97 @@ class _SettlementFormState extends State<_SettlementForm> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<SettlementCubit, SettlementDraft>(
-        bloc: widget.cubit,
-        builder: (context, state) {
-          final pocket = widget.transfer.pocket;
-          final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
-          final amount = parseAmount(
-            _amount.text,
-            pocket,
-            bitcoinUnit: bitcoinUnit,
-          );
-          final suggested = state.suggestedAmount ?? widget.transfer.amount;
-          final isOverpayment = amount != null && amount > suggested;
-          final remainingDue =
-              amount != null && amount > BigInt.zero && amount < suggested
-              ? kitAmount(suggested - amount, pocket)
-              : null;
-          final overpayment = isOverpayment
-              ? kitAmount(amount - suggested, pocket, signed: true)
-              : null;
-          final sats = amount == null
-              ? null
-              : state.rate?.fiatMinorToSatsExact(
-                  amount,
-                  fiatDecimals: pocket.decimals,
-                );
-          return SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.86,
-            child: KitSettlementRecordSheet(
-              transfer: widget.title,
-              amount: kitAmount(amount ?? BigInt.zero, pocket),
-              viewerIsPayer: widget.viewerIsPayer,
-              expectedPaymentHashHex: state.expectedPaymentHashHex,
-              remainingDue: remainingDue,
-              overpayment: overpayment,
-              overpaymentConfirmed: state.overpaymentConfirmed,
-              onOverpaymentConfirmedChanged:
-                  widget.cubit.setOverpaymentConfirmed,
-              onDismiss: () => Navigator.pop(context),
-              onRecord: (evidence) async {
-                if (amount == null) return;
-                final ok = await widget.cubit.record(
-                  widget.transfer,
-                  amount,
-                  evidence,
-                );
-                if (context.mounted && ok) {
-                  Navigator.pop(
-                    context,
-                    widget.cubit.state.warning ?? _l10n(context).settlementRecorded,
-                  );
-                }
-              },
-              amountController: _amount,
-              onAmountChanged: (_) {
-                widget.cubit.resetOverpaymentConfirmation();
-                setState(() {});
-              },
-              onUseBitcoin: widget.canConvert
-                  ? (enabled) =>
-                        unawaited(widget.cubit.convert(enabled, pocket))
-                  : null,
-              onToggleBitcoinUnit: pocket == Pocket.sats
-                  ? () {
-                      final next = bitcoinUnit == BitcoinUnit.sats
-                          ? BitcoinUnit.btc
-                          : BitcoinUnit.sats;
-                      _amount.text = convertBitcoinDraft(
-                        _amount.text,
-                        from: bitcoinUnit,
-                        to: next,
-                      );
-                      widget.onToggleBitcoinUnit();
-                    }
-                  : null,
-              useBitcoin: state.bitcoin,
-              busy: state.busy,
-              nowQuote: sats == null ? null : kitAmount(sats, Pocket.sats),
-              recordStatus: state.status,
-              onEvidenceChanged: widget.cubit.inspectEvidence,
-              canRecord:
-                  amount != null &&
-                  !state.busy &&
-                  (!isOverpayment || state.overpaymentConfirmed) &&
-                  (!state.bitcoin || (sats != null && sats > BigInt.zero)),
-              recordError: amount == null
-                  ? _l10n(context).invalidAmount
-                  : isOverpayment && !state.overpaymentConfirmed
-                  ? _l10n(context).confirmOverpayment
-                  : _l10n(context).waitForValidRate,
-            ),
-          );
-        },
+  Widget build(
+    BuildContext context,
+  ) => BlocBuilder<SettlementCubit, SettlementDraft>(
+    bloc: widget.cubit,
+    builder: (context, state) {
+      final pocket = widget.transfer.pocket;
+      final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
+      final amount = parseAmount(
+        _amount.text,
+        pocket,
+        bitcoinUnit: bitcoinUnit,
       );
+      final suggested = state.suggestedAmount ?? widget.transfer.amount;
+      final isOverpayment = amount != null && amount > suggested;
+      final remainingDue =
+          amount != null && amount > BigInt.zero && amount < suggested
+          ? kitAmount(suggested - amount, pocket)
+          : null;
+      final overpayment = isOverpayment
+          ? kitAmount(amount - suggested, pocket, signed: true)
+          : null;
+      final sats = amount == null
+          ? null
+          : state.rate?.fiatMinorToSatsExact(
+              amount,
+              fiatDecimals: pocket.decimals,
+            );
+      return SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.86,
+        child: KitSettlementRecordSheet(
+          transfer: widget.title,
+          amount: kitAmount(amount ?? BigInt.zero, pocket),
+          viewerIsPayer: widget.viewerIsPayer,
+          expectedPaymentHashHex: state.expectedPaymentHashHex,
+          remainingDue: remainingDue,
+          overpayment: overpayment,
+          overpaymentConfirmed: state.overpaymentConfirmed,
+          onOverpaymentConfirmedChanged: widget.cubit.setOverpaymentConfirmed,
+          onDismiss: () => Navigator.pop(context),
+          onRecord: (evidence) async {
+            if (amount == null) return;
+            final ok = await widget.cubit.record(
+              widget.transfer,
+              amount,
+              evidence,
+            );
+            if (context.mounted && ok) {
+              Navigator.pop(
+                context,
+                widget.cubit.state.warning ?? _l10n(context).settlementRecorded,
+              );
+            }
+          },
+          amountController: _amount,
+          onAmountChanged: (_) {
+            widget.cubit.resetOverpaymentConfirmation();
+            setState(() {});
+          },
+          onUseBitcoin: widget.canConvert
+              ? (enabled) => unawaited(widget.cubit.convert(enabled, pocket))
+              : null,
+          onToggleBitcoinUnit: pocket == Pocket.sats
+              ? () {
+                  final next = bitcoinUnit == BitcoinUnit.sats
+                      ? BitcoinUnit.btc
+                      : BitcoinUnit.sats;
+                  _amount.text = convertBitcoinDraft(
+                    _amount.text,
+                    from: bitcoinUnit,
+                    to: next,
+                  );
+                  widget.onToggleBitcoinUnit();
+                }
+              : null,
+          useBitcoin: state.bitcoin,
+          busy: state.busy,
+          nowQuote: sats == null ? null : kitAmount(sats, Pocket.sats),
+          recordStatus: state.status,
+          onEvidenceChanged: widget.cubit.inspectEvidence,
+          canRecord:
+              amount != null &&
+              !state.busy &&
+              (!isOverpayment || state.overpaymentConfirmed) &&
+              (!state.bitcoin || (sats != null && sats > BigInt.zero)),
+          recordError: amount == null
+              ? _l10n(context).invalidAmount
+              : isOverpayment && !state.overpaymentConfirmed
+              ? _l10n(context).confirmOverpayment
+              : _l10n(context).waitForValidRate,
+        ),
+      );
+    },
+  );
 }

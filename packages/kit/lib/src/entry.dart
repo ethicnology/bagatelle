@@ -374,7 +374,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
       _ => strings.forCountOfTotal(included, widget.participants.length),
     };
     final entryTitle = widget.kind == ExpenseKind.expense
-        ? (widget.isEditing ? strings.editExpenseTitle : strings.newExpenseTitle)
+        ? (widget.isEditing
+              ? strings.editExpenseTitle
+              : strings.newExpenseTitle)
         : _kind(widget.kind, strings);
     final optionsLabel = advance
         ? '${_payerLabel(strings)} ›'
@@ -566,15 +568,15 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
 
   BigInt _parseDraftUnits(KitAmount amount) {
     final decimals = _effectiveDecimals(amount.pocket);
-    final clean = amount.raw.replaceAll('.', ',').replaceAll(RegExp(r'[^0-9,]'), '');
+    final clean = amount.raw
+        .replaceAll('.', ',')
+        .replaceAll(RegExp(r'[^0-9,]'), '');
     if (clean.isEmpty) return BigInt.zero;
     final parts = clean.split(',');
     final whole = BigInt.tryParse(parts.first) ?? BigInt.zero;
     final scale = BigInt.from(10).pow(decimals);
     if (decimals == 0 || parts.length == 1) return whole * scale;
-    final fracStr = parts[1]
-        .padRight(decimals, '0')
-        .substring(0, decimals);
+    final fracStr = parts[1].padRight(decimals, '0').substring(0, decimals);
     final frac = BigInt.tryParse(fracStr) ?? BigInt.zero;
     return whole * scale + frac;
   }
@@ -589,8 +591,8 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     if (total == BigInt.zero) {
       return KitAmount(BigInt.zero, widget.amount.pocket);
     }
-    final share = (total * BigInt.from(participant.weight)) ~/
-        BigInt.from(totalWeight);
+    final share =
+        (total * BigInt.from(participant.weight)) ~/ BigInt.from(totalWeight);
     return KitAmount(share, widget.amount.pocket);
   }
 
@@ -839,10 +841,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                       ),
                     ),
                     if (share != null)
-                      KitFormattedAmount(
-                        amount: share,
-                        style: type.caption,
-                      ),
+                      KitFormattedAmount(amount: share, style: type.caption),
                   ],
                 ),
               ),
