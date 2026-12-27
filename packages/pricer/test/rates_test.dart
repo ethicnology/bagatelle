@@ -331,7 +331,7 @@ void main() {
         if (request.url.path == 'rates-history.json') {
           return http.Response('''
             {"hourly":[
-              {"observedAtUtc":"2026-12-20T12:00:00Z","rates":{"CAD":1.35}},
+              {"bucketAtUtc":"2026-12-20T12:00:00Z","observedAtUtc":"2026-12-20T11:45:00Z","rates":{"CAD":1.35}},
               {"observedAtUtc":"2026-12-20T13:00:00Z","rates":{"CAD":2.0}}
             ]}
           ''', 200);
@@ -360,6 +360,7 @@ void main() {
       ]);
       expect(uris[1].path, contains('@2026-12-19/'));
       expect(history?.leg.rate.toString(), '1.35');
+      expect(history?.leg.observedAtUtc, DateTime.utc(2026, 12, 20, 11, 45));
       expect(history?.finality, RateFinality.provisional);
     });
 
