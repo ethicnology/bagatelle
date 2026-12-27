@@ -6,6 +6,7 @@ import 'package:pricer/pricer.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
+import 'src/invite_link.dart';
 import 'src/storage.dart';
 import 'src/storage_stub.dart'
     if (dart.library.io) 'src/storage_native.dart'
@@ -13,6 +14,8 @@ import 'src/storage_stub.dart'
     as platform;
 
 export 'src/storage.dart' show BrowserCapabilities, WriterLockStatus;
+
+const _configuredWebOrigin = String.fromEnvironment('BAGATELLE_WEB_ORIGIN');
 
 final class AppDependencies {
   AppDependencies._(
@@ -52,6 +55,10 @@ final class AppDependencies {
     SpotQuote? spotQuote,
     DateTime Function()? clock,
   }) async {
+    final inviteBase = resolveInviteBase(
+      configuredWebOrigin: _configuredWebOrigin,
+      webLocation: kIsWeb ? Uri.base : null,
+    );
     final override = initialFragment == null
         ? null
         : oneShotFragment(initialFragment);
@@ -79,10 +86,6 @@ final class AppDependencies {
       cache: storage.prices,
       now: clock,
     );
-    final origin = Uri.base;
-    final inviteBase = origin.scheme == 'http' || origin.scheme == 'https'
-        ? Uri.parse('${origin.origin}/')
-        : Uri.https('bagatelle.app', '/');
     final workspace = GroupWorkspace(
       ledger: storage.ledger,
       secrets: secrets,

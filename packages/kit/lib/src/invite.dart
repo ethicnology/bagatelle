@@ -11,7 +11,7 @@ final class KitGroupInvite {
   KitGroupInvite(this.link) {
     if (!allowsOrigin(link) || link.fragment.isEmpty) {
       throw const FormatException(
-        'Expected an HTTPS or private HTTP invitation URL with a fragment',
+        'Expected an HTTPS, private HTTP or Bagatelle invitation URL with a fragment',
       );
     }
   }
@@ -22,7 +22,12 @@ final class KitGroupInvite {
       uri.host.isNotEmpty &&
       uri.userInfo.isEmpty &&
       (uri.scheme == 'https' ||
-          (uri.scheme == 'http' && _isLocalHost(uri.host)));
+          (uri.scheme == 'http' && _isLocalHost(uri.host)) ||
+          (uri.scheme == 'bagatelle' &&
+              uri.host == 'invite' &&
+              !uri.hasPort &&
+              uri.path.isEmpty &&
+              !uri.hasQuery));
 
   static bool _isLocalHost(String host) {
     if (const {'localhost', '127.0.0.1', '::1', '[::1]'}.contains(host)) {

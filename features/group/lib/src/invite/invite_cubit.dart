@@ -34,11 +34,7 @@ final class InviteCubit extends Cubit<InvitePresentation?> {
       group,
       targetMemberId: targetMemberId,
     );
-    final pass = KitGroupInvite(
-      KitGroupInvite.allowsOrigin(link)
-          ? link
-          : Uri.https('bagatelle.app', '/').replace(fragment: link.fragment),
-    );
+    final pass = KitGroupInvite(link);
     final projection = await workspace.project(group);
     final names = await workspace.names(group);
     final title = (await workspace.ledger.readLocalGroup(group))!.localTitle;

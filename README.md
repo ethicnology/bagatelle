@@ -45,6 +45,10 @@ flutter build linux --release --no-pub
 
 Configure `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the `BAGATELLE_KEYSTORE_FILE`, `BAGATELLE_KEYSTORE_PASSWORD`, `BAGATELLE_KEY_ALIAS`, and `BAGATELLE_KEY_PASSWORD` environment variables for production. Leave `ORG_GRADLE_PROJECT_allowDebugSignedRelease` unset for production builds.
 
+Native builds default to `bagatelle://invite#bagatelle=…`. To publish HTTPS invites, build with `--dart-define=BAGATELLE_WEB_ORIGIN=https://split.example.com`, substituting an HTTPS origin you own and operate. Without an override, Web shares its own HTTPS (or private HTTP preview) location. Never use a third-party origin: scripts on that origin can read the capability.
+
+For Android App Links, also set `ORG_GRADLE_PROJECT_bagatelleInviteHost=split.example.com` (or the Gradle property `bagatelleInviteHost`). On the same host, serve `/.well-known/assetlinks.json` authorizing `org.ethicnology.bagatelle` and the deployed APK signing certificate's SHA-256 fingerprint. No HTTPS intent filter is registered if the host is unset. A custom-scheme invite can also be pasted into the Web join form.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — package DAG, causal ledger projection, sync protocol, and Web/native storage architecture.

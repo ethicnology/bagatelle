@@ -26,10 +26,38 @@ fun signingValue(property: String, environment: String): String =
         ?.takeIf { it.isNotBlank() }
         ?: error("Bagatelle: missing release signing configuration: $property")
 
+val inviteHttpsHost = providers.gradleProperty("bagatelleInviteHost").orNull
+val appLinksManifest = inviteHttpsHost?.let { host ->
+    val dnsName = Regex(
+        """(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?"""
+    )
+    require(host.length <= 253 && dnsName.matches(host)) {
+        "bagatelleInviteHost must be a lowercase DNS hostname, without scheme, port, or path"
+    }
+    val template = file("src/main/AndroidManifest.xml").readText()
+    val marker = "<!-- Optional verified HTTPS App Links -->"
+    check(template.contains(marker)) { "Optional App Links marker missing from manifest" }
+    layout.buildDirectory.file("generated/appLinks/AndroidManifest.xml").get().asFile.apply {
+        parentFile.mkdirs()
+        val manifest = template.replace(marker, """
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="${'$'}{inviteHttpsHost}"/>
+            </intent-filter>
+        """.trimIndent())
+        if (!exists() || readText() != manifest) writeText(manifest)
+    }
+}
+
 android {
     namespace = "org.ethicnology.bagatelle"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
+    if (appLinksManifest != null) {
+        sourceSets.getByName("main").manifest.srcFile(appLinksManifest)
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -37,8 +65,10 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "org.ethicnology.bagatelle"
+        if (inviteHttpsHost != null) {
+            manifestPlaceholders["inviteHttpsHost"] = inviteHttpsHost
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26
