@@ -89,6 +89,7 @@ extension _BalancesView on _GroupScreenState {
           const SizedBox(height: 8),
           if (ratePending && !fiatBlocked)
             KitStatusLine(t.rateUnavailable, detail: t.pendingRateExplanation),
+          if (pocket == Pocket.sats) _satsHint(context),
           KitPersonalBalance(
             status: waiting
                 ? (ratePending

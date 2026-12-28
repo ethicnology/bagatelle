@@ -727,6 +727,27 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   }
 
   @override
+  String get settingsDisplay => 'Display';
+
+  @override
+  String get settingsAppearance => 'Appearance';
+
+  @override
+  String get settingsGroupAndData => 'Group and data';
+
+  @override
+  String get settingsStorage => 'Storage';
+
+  @override
+  String get settingsTechnical => 'Technical options';
+
+  @override
+  String get satsExplanation => 'Sats are small units of bitcoin.';
+
+  @override
+  String get dismissSatsExplanation => 'Dismiss the sats explanation';
+
+  @override
   String get settings => 'Settings';
 
   @override

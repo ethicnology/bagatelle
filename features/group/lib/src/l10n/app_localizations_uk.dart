@@ -738,6 +738,27 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   }
 
   @override
+  String get settingsDisplay => 'Відображення';
+
+  @override
+  String get settingsAppearance => 'Вигляд';
+
+  @override
+  String get settingsGroupAndData => 'Група й дані';
+
+  @override
+  String get settingsStorage => 'Сховище';
+
+  @override
+  String get settingsTechnical => 'Технічні параметри';
+
+  @override
+  String get satsExplanation => 'Сати — це малі одиниці біткоїна.';
+
+  @override
+  String get dismissSatsExplanation => 'Приховати пояснення про сати';
+
+  @override
   String get settings => 'Налаштування';
 
   @override

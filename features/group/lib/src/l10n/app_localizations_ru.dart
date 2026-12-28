@@ -739,6 +739,27 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   }
 
   @override
+  String get settingsDisplay => 'Отображение';
+
+  @override
+  String get settingsAppearance => 'Оформление';
+
+  @override
+  String get settingsGroupAndData => 'Группа и данные';
+
+  @override
+  String get settingsStorage => 'Хранилище';
+
+  @override
+  String get settingsTechnical => 'Технические параметры';
+
+  @override
+  String get satsExplanation => 'Саты — это мелкие единицы биткоина.';
+
+  @override
+  String get dismissSatsExplanation => 'Скрыть пояснение о сатах';
+
+  @override
   String get settings => 'Настройки';
 
   @override

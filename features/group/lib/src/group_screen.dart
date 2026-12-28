@@ -305,6 +305,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     GroupShareState.unknown,
   ));
   int _shareRead = 0;
+  final _satsHintDismissed = ValueNotifier<bool>(false);
   late final StreamSubscription<PendingRepayment> _repaymentUpdates;
   bool _backgrounding = false;
   final _pendingVoidedExpenses = <OpId>{};
@@ -671,6 +672,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     _search.dispose();
     _expenseQuery.dispose();
     _shareStatus.dispose();
+    _satsHintDismissed.dispose();
     _expensesMobileScroll.dispose();
     _expensesDesktopScroll.dispose();
     _expenseHighlightTimer?.cancel();
@@ -857,16 +859,25 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   Future<T?> _listSheet<T>(
     BuildContext context,
     String name,
-    List<Widget> Function(BuildContext) children,
-  ) => _sheet<T>(
+    List<Widget> Function(BuildContext) children, {
+    bool navigationPage = false,
+  }) => _sheet<T>(
     context,
     (sheet) => Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(sheet).height * 0.72,
+        height:
+            MediaQuery.sizeOf(sheet).height *
+            (navigationPage && MediaQuery.sizeOf(sheet).width < 600
+                ? .90
+                : .72),
         child: Column(
           children: [
-            KitSheetHeader(title: name, onDismiss: () => Navigator.pop(sheet)),
+            KitSheetHeader(
+              title: name,
+              onBack: navigationPage ? () => Navigator.pop(sheet) : null,
+              onDismiss: () => Navigator.pop(sheet),
+            ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),

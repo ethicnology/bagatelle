@@ -717,6 +717,27 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   }
 
   @override
+  String get settingsDisplay => 'Ցուցադրում';
+
+  @override
+  String get settingsAppearance => 'Արտաքին տեսք';
+
+  @override
+  String get settingsGroupAndData => 'Խումբ և տվյալներ';
+
+  @override
+  String get settingsStorage => 'Պահեստ';
+
+  @override
+  String get settingsTechnical => 'Տեխնիկական ընտրանքներ';
+
+  @override
+  String get satsExplanation => 'Սաթերը բիթքոյնի փոքր միավորներ են։';
+
+  @override
+  String get dismissSatsExplanation => 'Թաքցնել սաթերի բացատրությունը';
+
+  @override
   String get settings => 'Կարգավորումներ';
 
   @override

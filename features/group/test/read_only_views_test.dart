@@ -3305,6 +3305,111 @@ void main() {
     },
   );
 
+  testWidgets('the sats explanation is dismissible for the whole session', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    final trip = (await tester.runAsync(() async {
+      final trip = _Trip();
+      await trip.seedLisbon(KitBrightness.oled);
+      return trip;
+    }))!;
+    try {
+      await _mount(tester, trip);
+      final hint = find.text('Les sats sont de petites unités de bitcoin.');
+      expect(hint, findsNothing);
+      await _tap(tester, find.bySemanticsLabel('Voir les dépenses en bitcoin'));
+      await _awaitWidget(tester, hint.hitTestable());
+      await _tap(
+        tester,
+        find.bySemanticsLabel('Masquer l’explication des sats'),
+      );
+      expect(hint, findsNothing);
+      await _tap(tester, find.text('Soldes'));
+      expect(hint, findsNothing);
+      await _tap(tester, find.text('Dépenses'));
+      await _tap(tester, find.bySemanticsLabel('Voir les dépenses en euros'));
+      await _tap(tester, find.bySemanticsLabel('Voir les dépenses en bitcoin'));
+      expect(hint, findsNothing);
+    } finally {
+      await _tearDownTrip(tester, trip);
+    }
+  });
+
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.0),
+    (const Size(320, 640), 2.0),
+  ]) {
+    testWidgets(
+      'settings keep appearance, language and technical controls accessible at ${size.width} dp / $scale',
+      (tester) async {
+        _viewport(tester, size);
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.seedLisbon(KitBrightness.oled);
+          await trip.workspace.saveUiPreferences(
+            brightness: 'oled',
+            bitcoinUnit: 'sats',
+            languageCode: 'fr',
+          );
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip, scale: scale);
+          await _tap(tester, find.bySemanticsLabel('Menu'));
+          final appearance = find.widgetWithText(KitSummaryRow, 'Apparence');
+          final unit = find.widgetWithText(KitSummaryRow, 'Unité Bitcoin');
+          final language = find.widgetWithText(KitSummaryRow, 'Langue');
+          for (final row in [appearance, unit, language]) {
+            expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+          }
+          final colors = [appearance, unit, language].map(
+            (row) =>
+                (tester.widget<KitSummaryRow>(row).value! as Text).style?.color,
+          );
+          expect(colors.toSet(), hasLength(1));
+          await _capture(
+            scale == 2 ? 'matrix-320x640-oled-settings-2' : 'settings',
+          );
+          if (scale == 2) {
+            expect(tester.takeException(), isNull);
+            return;
+          }
+          await _tap(tester, language);
+          expect(
+            tester
+                .widget<KitSummaryRow>(
+                  find.widgetWithText(KitSummaryRow, 'Français'),
+                )
+                .selected,
+            isTrue,
+          );
+          expect(find.byType(KitSummaryRow), findsNWidgets(7));
+          await _capture('settings-language');
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          await _tap(tester, find.bySemanticsLabel('Menu'));
+          final technical = find.text('Options techniques');
+          await tester.scrollUntilVisible(
+            technical,
+            140,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await _tap(tester, technical);
+          expect(find.text('Relais Nostr').hitTestable(), findsOneWidget);
+          expect(
+            find.text('Autoriser une place').hitTestable(),
+            findsOneWidget,
+          );
+          await _capture('settings-technical');
+          expect(tester.takeException(), isNull);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'Bitcoin hero, row Totem and third-party repayment speak their intent',
     (tester) async {

@@ -866,6 +866,13 @@
       }
     }
   },
+  "settingsDisplay": "Display",
+  "settingsAppearance": "Appearance",
+  "settingsGroupAndData": "Group and data",
+  "settingsStorage": "Storage",
+  "settingsTechnical": "Technical options",
+  "satsExplanation": "Sats are small units of bitcoin.",
+  "dismissSatsExplanation": "Dismiss the sats explanation",
   "settings": "Settings",
   "@settings": {
     "description": "User-facing message: settings."

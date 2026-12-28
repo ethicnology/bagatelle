@@ -1933,14 +1933,20 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await _tap(tester, find.bySemanticsLabel('Menu'));
-      await _tap(tester, find.text('Avancé : Relais & Clés'));
+      final technical = find.text('Options techniques');
+      await tester.scrollUntilVisible(
+        technical,
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await _tap(tester, technical);
       await _tap(tester, find.text('Relais Nostr'));
       await _awaitWidget(tester, find.text('Relais Nostr'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsNothing);
       await _tap(tester, find.bySemanticsLabel('Fermer'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
-      await _tap(tester, find.text('Activer Bauhaus Paper'));
+      await _tap(tester, find.text('Apparence'));
       expect(
         find.byWidgetPredicate(
           (widget) =>

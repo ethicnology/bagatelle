@@ -1359,6 +1359,48 @@ abstract class BagatelleLocalizations {
   /// **'{debtor} → {creditor}: {amount}'**
   String summaryRepayment(String debtor, String creditor, String amount);
 
+  /// No description provided for @settingsDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Display'**
+  String get settingsDisplay;
+
+  /// No description provided for @settingsAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get settingsAppearance;
+
+  /// No description provided for @settingsGroupAndData.
+  ///
+  /// In en, this message translates to:
+  /// **'Group and data'**
+  String get settingsGroupAndData;
+
+  /// No description provided for @settingsStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get settingsStorage;
+
+  /// No description provided for @settingsTechnical.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical options'**
+  String get settingsTechnical;
+
+  /// No description provided for @satsExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Sats are small units of bitcoin.'**
+  String get satsExplanation;
+
+  /// No description provided for @dismissSatsExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss the sats explanation'**
+  String get dismissSatsExplanation;
+
   /// User-facing message: settings.
   ///
   /// In en, this message translates to:

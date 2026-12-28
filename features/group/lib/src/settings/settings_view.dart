@@ -12,6 +12,40 @@ extension _SettingsView on _GroupScreenState {
         _ => t.languageSystem,
       };
 
+  Widget _satsHint(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _satsHintDismissed,
+    builder: (context, dismissed, _) {
+      if (dismissed || KitTheme.bitcoinUnitOf(context) != BitcoinUnit.sats) {
+        return const SizedBox.shrink();
+      }
+      final t = _l10n(context);
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              t.satsExplanation,
+              style: KitTheme.typeOf(context).caption,
+            ),
+          ),
+          KitTextControl(
+            '×',
+            label: t.dismissSatsExplanation,
+            onTap: () => _satsHintDismissed.value = true,
+          ),
+        ],
+      );
+    },
+  );
+
+  String _shareLabel(BagatelleLocalizations t, GroupShareState state) =>
+      switch (state) {
+        GroupShareState.unsharedLocalWrites => t.groupShareUnshared,
+        GroupShareState.noUnsharedLocalWrites => t.groupShareNoPending,
+        GroupShareState.noRelayConfigured => t.noRelaysConfigured,
+        GroupShareState.temporarySession => t.groupShareTemporary,
+        GroupShareState.unknown => t.groupShareUnknown,
+      };
+
   Future<void> _languageSheet(BuildContext context) async {
     final t = _l10n(context);
     final options = <(String?, String)>[
@@ -28,15 +62,16 @@ extension _SettingsView on _GroupScreenState {
       t.language,
       (sheet) => [
         for (final (code, label) in options)
-          KitTextControl(
-            label,
-            primary: _settings.state.languageCode == code,
+          KitSummaryRow(
+            title: label,
+            selected: _settings.state.languageCode == code,
             onTap: () {
               _settings.setLanguageCode(code);
               Navigator.pop(sheet);
             },
           ),
       ],
+      navigationPage: true,
     );
   }
 
@@ -53,6 +88,7 @@ extension _SettingsView on _GroupScreenState {
           builder: (context, snapshot) {
             final current = snapshot.data ?? _settings.state;
             final st = _l10n(context);
+            final type = KitTheme.typeOf(context);
             final unitName = current.bitcoinUnit == BitcoinUnit.btc
                 ? 'BTC'
                 : 'sats';
@@ -60,22 +96,30 @@ extension _SettingsView on _GroupScreenState {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                KitTextControl(
-                  current.brightness == KitBrightness.oled
-                      ? st.enableBauhausPaper
-                      : st.enableOled,
+                Text(st.settingsDisplay, style: type.caption),
+                KitSummaryRow(
+                  title: st.settingsAppearance,
+                  value: Text(
+                    current.brightness == KitBrightness.oled
+                        ? 'OLED'
+                        : 'Bauhaus Paper',
+                    style: type.caption,
+                  ),
+                  spokenValue: current.brightness == KitBrightness.oled
+                      ? 'OLED'
+                      : 'Bauhaus Paper',
                   onTap: _settings.toggleTheme,
                 ),
-                KitTextControl(
-                  st.bitcoinUnit,
-                  label: st.bitcoinUnitValue(unitName),
-                  trailing: const KitPocketLabel(KitPocket.sats),
+                KitSummaryRow(
+                  title: st.bitcoinUnit,
+                  value: Text(unitName, style: type.caption),
+                  spokenValue: unitName,
                   onTap: _settings.toggleBitcoinUnit,
                 ),
-                KitTextControl(
-                  st.language,
-                  label: '${st.language} : $langName',
-                  trailing: Text(
+                KitSummaryRow(
+                  title: st.language,
+                  spokenValue: langName,
+                  value: Text(
                     langName,
                     style: KitTheme.typeOf(context).caption,
                   ),
@@ -88,7 +132,68 @@ extension _SettingsView on _GroupScreenState {
             );
           },
         ),
-        KitDurabilityPill(state: data.durability),
+        const SizedBox(height: 12),
+        Text(t.settingsGroupAndData, style: KitTheme.typeOf(sheet).caption),
+        if (_canWrite)
+          KitSummaryRow(
+            title: t.groupParticipantsSection,
+            value: Text(
+              '${data.projection.members.length}',
+              style: KitTheme.typeOf(sheet).caption,
+            ),
+            spokenValue: '${data.projection.members.length}',
+            onTap: () {
+              Navigator.pop(sheet);
+              unawaited(_participantSettings(context, data));
+            },
+          ),
+        KitSummaryRow(
+          title: t.inviteFriends,
+          onTap: () {
+            Navigator.pop(sheet);
+            unawaited(_inviteSheet(context, data, _expensesPocket!));
+          },
+        ),
+        KitSummaryRow(
+          title: t.groupAccountingSection,
+          value: Text(
+            data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
+                ? t.groupAllInBitcoin
+                : t.groupKeepFiatAndBitcoin(
+                    data.created.defaultFiatCurrency.code,
+                  ),
+            style: KitTheme.typeOf(sheet).caption,
+          ),
+          spokenValue:
+              data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
+              ? t.groupAllInBitcoin
+              : t.groupKeepFiatAndBitcoin(
+                  data.created.defaultFiatCurrency.code,
+                ),
+          onTap: () {
+            Navigator.pop(sheet);
+            unawaited(
+              _listSheet<void>(
+                context,
+                t.groupAccountingSection,
+                (_) => [
+                  Text(
+                    data.created.accountingPolicy ==
+                            AccountingPolicy.satsStandardAtT0
+                        ? t.satsStandardAtT0
+                        : t.groupFiatPolicyExplanation,
+                  ),
+                ],
+                navigationPage: true,
+              ),
+            );
+          },
+        ),
+        Text(t.settingsStorage, style: KitTheme.typeOf(sheet).caption),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: KitDurabilityPill(state: data.durability),
+        ),
         ValueListenableBuilder(
           valueListenable: _shareStatus,
           builder: (context, status, _) {
@@ -96,32 +201,13 @@ extension _SettingsView on _GroupScreenState {
             final state = status.$1 == group
                 ? status.$2
                 : GroupShareState.unknown;
-            final label = switch (state) {
-              GroupShareState.unsharedLocalWrites => t.groupShareUnshared,
-              GroupShareState.noUnsharedLocalWrites => t.groupShareNoPending,
-              GroupShareState.noRelayConfigured => t.noRelaysConfigured,
-              GroupShareState.temporarySession => t.groupShareTemporary,
-              GroupShareState.unknown => t.groupShareUnknown,
-            };
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Semantics(liveRegion: true, child: Text(label)),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(_shareLabel(t, state)),
+              ),
             );
-          },
-        ),
-        if (_canWrite)
-          KitTextControl(
-            t.participantsAddRename,
-            onTap: () {
-              Navigator.pop(sheet);
-              unawaited(_participantSettings(context, data));
-            },
-          ),
-        KitTextControl(
-          t.inviteFriends,
-          onTap: () {
-            Navigator.pop(sheet);
-            unawaited(_inviteSheet(context, data, _expensesPocket!));
           },
         ),
         if (_timeTravel(data) case final card?) ...[
@@ -137,15 +223,15 @@ extension _SettingsView on _GroupScreenState {
             },
           ),
         ],
-        KitTextControl(
-          t.advancedRelaysKeys,
+        KitSummaryRow(
+          title: t.settingsTechnical,
           onTap: () {
             Navigator.pop(sheet);
             unawaited(_advancedSettings(context, group));
           },
         ),
-        KitTextControl(
-          t.synchronize,
+        KitSummaryRow(
+          title: t.synchronize,
           onTap: () {
             Navigator.pop(sheet);
             if (widget.insecureBrowser) {
@@ -160,11 +246,13 @@ extension _SettingsView on _GroupScreenState {
                 _feedback(
                   relayUrls.isEmpty
                       ? lt.noRelaysConfigured
+                      : result == PublishResult.unchanged
+                      ? _shareLabel(lt, await workspace.shareState(group))
                       : lt.syncStatus(switch (result.name) {
                           'advertised' => lt.syncAccepted,
                           'deferred' => lt.syncDeferred,
                           'noRelayAccepted' => lt.syncRejected,
-                          _ => lt.syncUpToDate,
+                          _ => lt.groupShareUnknown,
                         }),
                 );
               }),
@@ -215,6 +303,7 @@ extension _SettingsView on _GroupScreenState {
           },
         ),
       ],
+      navigationPage: true,
     );
   }
 
@@ -267,21 +356,22 @@ extension _SettingsView on _GroupScreenState {
     final t = _l10n(context);
     final action = await _listSheet<String>(
       context,
-      t.relaysAndKeys,
+      t.settingsTechnical,
       (sheet) => [
-        KitTextControl(
-          t.nostrRelays,
+        KitSummaryRow(
+          title: t.nostrRelays,
           onTap: () => Navigator.pop(sheet, 'relays'),
         ),
-        KitTextControl(
-          t.mySeatPublicKey,
+        KitSummaryRow(
+          title: t.mySeatPublicKey,
           onTap: () => Navigator.pop(sheet, 'key'),
         ),
-        KitTextControl(
-          t.authorizeSeat,
+        KitSummaryRow(
+          title: t.authorizeSeat,
           onTap: () => Navigator.pop(sheet, 'authorize'),
         ),
       ],
+      navigationPage: true,
     );
     if (!context.mounted) return;
     switch (action) {

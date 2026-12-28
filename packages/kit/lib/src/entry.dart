@@ -160,6 +160,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
     this.onClearWeights,
     this.frozenEquivalent,
     this.rateLabel,
+    this.inlineHint,
     this.provisionalOffline = false,
     this.submitLabel,
     this.maxIntegerDigits = 12,
@@ -207,6 +208,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
   final VoidCallback? onClearWeights;
   final KitAmount? frozenEquivalent;
   final String? rateLabel;
+  final Widget? inlineHint;
   final bool provisionalOffline;
   final String? submitLabel;
   final int maxIntegerDigits;
@@ -778,6 +780,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                         ],
                       ),
                     ),
+                    if (widget.inlineHint case final hint? when !showPad) hint,
                     if (!showPad || !compact) ...[
                       const SizedBox(height: 8),
                       if (scale <= 1.35)

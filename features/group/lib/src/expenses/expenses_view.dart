@@ -170,6 +170,7 @@ extension _ExpensesView on _GroupScreenState {
           KitStatusLine(t.rateUnavailable, detail: t.pendingRateExplanation),
           const SizedBox(height: 4),
         ],
+        if (selected == Pocket.sats) _satsHint(context),
         if (!widget.readOnly && data.me == null && !data.lostClaim)
           KitTextControl(
             t.whoAreYou,
@@ -563,6 +564,7 @@ extension _ExpensesView on _GroupScreenState {
             ],
           ),
           paste: () => _pasteOrPrompt(sheet, _l10n(sheet).bolt11InvoiceLabel),
+          satsHint: _satsHint,
         ),
       );
       if (result != null && mounted && _group == data.local.groupId) {
@@ -997,6 +999,7 @@ class _ExpenseForm extends StatefulWidget {
     required this.startWithKeypad,
     required this.today,
     required this.onDateSelected,
+    required this.satsHint,
   });
   final ExpensesCubit cubit;
   final MemberId viewer;
@@ -1013,6 +1016,7 @@ class _ExpenseForm extends StatefulWidget {
   final bool startWithKeypad;
   final DateTime Function() today;
   final int Function(DateTime, int) onDateSelected;
+  final WidgetBuilder satsHint;
 
   @override
   State<_ExpenseForm> createState() => _ExpenseFormState();
@@ -1462,6 +1466,9 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                 : draft.checkedQuote
                 ? null
                 : t.rateSearching),
+        inlineHint: draft.pocket == Pocket.sats
+            ? widget.satsHint(context)
+            : null,
         busy: draft.saving,
         submitError: cubit.canSave
             ? null
