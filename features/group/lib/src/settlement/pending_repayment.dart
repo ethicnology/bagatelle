@@ -73,6 +73,7 @@ final class PendingRepaymentOwner {
               previous.record.pocket == draft.record.pocket &&
               previous.record.payerId == draft.record.payerId &&
               previous.record.payeeId == draft.record.payeeId &&
+              previous.expectation.owed == draft.expectation.owed &&
               previous.record.amountDischarged ==
                   draft.record.amountDischarged) {
             return false;

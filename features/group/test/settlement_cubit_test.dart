@@ -39,6 +39,46 @@ final class _FailingReferenceStore extends SecretsStore {
 }
 
 void main() {
+  test('offers match the real projection after each partial repayment without changing posted debt', () async {
+    final workspace = _openWorkspace();
+    final group = await _newGroup(workspace);
+    final pocket = Pocket.fiat(Currency.eur);
+    final first = SettlementCubit(workspace, group);
+    final second = SettlementCubit(workspace, group);
+    addTearDown(first.close);
+    addTearDown(second.close);
+    final original = await _owe(workspace, group, pocket, BigInt.from(7950));
+    expect(
+      await first.record(original, BigInt.from(2000), null, pending: true),
+      isTrue,
+    );
+    final posted = await workspace.project(group);
+    expect(
+      workspace.transfers(posted, pocket).single.amount,
+      BigInt.from(7950),
+    );
+    final reduced = workspace.offeredTransfers(group, posted, pocket).single;
+    expect(reduced.amount, BigInt.from(5950));
+    expect(
+      await second.record(reduced, BigInt.from(1000), null, pending: true),
+      isTrue,
+    );
+    final once = await workspace.project(group);
+    expect(once.settlements, hasLength(1));
+    expect(workspace.transfers(once, pocket).single.amount, reduced.amount);
+    expect(
+      workspace.offeredTransfers(group, once, pocket).single.amount,
+      BigInt.from(4950),
+    );
+    expect(await workspace.pendingRepayment.flush(), isTrue);
+    final twice = await workspace.project(group);
+    expect(twice.settlements, hasLength(2));
+    expect(
+      workspace.offeredTransfers(group, twice, pocket).single.amount,
+      BigInt.from(4950),
+    );
+  });
+
   for (final pocket in [Pocket.fiat(Currency.eur), Pocket.sats]) {
     test(
       '$pocket unsigned repayment survives changed debt and requires new consent',

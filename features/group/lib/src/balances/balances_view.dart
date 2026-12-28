@@ -9,18 +9,12 @@ extension _BalancesView on _GroupScreenState {
     final projection = data.projection;
     final posted =
         projection.netBalancesByPocket[pocket] ?? const <MemberId, BigInt>{};
-    final optimistic = _pendingTransfers.values.where(
-      (pending) =>
-          identical(pending.$1, projection) && pending.$2.pocket == pocket,
-    );
-    final balances = optimistic.isEmpty ? posted : Map.of(posted);
-    for (final (_, transfer) in optimistic) {
-      balances[transfer.debtorId] =
-          (balances[transfer.debtorId] ?? BigInt.zero) + transfer.amount;
-      balances[transfer.creditorId] =
-          (balances[transfer.creditorId] ?? BigInt.zero) - transfer.amount;
-    }
-    final transfers = workspace.transfers(projection, pocket);
+    final preview = workspace.repaymentPreview(data.local.groupId, projection);
+    final optimistic = preview != null && preview.pocket == pocket;
+    final balances = optimistic ? preview.balances : posted;
+    final transfers = optimistic
+        ? preview.transfers
+        : workspace.transfers(projection, pocket);
     final myBalance = posted[data.me] ?? BigInt.zero;
     final maximum = balances.values.fold(
       BigInt.zero,
@@ -34,10 +28,12 @@ extension _BalancesView on _GroupScreenState {
         provisional &&
         (fiatBlocked ||
             (posted.values.every((amount) => amount == BigInt.zero)));
-    final requests = projection.openSettlementRequests.values.where(
-      (item) =>
-          item.request.debtorId == data.me && item.request.pocket == pocket,
-    );
+    final requests = (preview?.requests ?? projection.openSettlementRequests)
+        .values
+        .where(
+          (item) =>
+              item.request.debtorId == data.me && item.request.pocket == pocket,
+        );
     final settlements = projection.settlements.values
         .where((item) => item.record.pocket == pocket)
         .toList();
@@ -155,7 +151,7 @@ extension _BalancesView on _GroupScreenState {
                 ),
               ),
             if (prioritize) ...repayments,
-            if (optimistic.isNotEmpty)
+            if (optimistic)
               Semantics(
                 liveRegion: true,
                 child: Text(t.recordingBalancePreview, style: type.caption),
@@ -188,7 +184,7 @@ extension _BalancesView on _GroupScreenState {
                     maximum == BigInt.zero && transfers.isEmpty && !hasActivity,
                 provisional: provisional,
                 awaitingConfirmation: awaitingConfirmation,
-                preview: optimistic.isNotEmpty,
+                preview: optimistic,
                 onExplain: (member) =>
                     unawaited(_whySheet(context, data, member, pocket)),
               ),

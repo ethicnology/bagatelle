@@ -33,7 +33,11 @@ extension _SettlementView on _GroupScreenState {
   }) {
     final t = _l10n(context);
     final group = data.local.groupId;
-    final request = workspace.settlementRequest(data.projection, transfer);
+    final request = workspace.settlementRequest(
+      data.projection,
+      transfer,
+      preview: workspace.repaymentPreview(group, data.projection),
+    );
     final expectation = (
       transfer: transfer,
       owed: transfer.amount,
@@ -53,7 +57,11 @@ extension _SettlementView on _GroupScreenState {
       if (!mounted || _group != group || !isOpen() || member != data.me) {
         throw const SettlementRequestChanged();
       }
-      return workspace.checkSettlement(latest, expectation);
+      return workspace.checkSettlement(
+        latest,
+        expectation,
+        preview: workspace.repaymentPreview(group, latest),
+      );
     }
 
     Future<void> dismissChanged() async {

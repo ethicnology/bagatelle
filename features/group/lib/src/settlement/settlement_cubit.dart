@@ -177,14 +177,23 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         throw FormatException(_l10n.onlySettlementParties);
       }
       final projection = await workspace.project(group);
+      final preview = pending && replacing == null
+          ? workspace.repaymentPreview(group, projection)
+          : null;
       final reviewed = (
         transfer: transfer,
         owed: suggested,
         request: expectation == null
-            ? workspace.settlementRequest(projection, transfer)
+            ? workspace.settlementRequest(
+                projection,
+                transfer,
+                preview: preview,
+              )
             : expectation!.request,
       );
-      final request = workspace.checkSettlement(projection, reviewed)?.request;
+      final request = workspace
+          .checkSettlement(projection, reviewed, preview: preview)
+          ?.request;
       final rate = useBitcoin ? quote : null;
       final paidSats = rate?.fiatMinorToSatsExact(
         amount,

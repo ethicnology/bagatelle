@@ -1725,6 +1725,8 @@ void main() {
           );
           expect(previewHero.balance!.exactUnits, BigInt.from(7300));
           expect(find.text('On est quittes.'), findsNothing);
+          // The displayed proposals use the preview, not the posted hero.
+          expect(find.text('Jules te doit'), findsNothing);
           final before = await _drive(
             tester,
             trip.workspace.project(trip.group),

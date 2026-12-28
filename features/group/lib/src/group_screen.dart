@@ -285,7 +285,6 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   KitCategoryKind? _filterCategory;
   bool _filtersOpen = false;
   final _quickWrites = <Object>{};
-  final _pendingTransfers = <Object, (GroupProjection, SuggestedTransfer)>{};
   late final StreamSubscription<PendingRepayment> _repaymentUpdates;
   bool _backgrounding = false;
   final _pendingVoidedExpenses = <OpId>{};
@@ -299,19 +298,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _repaymentUpdates = workspace.pendingRepayment.changes.listen((draft) {
       if (!mounted) return;
-      setState(() {
-        _pendingTransfers.remove(draft);
-        if (draft.status == PendingRepaymentStatus.waiting ||
-            draft.status == PendingRepaymentStatus.writing) {
-          final data = _data;
-          if (data != null && data.local.groupId == draft.group) {
-            _pendingTransfers[draft] = (
-              data.projection,
-              draft.expectation.transfer,
-            );
-          }
-        }
-      });
+      setState(() {});
       if (draft.status == PendingRepaymentStatus.posted &&
           _group == draft.group) {
         _feedback(

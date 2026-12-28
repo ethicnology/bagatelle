@@ -91,29 +91,65 @@ final class GroupWorkspace {
     () => projection.simplifyPocketDebts(pocket),
   );
 
+  RepaymentPreview? repaymentPreview(
+    GroupId group,
+    GroupProjection projection,
+  ) {
+    final draft = pendingRepayment.active;
+    if (draft == null ||
+        draft.group != group ||
+        (draft.status != PendingRepaymentStatus.waiting &&
+            draft.status != PendingRepaymentStatus.writing))
+      return null;
+    try {
+      checkSettlement(projection, draft.expectation);
+      return projection.previewRepayment(draft.record);
+    } on SettlementDebtChanged {
+      return null;
+    } on SettlementRequestChanged {
+      return null;
+    }
+  }
+
+  List<SuggestedTransfer> offeredTransfers(
+    GroupId group,
+    GroupProjection projection,
+    Pocket pocket,
+  ) {
+    final preview = repaymentPreview(group, projection);
+    return preview?.pocket == pocket
+        ? preview!.transfers
+        : transfers(projection, pocket);
+  }
+
   OpenSettlementRequest? settlementRequest(
     GroupProjection projection,
     SuggestedTransfer transfer, {
     String? id,
+    RepaymentPreview? preview,
   }) {
     bool matches(OpenSettlementRequest item) =>
         item.request.debtorId == transfer.debtorId &&
         item.request.creditorId == transfer.creditorId &&
         item.request.pocket == transfer.pocket;
+    final requests = preview?.requests ?? projection.openSettlementRequests;
     if (id != null) {
-      final item = projection.openSettlementRequests[id];
+      final item = requests[id];
       return item != null && matches(item) ? item : null;
     }
-    return projection.openSettlementRequests.values.where(matches).firstOrNull;
+    return requests.values.where(matches).firstOrNull;
   }
 
   OpenSettlementRequest? checkSettlement(
     GroupProjection projection,
-    SettlementExpectation expected,
-  ) {
+    SettlementExpectation expected, {
+    RepaymentPreview? preview,
+  }) {
     final transfer = expected.transfer;
     final owed =
-        transfers(projection, transfer.pocket)
+        (preview?.pocket == transfer.pocket
+                ? preview!.transfers
+                : transfers(projection, transfer.pocket))
             .where(
               (item) =>
                   item.debtorId == transfer.debtorId &&
@@ -126,6 +162,7 @@ final class GroupWorkspace {
       projection,
       transfer,
       id: expected.request?.request.requestId,
+      preview: preview,
     );
     if (request?.op.opId != expected.request?.op.opId ||
         request?.remainingAmount != expected.request?.remainingAmount) {

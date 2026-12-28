@@ -50,6 +50,21 @@ final class OpenSettlementRequest {
   final BigInt remainingAmount;
 }
 
+/// A projection overlay for a proposed declaration. It does not add an
+/// operation, mark a balance posted or alter the original projection.
+final class RepaymentPreview {
+  const RepaymentPreview._(
+    this.pocket,
+    this.balances,
+    this.transfers,
+    this.requests,
+  );
+  final Pocket pocket;
+  final Map<MemberId, BigInt> balances;
+  final List<SuggestedTransfer> transfers;
+  final Map<String, OpenSettlementRequest> requests;
+}
+
 final class TimeTravelLine {
   const TimeTravelLine._(
     this.opId,
@@ -186,6 +201,46 @@ final class GroupProjection {
   List<SuggestedTransfer> simplifyPocketDebts(Pocket pocket) =>
       _minimumTransfers(pocket, netBalancesByPocket[pocket] ?? const {});
 
+  /// The caller has reviewed this transfer and request against the posted
+  /// projection. A posted/equivalent declaration must not be applied twice.
+  RepaymentPreview? previewRepayment(SettlementRecorded record) {
+    final group = genesis?.groupId;
+    if (group == null ||
+        settlements.values.any(
+          (item) =>
+              _settlementKey(group, item.record) ==
+              _settlementKey(group, record),
+        )) {
+      return null;
+    }
+    final balances = Map<MemberId, BigInt>.of(
+      netBalancesByPocket[record.pocket] ?? const {},
+    );
+    for (final (member, delta) in _repaymentDeltas(record)) {
+      balances.update(member, (value) => value + delta, ifAbsent: () => delta);
+    }
+    final requests = Map<String, OpenSettlementRequest>.of(
+      openSettlementRequests,
+    );
+    if (record.requestId case final id?) {
+      final request = requests[id];
+      if (request != null && _matchesRequest(record, request.request)) {
+        final remaining = request.remainingAmount - record.amountDischarged;
+        if (remaining > BigInt.zero) {
+          requests[id] = OpenSettlementRequest._(request.op, remaining);
+        } else {
+          requests.remove(id);
+        }
+      }
+    }
+    return RepaymentPreview._(
+      record.pocket,
+      Map.unmodifiable(balances),
+      _minimumTransfers(record.pocket, balances),
+      Map.unmodifiable(requests),
+    );
+  }
+
   /// Positive savings mean fewer sats would be needed now than at purchase.
   /// Refund lines subtract from spend. The supplied quote must match a line's
   /// fiat pocket; the method never substitutes a quote from another currency.
@@ -308,7 +363,7 @@ abstract final class GroupProjector {
               (created?.accountingPolicy != AccountingPolicy.satsStandardAtT0 ||
                   record.pocket == Pocket.sats)) {
             final entry = settlementKeys.putIfAbsent(
-              _settlementKey(op, record),
+              _settlementKey(op.groupId, record),
               () => _Settlement(),
             );
             entry.declarations.add(op);
@@ -575,13 +630,9 @@ abstract final class GroupProjector {
       final record = settled.record;
       settlements[declaration.opId] = settled;
       if (!settled.isPosted) continue;
-      post(declaration, record.pocket, record.payerId, record.amountDischarged);
-      post(
-        declaration,
-        record.pocket,
-        record.payeeId,
-        -record.amountDischarged,
-      );
+      for (final (member, delta) in _repaymentDeltas(record)) {
+        post(declaration, record.pocket, member, delta);
+      }
       final linkedRequests = <String>{};
       for (final alias in live) {
         final requestId = _record(alias).requestId;
@@ -592,9 +643,7 @@ abstract final class GroupProjector {
           continue;
         }
         final request = requestOp.payload as SettlementRequested;
-        if (request.creditorId == record.payeeId &&
-            request.debtorId == record.payerId &&
-            request.pocket == record.pocket) {
+        if (_matchesRequest(record, request)) {
           linkedRequests.add(requestId);
         }
       }
@@ -1047,11 +1096,21 @@ final class _Membership {
 SettlementRecorded _record(SignedLedgerOp op) =>
     op.payload as SettlementRecorded;
 
-Object _settlementKey(SignedLedgerOp op, SettlementRecorded record) {
+List<(MemberId, BigInt)> _repaymentDeltas(SettlementRecorded record) => [
+  (record.payerId, record.amountDischarged),
+  (record.payeeId, -record.amountDischarged),
+];
+
+bool _matchesRequest(SettlementRecorded record, SettlementRequested request) =>
+    request.creditorId == record.payeeId &&
+    request.debtorId == record.payerId &&
+    request.pocket == record.pocket;
+
+Object _settlementKey(GroupId group, SettlementRecorded record) {
   final evidence = record.evidence;
   return evidence is WireLightningEvidence
       ? (
-          op.groupId,
+          group,
           record.pocket.currency,
           record.pocket.decimals,
           record.payerId,
