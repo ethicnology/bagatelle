@@ -381,8 +381,9 @@ extension _SettlementView on _GroupScreenState {
       if (await workspace.pendingRepayment.flush()) return;
       if (!context.mounted ||
           _group != pending.group ||
-          !identical(workspace.pendingRepayment.active, pending))
+          !identical(workspace.pendingRepayment.active, pending)) {
         return;
+      }
     }
     final old = pending.expectation.transfer;
     final fresh = workspace
@@ -413,10 +414,12 @@ extension _SettlementView on _GroupScreenState {
   Widget _settlementTile(
     BuildContext context,
     _GroupData data,
-    ProjectedSettlement item,
-  ) {
+    ProjectedSettlement item, {
+    bool quickActions = true,
+  }) {
     final key = (data.local.groupId, item.op.opId);
     final canConfirm =
+        quickActions &&
         _canWrite &&
         data.me == item.record.payeeId &&
         data.projection.members[data.me]?.authorXOnlyPubkeyHex !=
@@ -425,6 +428,8 @@ extension _SettlementView on _GroupScreenState {
         item.contestReasonCode == null &&
         item.verificationStatus != VerificationStatus.payeeConfirmed;
     final t = _l10n(context);
+    final state = _settlementStatus(item, t);
+    final date = _repaymentDate(context, item);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -432,9 +437,9 @@ extension _SettlementView on _GroupScreenState {
           title:
               '${_memberLabel(data, item.record.payerId)} → ${_memberLabel(data, item.record.payeeId)}',
           label:
-              '${t.repaymentBetween(_memberLabel(data, item.record.payerId), _memberLabel(data, item.record.payeeId), kitAmount(item.record.amountDischarged, item.record.pocket).spokenIn(context))} ${_settlementStatus(item, t)}',
+              '${t.repaymentBetween(_memberLabel(data, item.record.payerId), _memberLabel(data, item.record.payeeId), kitAmount(item.record.amountDischarged, item.record.pocket).spokenIn(context))} $state. $date.',
           amount: kitAmount(item.record.amountDischarged, item.record.pocket),
-          subtitle: _settlementStatus(item, t),
+          subtitle: quickActions ? state : '$state · $date',
           leading: _memberMark(data, item.record.payerId),
           chevron: true,
           onTap: () => unawaited(_settlementDetails(context, data, item)),
@@ -481,11 +486,7 @@ extension _SettlementView on _GroupScreenState {
         !hasProof &&
         (mine || counterparty) &&
         workspace
-            .offeredTransfers(
-              data.local.groupId,
-              data.projection,
-              item.record.pocket,
-            )
+            .transfers(data.projection, item.record.pocket)
             .any(
               (transfer) =>
                   transfer.debtorId == item.record.payerId &&
@@ -494,54 +495,195 @@ extension _SettlementView on _GroupScreenState {
     final publicRef =
         data.ops[item.op.opId]?.openings[CommitmentFieldId.onChainRef]?.value ??
         data.ops[item.op.opId]?.openings[CommitmentFieldId.externalRef]?.value;
-    final action = await _listSheet<String>(
-      context,
-      t.settlement,
-      (sheet) => [
-        Text(_settlementStatus(item, t)),
-        if (contested && !hasProof) Text(t.recreateWithProof),
-        if (canRecreate)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: KitTextControl(
-              t.repaymentNewDeclaration,
-              onTap: () => Navigator.pop(sheet, 'recreate'),
-            ),
+    final canConfirm =
+        _canWrite && active && counterparty && (!contested || hasProof);
+    final canWithdraw = _canWrite && active && mine;
+    final action = await _sheet<String>(context, (sheet) {
+      final type = KitTheme.typeOf(sheet);
+      final media = MediaQuery.of(sheet);
+      final large =
+          media.textScaler.scale(15) > 19.5 || media.size.height < 700;
+      final (payer, payee) = (
+        _memberLabel(data, item.record.payerId),
+        _memberLabel(data, item.record.payeeId),
+      );
+      final fiatReleased =
+          item.record.paidSats != null && item.record.pocket != Pocket.sats;
+      final amount = kitAmount(
+        item.record.amountDischarged,
+        item.record.pocket,
+      );
+      return SizedBox(
+        height:
+            media.size.height *
+            (large
+                ? .80
+                : contested
+                ? .54
+                : .48),
+        child: ColoredBox(
+          color: type.colors.field,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              KitSheetHeader(
+                title: t.repaymentHistoryDetail,
+                onBack: () => Navigator.pop(sheet),
+                onDismiss: () => Navigator.pop(sheet),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                  children: [
+                    Semantics(
+                      label: t.repaymentBetween(
+                        payer,
+                        payee,
+                        amount.spokenIn(sheet),
+                      ),
+                      excludeSemantics: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '$payer → $payee',
+                            style: type.style(20, weight: 800),
+                          ),
+                          KitFormattedAmount(
+                            prefix: fiatReleased && item.isPosted
+                                ? '${t.repaymentHistoryReleasedFiat} '
+                                : null,
+                            amount: amount,
+                            style: type.style(
+                              fiatReleased && item.isPosted ? 22 : 34,
+                              weight: 800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (fiatReleased)
+                      KitFormattedAmount(
+                        prefix: '${t.repaymentHistoryPaidBitcoin} ',
+                        amount: kitAmount(item.record.paidSats!, Pocket.sats),
+                        style: type.style(17, weight: 700),
+                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _settlementStatus(item, t),
+                      style: type.style(16, weight: 700),
+                    ),
+                    Text(_repaymentDate(sheet, item), style: type.caption),
+                    if (contested) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        hasProof
+                            ? t.repaymentHistoryDisputeWithProof
+                            : t.repaymentHistoryDisputeWithoutProof,
+                        style: type.caption,
+                      ),
+                    ],
+                    if (canRecreate) ...[
+                      const SizedBox(height: 12),
+                      KitTextControl(
+                        t.repaymentNewDeclaration,
+                        secondary: true,
+                        onTap: () => Navigator.pop(sheet, 'recreate'),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    _SheetLoad<String?>(
+                      load: () => workspace.privateReference(
+                        data.local.groupId,
+                        item.op.opId,
+                      ),
+                      loading: t.loadingReference,
+                      error: t.localReferenceReadError,
+                      ready: (localRef) {
+                        final ref = localRef ?? publicRef;
+                        final proof =
+                            item.evidence?.verificationStatus ??
+                            (ref == null
+                                ? VerificationStatus.none
+                                : VerificationStatus.unverifiedRef);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              verificationLabel(proof, t),
+                              style: type.caption,
+                            ),
+                            if (ref != null) SelectableText(ref),
+                          ],
+                        );
+                      },
+                    ),
+                    if (canConfirm && !contested) ...[
+                      const SizedBox(height: 12),
+                      KitTextControl(
+                        t.contestAction,
+                        secondary: true,
+                        onTap: () => Navigator.pop(sheet, 'contest'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (canConfirm || canWithdraw) ...[
+                ColoredBox(
+                  color: type.colors.hairline,
+                  child: const SizedBox(height: 1),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: canConfirm
+                      ? KitTextControl(
+                          t.confirmReceiptAction,
+                          primary: true,
+                          onTap: () => Navigator.pop(sheet, 'confirm'),
+                        )
+                      : KitTextControl(
+                          t.repaymentWithdrawMine,
+                          onTap: () => Navigator.pop(sheet, 'withdraw'),
+                        ),
+                ),
+              ],
+            ],
           ),
-        _SheetLoad<String?>(
-          load: () =>
-              workspace.privateReference(data.local.groupId, item.op.opId),
-          loading: t.loadingReference,
-          error: t.localReferenceReadError,
-          ready: (localRef) => switch (localRef ?? publicRef) {
-            final ref? => SelectableText(ref),
-            null => const SizedBox.shrink(),
-          },
         ),
-        if (_canWrite && active && counterparty && (!contested || hasProof))
-          KitTextControl(
-            t.confirmReceiptAction,
-            onTap: () => Navigator.pop(sheet, 'confirm'),
-          ),
-        if (_canWrite && active && counterparty && !contested)
-          KitTextControl(
-            t.contestAction,
-            onTap: () => Navigator.pop(sheet, 'contest'),
-          ),
-        if (_canWrite && active && mine)
+      );
+    }, hideWhenCovered: true);
+    if (action == null || !context.mounted || _group != data.local.groupId) {
+      return;
+    }
+    if (action == 'withdraw') {
+      final confirm = await _listSheet<bool>(
+        context,
+        t.repaymentWithdrawPrompt,
+        (sheet) => [
+          Text(t.repaymentWithdrawConsequence),
+          const SizedBox(height: 12),
           KitTextControl(
             t.withdrawAction,
-            onTap: () => Navigator.pop(sheet, 'withdraw'),
+            primary: true,
+            onTap: () => Navigator.pop(sheet, true),
           ),
-      ],
-    );
-    if (action == null) return;
+          KitTextControl(
+            t.undoAction,
+            onTap: () => Navigator.pop(sheet, false),
+          ),
+        ],
+      );
+      if (confirm != true || !context.mounted || _group != data.local.groupId) {
+        return;
+      }
+    }
     if (action == 'recreate') {
       final group = data.local.groupId;
       final projection = await workspace.project(group);
       if (!context.mounted || _group != group || !_canWrite) return;
       final transfer = workspace
-          .offeredTransfers(group, projection, item.record.pocket)
+          .transfers(projection, item.record.pocket)
           .where(
             (transfer) =>
                 transfer.debtorId == item.record.payerId &&
@@ -552,7 +694,6 @@ extension _SettlementView on _GroupScreenState {
         _feedback(t.settlementChangedError);
         return;
       }
-      final preview = workspace.repaymentPreview(group, projection);
       final originalRequest = item.record.requestId;
       final request = originalRequest == null
           ? null
@@ -560,12 +701,10 @@ extension _SettlementView on _GroupScreenState {
               projection,
               transfer,
               id: originalRequest,
-              preview: preview,
             );
       // Do not silently substitute an unrelated request for the disputed one.
       if (request == null &&
-          workspace.settlementRequest(projection, transfer, preview: preview) !=
-              null) {
+          workspace.settlementRequest(projection, transfer) != null) {
         _feedback(t.settlementChangedError);
         return;
       }
@@ -576,13 +715,31 @@ extension _SettlementView on _GroupScreenState {
       ), initialAmount: item.record.amountDischarged);
       return;
     }
-    final cubit = SettlementCubit(workspace, data.local.groupId, l10n: _t);
+    final latest = await workspace.project(data.local.groupId);
+    final current = latest.settlements[item.op.opId];
+    final actor = await workspace.boundMember(data.local.groupId, latest);
+    if (!context.mounted ||
+        _group != data.local.groupId ||
+        !_canWrite ||
+        actor == null ||
+        actor != data.me ||
+        latest.members[actor]?.authorXOnlyPubkeyHex != me ||
+        current == null ||
+        current.verificationStatus != item.verificationStatus ||
+        current.isPosted != item.isPosted ||
+        current.contestReasonCode != item.contestReasonCode) {
+      if (context.mounted && _group == data.local.groupId) {
+        _feedback(t.settlementChangedError);
+      }
+      return;
+    }
+    final cubit = SettlementCubit(workspace, data.local.groupId, l10n: t);
     try {
       await _act(
         () => switch (action) {
-          'confirm' => cubit.confirm(item),
-          'contest' => cubit.contest(item),
-          _ => cubit.withdraw(item),
+          'confirm' => cubit.confirm(current),
+          'contest' => cubit.contest(current),
+          _ => cubit.withdraw(current),
         },
       );
     } finally {
@@ -669,12 +826,22 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
   }
 }
 
-String _settlementStatus(
-  ProjectedSettlement item,
-  BagatelleLocalizations l10n,
-) => !item.isPosted && item.contestReasonCode == null
-    ? l10n.settlementWithdrawn
-    : verificationLabel(item.verificationStatus, l10n);
+String _repaymentDate(BuildContext context, ProjectedSettlement item) {
+  final date = DateTime.fromMillisecondsSinceEpoch(
+    item.op.hlc.physicalUtcMinute * 60000,
+    isUtc: true,
+  ).toLocal();
+  return KitTheme.stringsOf(context)
+      .formatCalendarDayLabel(date.day, date.month, date.year);
+}
+
+String _settlementStatus(ProjectedSettlement item, BagatelleLocalizations t) {
+  if (item.contestReasonCode != null) return t.repaymentHistoryContested;
+  if (!item.isPosted) return t.settlementWithdrawn;
+  return item.verificationStatus == VerificationStatus.payeeConfirmed
+      ? t.receiptConfirmed
+      : t.repaymentHistoryRecorded;
+}
 
 class _SettlementForm extends StatefulWidget {
   const _SettlementForm({

@@ -591,7 +591,7 @@ void main() {
       );
       await _tap(tester, find.text('Historique'));
       await _tap(tester, find.text('Soldes'));
-      await _tap(tester, find.text('Voir l’historique (2)'));
+      await _tap(tester, find.text('Voir l’historique (3)'));
       Future<void> check(
         int amount,
         String message, {
@@ -606,7 +606,7 @@ void main() {
                 widget.amount.exactUnits == BigInt.from(amount),
           ),
         );
-        await _awaitWidget(tester, find.text('Règlement'));
+        await _awaitWidget(tester, find.text('Détail du remboursement'));
         expect(find.text(message).hitTestable(), findsOneWidget);
         expect(find.text('Confirmer réception'), findsNothing);
         expect(find.text('Contester'), findsNothing);
@@ -643,7 +643,7 @@ void main() {
 
       await check(100, 'Retiré');
       await check(200, 'Réception confirmée');
-      await check(300, 'À retirer puis recréer avec preuve', recreate: true);
+      await check(300, 'Contesté', recreate: true);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);

@@ -444,6 +444,39 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get receiptConfirmed => 'Recepción confirmada';
 
   @override
+  String get repaymentHistoryDetail => 'Detalle del reembolso';
+
+  @override
+  String get repaymentHistoryRecorded => 'Registrado';
+
+  @override
+  String get repaymentHistoryContested => 'En disputa';
+
+  @override
+  String get repaymentHistoryDisputeWithProof =>
+      'Este reembolso ya no cuenta. La otra parte puede confirmarlo con el justificante.';
+
+  @override
+  String get repaymentHistoryDisputeWithoutProof =>
+      'Este reembolso ya no cuenta. Sin justificante, hace falta una nueva declaración.';
+
+  @override
+  String get repaymentWithdrawMine => 'Retirar mi declaración';
+
+  @override
+  String get repaymentWithdrawPrompt => '¿Retirar esta declaración?';
+
+  @override
+  String get repaymentWithdrawConsequence =>
+      'Quedará en el historial, pero ya no contará.';
+
+  @override
+  String get repaymentHistoryPaidBitcoin => 'Pagado en bitcoin:';
+
+  @override
+  String get repaymentHistoryReleasedFiat => 'Deuda saldada:';
+
+  @override
   String get settlementWithdrawn => 'Retirado';
 
   @override

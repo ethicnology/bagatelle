@@ -194,8 +194,9 @@ final class _LostRepaymentResult implements GroupLedgerStore {
     LedgerAppendValidator? validate,
   }) async {
     await _store.append(op, openings: openings, validate: validate);
-    if (op.payload is SettlementRecorded && ++writes == 1)
+    if (op.payload is SettlementRecorded && ++writes == 1) {
       throw StateError('Result lost after persistence');
+    }
   }
 }
 
@@ -1367,6 +1368,322 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'recording an overpayment recomputes the balances and adds only a written history row',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        for (final (member, amount) in [(1, 7300), (2, 7950), (3, 7950)]) {
+          await trip.expense('Voyage $member', amount, _fiat, shares: [member]);
+        }
+        for (final member in [1, 2]) {
+          final earlier = await trip.workspace.append(
+            trip.group,
+            SettlementRecorded(
+              settlementId: '$member' * 32,
+              payerId: MemberId('m$member'),
+              payeeId: MemberId('m0'),
+              pocket: _fiat,
+              amountDischarged: BigInt.from(1200),
+            ),
+          );
+          await trip.workspace.append(
+            trip.group,
+            SettlementWithdrawn(settlementOpId: earlier.opId),
+          );
+        }
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Soldes'));
+        final cubit = SettlementCubit(trip.workspace, trip.group)
+          ..setOverpaymentConfirmed(true);
+        addTearDown(cubit.close);
+        final prepared = await _drive(tester, () async {
+          final projection = await trip.workspace.project(trip.group);
+          final transfer = trip.workspace
+              .transfers(projection, _fiat)
+              .singleWhere((t) => t.debtorId == MemberId('m2'));
+          return cubit.record(transfer, BigInt.from(9500), null, pending: true);
+        }());
+        expect(prepared, isTrue);
+        expect(find.text('Voir l’historique (3)'), findsNothing);
+        expect(
+          await _drive(tester, trip.workspace.pendingRepayment.flush()),
+          isTrue,
+        );
+        await _awaitWidget(tester, find.text('Remboursement enregistré'));
+        final actual = await _drive(tester, trip.workspace.project(trip.group));
+        expect(actual.settlements, hasLength(3));
+        expect(
+          actual.netBalancesByPocket[_fiat]![MemberId('m0')],
+          BigInt.from(13700),
+        );
+        expect(
+          actual.netBalancesByPocket[_fiat]![MemberId('m2')],
+          BigInt.from(1550),
+        );
+        final history = find.text('Voir l’historique (3)');
+        await tester.scrollUntilVisible(
+          history,
+          90,
+          scrollable: find
+              .descendant(
+                of: _section(KitTab.balances),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await _capture('balances-recomputed-after-payment');
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  for (final (incoming, proof) in [
+    (true, true),
+    (true, false),
+    (false, true),
+    (false, false),
+  ]) {
+    final name =
+        'dispute-${incoming ? 'incoming' : 'own'}-${proof ? 'proof' : 'no-proof'}';
+    testWidgets(
+      '$name uses signed history and keeps the correct lifecycle actions',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final (trip, peer) = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          final group = trip.group;
+          final peer = _Trip();
+          peer.group = await peer.workspace.join(
+            (await trip.workspace.inviteLink(group)).fragment,
+          );
+          final nadia = MemberId('m2');
+          final camille = MemberId('m0');
+          await peer.workspace.claim(group, nadia);
+          await trip.workspace.ledger.merge(
+            (await peer.workspace.ledger.readOps(group))
+                .map((row) => row.entry),
+          );
+          await trip.expense(
+            'Train',
+            7950,
+            _fiat,
+            payer: incoming ? 0 : 2,
+            shares: [incoming ? 2 : 0],
+          );
+          await peer.workspace.ledger.merge(
+            (await trip.workspace.ledger.readOps(group))
+                .map((row) => row.entry),
+          );
+          final declarer = incoming ? peer.workspace : trip.workspace;
+          final counterparty = incoming ? trip.workspace : peer.workspace;
+          if (!incoming && !proof) {
+            final previous = await declarer.append(
+              group,
+              SettlementRecorded(
+                settlementId: 'd' * 32,
+                payerId: camille,
+                payeeId: nadia,
+                pocket: _fiat,
+                amountDischarged: BigInt.from(700),
+              ),
+            );
+            await counterparty.ledger.merge(
+              (await declarer.ledger.readOps(group)).map((row) => row.entry),
+            );
+            await counterparty.append(
+              group,
+              SettlementConfirmed(settlementOpId: previous.opId),
+            );
+            await declarer.ledger.merge(
+              (await counterparty.ledger.readOps(group))
+                  .map((row) => row.entry),
+            );
+          }
+          final record = await declarer.append(
+            group,
+            SettlementRecorded(
+              settlementId: 'c' * 32,
+              payerId: incoming ? nadia : camille,
+              payeeId: incoming ? camille : nadia,
+              pocket: _fiat,
+              amountDischarged: BigInt.from(1200),
+              evidence: proof
+                  ? WireLightningEvidence(paymentHash: 'ab' * 32)
+                  : null,
+              paidSats: incoming && proof ? BigInt.from(12000) : null,
+              settlementRate: incoming && proof
+                  ? demoRate(Currency.eur, trip.workspace.clock(), spot: true)
+                  : null,
+            ),
+          );
+          await counterparty.ledger.merge(
+            (await declarer.ledger.readOps(group)).map((row) => row.entry),
+          );
+          await counterparty.append(
+            group,
+            SettlementContested(
+              settlementOpId: record.opId,
+              reasonCode: 'disputed',
+            ),
+          );
+          await trip.workspace.ledger.merge(
+            (await peer.workspace.ledger.readOps(group))
+                .map((row) => row.entry),
+          );
+          return (trip, peer);
+        }))!;
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.text('Soldes'));
+          final row = find.byWidgetPredicate(
+            (widget) =>
+                widget is KitAmountRow &&
+                widget.title == (incoming ? 'Nadia → Toi' : 'Toi → Nadia') &&
+                widget.amount.exactUnits == BigInt.from(1200),
+          );
+          expect(row, findsNothing);
+          final disclosure = find.text(
+            'Voir l’historique (${!incoming && !proof ? 2 : 1})',
+          );
+          await tester.scrollUntilVisible(
+            disclosure,
+            160,
+            scrollable: find
+                .descendant(
+                  of: _section(KitTab.balances),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await _tap(tester, disclosure);
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          expect(find.textContaining('Contesté ·'), findsOneWidget);
+          if (incoming && !proof) await _capture('settlement-contested');
+          await _tap(tester, row);
+          await _awaitWidget(tester, find.text('Détail du remboursement'));
+          expect(find.text('Contesté'), findsOneWidget);
+          expect(
+            find.text(proof ? 'Référence non vérifiée' : 'Sans preuve'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Nouvelle déclaration'),
+            proof ? findsNothing : findsOneWidget,
+          );
+          expect(
+            find.text('Retirer ma déclaration'),
+            incoming ? findsNothing : findsOneWidget,
+          );
+          expect(
+            find.text('Confirmer réception'),
+            incoming && proof ? findsOneWidget : findsNothing,
+          );
+          if (incoming && proof) {
+            expect(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is KitFormattedAmount &&
+                    widget.prefix == 'Payé en bitcoin : ' &&
+                    widget.amount.exactUnits == BigInt.from(12000),
+              ),
+              findsOneWidget,
+            );
+          }
+          await _capture(name);
+          if (incoming && !proof) await _capture('history-contest-detail');
+          if (incoming && proof) {
+            await tester.tap(find.text('Confirmer réception'));
+            await _awaitWidget(
+              tester,
+              find.textContaining('Réception confirmée ·'),
+            );
+            final journal = await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            );
+            final paid = journal.settlements.values.single;
+            expect(paid.isPosted, isTrue);
+            final confirmation = journal.orderedOps
+                .map((op) => op.payload)
+                .whereType<SettlementConfirmed>()
+                .single;
+            expect(confirmation.acceptedEvidenceOpId, paid.op.opId);
+            expect(
+              journal.netBalancesByPocket[_fiat]![MemberId('m0')],
+              BigInt.from(6750),
+            );
+            await tester.ensureVisible(row);
+            await _tap(tester, row);
+            expect(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is KitFormattedAmount &&
+                    widget.prefix == 'Dette libérée : ' &&
+                    widget.amount.exactUnits == BigInt.from(1200),
+              ),
+              findsOneWidget,
+            );
+          }
+          if (!incoming && !proof) {
+            await _tap(tester, find.text('Retirer ma déclaration'));
+            await _awaitWidget(
+              tester,
+              find.text('Retirer cette déclaration ?'),
+            );
+            await _capture('history-withdraw-confirmation');
+            expect(
+              (await _drive(tester, trip.workspace.project(trip.group)))
+                  .settlements
+                  .values
+                  .singleWhere((item) => item.record.settlementId == 'c' * 32)
+                  .contestReasonCode,
+              isNotNull,
+            );
+            await _tap(tester, find.text('Annuler'));
+            expect(
+              (await _drive(
+                tester,
+                trip.workspace.project(trip.group),
+              )).orderedOps.where((op) => op.payload is SettlementWithdrawn),
+              isEmpty,
+            );
+            await tester.ensureVisible(row);
+            await _tap(tester, row);
+            await _tap(tester, find.text('Retirer ma déclaration'));
+            await tester.tap(find.text('Retirer'));
+            await _awaitWidget(tester, find.textContaining('Retiré ·'));
+            final after = await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            );
+            final withdrawn = after.settlements.values.singleWhere(
+              (item) => item.record.settlementId == 'c' * 32,
+            );
+            expect(withdrawn.isPosted, isFalse);
+            expect(withdrawn.contestReasonCode, isNull);
+            expect(
+              after.netBalancesByPocket[_fiat]![MemberId('m0')],
+              BigInt.from(-7250),
+            );
+            await _capture('history-confirm-withdraw');
+          }
+        } finally {
+          await _tearDownTrip(tester, trip);
+          await tester.runAsync(peer.close);
+        }
+      },
+    );
+  }
 
   for (final (dispose, size) in [
     (false, const Size(390, 844)),
@@ -2905,6 +3222,7 @@ void main() {
             trip.workspace.project(trip.group),
           );
           expect(before.settlements, isEmpty);
+          expect(find.text('Voir l’historique (1)'), findsNothing);
           expect(
             trip.workspace.transfers(before, _fiat).single.amount,
             BigInt.from(7300),
@@ -2969,6 +3287,32 @@ void main() {
           expect(preview, findsNothing);
           expect(find.text('Réception à confirmer'), findsOneWidget);
           expect(find.text('On est quittes.'), findsNothing);
+          if (theme == KitBrightness.oled) {
+            final history = find.text('Voir l’historique (1)');
+            await tester.scrollUntilVisible(
+              history,
+              150,
+              scrollable: find
+                  .descendant(
+                    of: _section(KitTab.balances),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            );
+            await _tap(tester, history);
+            final entry = find.byWidgetPredicate(
+              (widget) =>
+                  widget is KitAmountRow &&
+                  widget.title == 'Jules → Toi' &&
+                  (widget.subtitle?.startsWith('Noté ·') ?? false),
+            );
+            await tester.ensureVisible(entry);
+            await _tap(tester, entry);
+            await _awaitWidget(tester, find.text('Détail du remboursement'));
+            await _capture('deferred-posted-history');
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          }
           await _drive(tester, () async {
             await peer.workspace.ledger.merge(
               (await trip.workspace.ledger.readOps(trip.group))
@@ -3018,7 +3362,7 @@ void main() {
           await _capture('settled-up-${theme.name}');
           await _tap(tester, history);
           expect(find.text('Jules → Toi'), findsOneWidget);
-          expect(find.text('Réception confirmée'), findsOneWidget);
+          expect(find.textContaining('Réception confirmée ·'), findsOneWidget);
         } finally {
           if (writeGate case final gate? when !gate.isCompleted) {
             gate.complete();

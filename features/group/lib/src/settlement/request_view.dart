@@ -26,8 +26,9 @@ extension _RepaymentRequests on _GroupScreenState {
       } else {
         final counted = await workspace.project(group);
         if (workspace.requestUsesUncountedDebt(group, counted, transfer)) {
-          if (mounted && _group == group)
+          if (mounted && _group == group) {
             _feedback(t.repaymentRequestWaitForBalance);
+          }
           return;
         }
         final cubit = SettlementCubit(workspace, group, l10n: t);
@@ -67,8 +68,9 @@ extension _RepaymentRequests on _GroupScreenState {
         request: reviewed.request,
       ));
     } on PendingRepaymentBlocksRequest catch (error) {
-      if (mounted && _group == group)
+      if (mounted && _group == group) {
         _feedback(_requestBlockMessage(t, error.status));
+      }
     } on Object {
       if (mounted && _group == group) _feedback(t.settlementChangedError);
     } finally {

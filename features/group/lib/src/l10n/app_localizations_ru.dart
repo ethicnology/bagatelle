@@ -446,6 +446,39 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get receiptConfirmed => 'Получение платежа подтверждено';
 
   @override
+  String get repaymentHistoryDetail => 'Сведения о погашении';
+
+  @override
+  String get repaymentHistoryRecorded => 'Записано';
+
+  @override
+  String get repaymentHistoryContested => 'Оспорено';
+
+  @override
+  String get repaymentHistoryDisputeWithProof =>
+      'Платёж больше не учитывается. Другая сторона может подтвердить его по доказательству.';
+
+  @override
+  String get repaymentHistoryDisputeWithoutProof =>
+      'Платёж больше не учитывается. Без доказательства нужна новая запись.';
+
+  @override
+  String get repaymentWithdrawMine => 'Отозвать мою запись';
+
+  @override
+  String get repaymentWithdrawPrompt => 'Отозвать эту запись?';
+
+  @override
+  String get repaymentWithdrawConsequence =>
+      'Она останется в истории, но больше не будет учитываться.';
+
+  @override
+  String get repaymentHistoryPaidBitcoin => 'Уплачено в биткоинах:';
+
+  @override
+  String get repaymentHistoryReleasedFiat => 'Погашено долга:';
+
+  @override
   String get settlementWithdrawn => 'Расчёт отозван';
 
   @override

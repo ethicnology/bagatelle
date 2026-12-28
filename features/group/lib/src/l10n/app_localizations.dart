@@ -886,6 +886,66 @@ abstract class BagatelleLocalizations {
   /// **'Receipt confirmed'**
   String get receiptConfirmed;
 
+  /// No description provided for @repaymentHistoryDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment details'**
+  String get repaymentHistoryDetail;
+
+  /// No description provided for @repaymentHistoryRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded'**
+  String get repaymentHistoryRecorded;
+
+  /// No description provided for @repaymentHistoryContested.
+  ///
+  /// In en, this message translates to:
+  /// **'Disputed'**
+  String get repaymentHistoryContested;
+
+  /// No description provided for @repaymentHistoryDisputeWithProof.
+  ///
+  /// In en, this message translates to:
+  /// **'This repayment no longer counts. The other party can confirm it using the proof.'**
+  String get repaymentHistoryDisputeWithProof;
+
+  /// No description provided for @repaymentHistoryDisputeWithoutProof.
+  ///
+  /// In en, this message translates to:
+  /// **'This repayment no longer counts. Without proof, a new declaration is needed.'**
+  String get repaymentHistoryDisputeWithoutProof;
+
+  /// No description provided for @repaymentWithdrawMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw my declaration'**
+  String get repaymentWithdrawMine;
+
+  /// No description provided for @repaymentWithdrawPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw this declaration?'**
+  String get repaymentWithdrawPrompt;
+
+  /// No description provided for @repaymentWithdrawConsequence.
+  ///
+  /// In en, this message translates to:
+  /// **'It will stay in history but will no longer count.'**
+  String get repaymentWithdrawConsequence;
+
+  /// No description provided for @repaymentHistoryPaidBitcoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid in bitcoin:'**
+  String get repaymentHistoryPaidBitcoin;
+
+  /// No description provided for @repaymentHistoryReleasedFiat.
+  ///
+  /// In en, this message translates to:
+  /// **'Debt cleared:'**
+  String get repaymentHistoryReleasedFiat;
+
   /// User-facing message: settlementWithdrawn.
   ///
   /// In en, this message translates to:

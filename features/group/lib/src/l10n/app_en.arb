@@ -582,6 +582,16 @@
   "@receiptConfirmed": {
     "description": "User-facing message: receiptConfirmed."
   },
+  "repaymentHistoryDetail": "Repayment details",
+  "repaymentHistoryRecorded": "Recorded",
+  "repaymentHistoryContested": "Disputed",
+  "repaymentHistoryDisputeWithProof": "This repayment no longer counts. The other party can confirm it using the proof.",
+  "repaymentHistoryDisputeWithoutProof": "This repayment no longer counts. Without proof, a new declaration is needed.",
+  "repaymentWithdrawMine": "Withdraw my declaration",
+  "repaymentWithdrawPrompt": "Withdraw this declaration?",
+  "repaymentWithdrawConsequence": "It will stay in history but will no longer count.",
+  "repaymentHistoryPaidBitcoin": "Paid in bitcoin:",
+  "repaymentHistoryReleasedFiat": "Debt cleared:",
   "settlementWithdrawn": "Withdrawn",
   "@settlementWithdrawn": {
     "description": "User-facing message: settlementWithdrawn."

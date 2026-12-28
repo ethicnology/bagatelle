@@ -51,9 +51,7 @@ extension _BalancesView on _GroupScreenState {
                   item.record.payeeId == data.me),
         )
         .toSet();
-    final history = settlements
-        .where((item) => !pendingReceipts.contains(item))
-        .toList();
+    final history = settlements.reversed;
     final awaitingConfirmation = settlements.any(_isSettlementPending);
     final hasActivity =
         settlements.isNotEmpty ||
@@ -250,8 +248,8 @@ extension _BalancesView on _GroupScreenState {
                     ? t.hideSettlementHistory(history.length)
                     : t.showSettlementHistory(history.length),
                 children: [
-                  for (final item in history.reversed)
-                    _settlementTile(context, data, item),
+                  for (final item in history)
+                    _settlementTile(context, data, item, quickActions: false),
                 ],
               ),
           ],
@@ -262,7 +260,7 @@ extension _BalancesView on _GroupScreenState {
 
   bool _isSettlementPending(ProjectedSettlement item) =>
       item.verificationStatus != VerificationStatus.payeeConfirmed &&
-      (item.isPosted || item.contestReasonCode != null);
+      item.isPosted;
 
   // Normalize geometry without converting an unbounded monetary value to a
   // floating-point number. A non-zero posted amount remains distinguishable.

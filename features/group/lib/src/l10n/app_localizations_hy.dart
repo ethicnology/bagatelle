@@ -445,6 +445,39 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get receiptConfirmed => 'Ստացումը հաստատված է';
 
   @override
+  String get repaymentHistoryDetail => 'Մարման մանրամասներ';
+
+  @override
+  String get repaymentHistoryRecorded => 'Գրանցված';
+
+  @override
+  String get repaymentHistoryContested => 'Վիճարկված';
+
+  @override
+  String get repaymentHistoryDisputeWithProof =>
+      'Մարումն այլևս չի հաշվառվում։ Մյուս կողմը կարող է հաստատել այն ապացույցով։';
+
+  @override
+  String get repaymentHistoryDisputeWithoutProof =>
+      'Մարումն այլևս չի հաշվառվում։ Առանց ապացույցի նոր հայտարարություն է պետք։';
+
+  @override
+  String get repaymentWithdrawMine => 'Հետ կանչել իմ հայտարարությունը';
+
+  @override
+  String get repaymentWithdrawPrompt => 'Հե՞տ կանչել այս հայտարարությունը։';
+
+  @override
+  String get repaymentWithdrawConsequence =>
+      'Այն կմնա պատմության մեջ, բայց այլևս չի հաշվառվի։';
+
+  @override
+  String get repaymentHistoryPaidBitcoin => 'Վճարված բիթքոյնով՝';
+
+  @override
+  String get repaymentHistoryReleasedFiat => 'Մարված պարտք՝';
+
+  @override
   String get settlementWithdrawn => 'Հետ կանչված';
 
   @override
