@@ -130,7 +130,7 @@
   "settlementChangedError": "Розрахунок змінився або не може бути записаний.",
   "confirmReceiptAction": "Підтвердити отримання",
   "receiptConfirmed": "Отримання платежу підтверджено",
-  "settlementWithdrawn": "Скасування розрахунку",
+  "settlementWithdrawn": "Розрахунок відкликано",
   "recreateWithProof": "Відклич запис і створи новий із підтвердженням",
   "loadingReference": "Завантаження посилання…",
   "localReferenceReadError": "Не вдалося прочитати локальне посилання.",

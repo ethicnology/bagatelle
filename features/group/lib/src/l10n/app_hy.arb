@@ -124,7 +124,7 @@
   "recordingPayment": "Պահպանվում է…",
   "markAsPaid": "Նշել որպես վճարված",
   "repaymentRecorded": "Մարումը գրանցված է",
-  "requestRecordedNoBalanceChange": "Հարցումը գրանցված է · Հաշվեկշիռները չեն փոխվել։",
+  "requestRecordedNoBalanceChange": "Հարցումը գրանցված է · հաշվեկշիռները չեն փոխվել։",
   "settlementReminder": "Պարտապան՝ {debtor}։ Պարտատեր՝ {creditor}։ Bagatelle-ից դուրս վճարման գումարը՝ {amount}։",
   "reminderCopied": "Հիշեցումը պատճենված է։",
   "settlementChangedError": "Հաշվեհարարը փոխվել է կամ հնարավոր չէ գրանցել։",

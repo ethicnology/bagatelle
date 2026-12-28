@@ -446,7 +446,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get receiptConfirmed => 'Отримання платежу підтверджено';
 
   @override
-  String get settlementWithdrawn => 'Скасування розрахунку';
+  String get settlementWithdrawn => 'Розрахунок відкликано';
 
   @override
   String get recreateWithProof =>

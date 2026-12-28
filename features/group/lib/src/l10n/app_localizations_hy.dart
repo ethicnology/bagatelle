@@ -423,7 +423,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get requestRecordedNoBalanceChange =>
-      'Հարցումը գրանցված է · Հաշվեկշիռները չեն փոխվել։';
+      'Հարցումը գրանցված է · հաշվեկշիռները չեն փոխվել։';
 
   @override
   String settlementReminder(String debtor, String creditor, String amount) {

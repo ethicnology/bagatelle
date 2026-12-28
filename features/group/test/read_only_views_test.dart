@@ -192,11 +192,12 @@ Future<void> _mount(
   WidgetTester tester,
   _Trip trip, {
   double scale = 1,
+  String locale = 'fr',
   GroupIo io = const GroupIo(),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('fr'),
+      locale: Locale(locale),
       localizationsDelegates: BagatelleLocalizations.localizationsDelegates,
       supportedLocales: BagatelleLocalizations.supportedLocales,
       builder: (context, child) => RepaintBoundary(
@@ -463,6 +464,140 @@ void main() {
       }
     },
   );
+
+  for (final (locale, paid, received, empty, withdrawn) in [
+    (
+      'ru',
+      'Оплачено мной',
+      'Получено мной',
+      'Нечего погашать',
+      'Расчёт отозван',
+    ),
+    (
+      'uk',
+      'Сплачено мною',
+      'Отримано мною',
+      'Немає чого погашати',
+      'Розрахунок відкликано',
+    ),
+  ]) {
+    testWidgets(
+      '$locale settlement wording fits actual screens at 320 dp and 2x',
+      (tester) async {
+        _viewport(tester, const Size(320, 640));
+        final names = KitStrings.ofLocale(locale);
+        final t = await BagatelleLocalizations.delegate.load(Locale(locale));
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip, locale: locale, scale: 2);
+          await _tap(tester, find.text(names.balancesTab));
+          expect(find.text(empty), findsOneWidget);
+          for (final viewerPays in [false, true]) {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await _drive(
+              tester,
+              trip.expense(
+                'Train',
+                viewerPays ? 2400 : 1200,
+                _fiat,
+                payer: viewerPays ? 1 : 0,
+                shares: viewerPays ? [0] : [1],
+              ),
+            );
+            if (viewerPays) {
+              await _drive(tester, () async {
+                final op = await trip.workspace.append(
+                  trip.group,
+                  SettlementRecorded(
+                    settlementId: 'b' * 32,
+                    payerId: MemberId('m0'),
+                    payeeId: MemberId('m1'),
+                    pocket: _fiat,
+                    amountDischarged: BigInt.one,
+                  ),
+                );
+                await trip.workspace.append(
+                  trip.group,
+                  SettlementWithdrawn(settlementOpId: op.opId),
+                );
+              }());
+            }
+            await _mount(tester, trip, locale: locale, scale: 2);
+            await _tap(tester, find.text(names.balancesTab));
+            final transfer = find.text(
+              viewerPays ? t.oweToMember('Jules') : t.memberOwesYou('Jules'),
+            );
+            await tester.ensureVisible(transfer);
+            await tester.pumpAndSettle();
+            await _tap(tester, transfer);
+            await _tap(tester, find.text(t.settlementDetailsBitcoin));
+            await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));
+            final label = viewerPays ? paid : received;
+            expect(find.widgetWithText(KitSheetHeader, label), findsOneWidget);
+            expect(
+              find.widgetWithText(KitTextControl, label).hitTestable(),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+          }
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          final history = find.text(t.showSettlementHistory(1));
+          await tester.scrollUntilVisible(
+            history,
+            180,
+            scrollable: find
+                .descendant(
+                  of: _section(KitTab.balances),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.pumpAndSettle();
+          await _tap(tester, history);
+          expect(find.text(withdrawn), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
+  testWidgets('Armenian request feedback fits at 320 dp and 2x', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(320, 640));
+    final t = await BagatelleLocalizations.delegate.load(const Locale('hy'));
+    final trip = (await tester.runAsync(() async {
+      final trip = _Trip();
+      await trip.create();
+      await trip.expense('Train', 1200, _fiat, shares: [1]);
+      return trip;
+    }))!;
+    try {
+      await _mount(tester, trip, locale: 'hy', scale: 2);
+      final strings = KitStrings.ofLocale('hy');
+      await _tap(tester, find.text(strings.balancesTab));
+      final transfer = find.text(t.memberOwesYou('Jules'));
+      await tester.ensureVisible(transfer);
+      await tester.pumpAndSettle();
+      await _tap(tester, transfer);
+      await _tap(tester, find.text(strings.request));
+      final message = find.text(
+        'Հարցումը գրանցված է · հաշվեկշիռները չեն փոխվել։',
+      );
+      await _awaitWidget(tester, message);
+      expect(message.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await _tearDownTrip(tester, trip);
+    }
+  });
 
   testWidgets(
     'each satoshi amount has one visible marker in feed, balance, entry, detail and settlement',

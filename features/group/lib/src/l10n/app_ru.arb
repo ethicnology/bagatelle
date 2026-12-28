@@ -130,7 +130,7 @@
   "settlementChangedError": "Расчёт изменился или не может быть записан.",
   "confirmReceiptAction": "Подтвердить получение",
   "receiptConfirmed": "Получение платежа подтверждено",
-  "settlementWithdrawn": "Отмена расчёта",
+  "settlementWithdrawn": "Расчёт отозван",
   "recreateWithProof": "Отзови запись и создай новую с подтверждением",
   "loadingReference": "Загрузка ссылки…",
   "localReferenceReadError": "Не удалось прочитать локальную ссылку.",
