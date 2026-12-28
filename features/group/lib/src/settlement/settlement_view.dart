@@ -353,7 +353,20 @@ extension _SettlementView on _GroupScreenState {
     BuildContext context,
     PendingRepayment pending,
   ) async {
-    if (_group != pending.group) await _select(pending.group);
+    if (_group != pending.group) {
+      final origin = _group;
+      final sheets = _groupSheets.toList();
+      Navigator.of(context).popUntil((route) => !sheets.contains(route));
+      await Future.wait(sheets.map((route) => route.completed));
+      if (!mounted ||
+          _group != origin ||
+          !identical(workspace.pendingRepayment.active, pending)) {
+        return;
+      }
+      await _select(pending.group);
+      if (!mounted) return;
+      context = this.context;
+    }
     final current = _data;
     if (!context.mounted ||
         current == null ||

@@ -735,6 +735,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     );
   }
 
+  final _groupSheets = <ModalRoute<Object?>>{};
+
   Future<T?> _sheet<T>(
     BuildContext anchor,
     WidgetBuilder content, {
@@ -759,6 +761,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           ),
           child: Builder(
             builder: (context) {
+              final route = ModalRoute.of(context);
+              if (route != null && _groupSheets.add(route)) {
+                unawaited(
+                  route.completed.then<void>((_) => _groupSheets.remove(route)),
+                );
+              }
               final type = KitTheme.typeOf(context);
               final panel = DecoratedBox(
                 position: hideWhenCovered

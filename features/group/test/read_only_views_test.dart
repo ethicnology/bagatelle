@@ -583,7 +583,7 @@ void main() {
   }
 
   testWidgets(
-    'a failed repayment stays visible across sheets, groups and screen remounts',
+    'failed repayment survives remount and reviewing from another group closes its sheet',
     (tester) async {
       _viewport(tester, const Size(390, 844));
       var fail = false;
@@ -650,11 +650,24 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await _mount(tester, trip);
         expectFailure();
-        final projection = await _drive(
-          tester,
-          trip.workspace.project(trip.group),
+        await _tap(tester, find.text('Séjour Lisbonne').first);
+        await _tap(tester, find.text('Autre séjour'));
+        await _awaitWidget(tester, find.text('Autre séjour'));
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        await tester.tap(find.text('Vérifier le remboursement').hitTestable());
+        await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));
+        expect(
+          find.byType(KitKineticKeypadSheet, skipOffstage: false),
+          findsNothing,
         );
-        expect(projection.settlements, isEmpty);
+        expect(find.textContaining('de Nadia'), findsWidgets);
+        expect(find.textContaining('de Sam'), findsNothing);
+        final draft = trip.workspace.pendingRepayment.active!;
+        expect(draft.group, trip.group);
+        expect(
+          draft.actor,
+          await _drive(tester, trip.workspace.currentMember(trip.group)),
+        );
       } finally {
         await _tearDownTrip(tester, trip);
       }
