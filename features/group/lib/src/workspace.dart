@@ -14,6 +14,13 @@ import 'ledger_signer_web.dart'
 typedef HistoricalQuote = Future<RateSnapshot?> Function(Currency, int);
 typedef SpotQuote = Future<RateSnapshot?> Function(Currency);
 
+enum GroupShareState {
+  noUnsharedLocalWrites,
+  unsharedLocalWrites,
+  noRelayConfigured,
+  temporarySession,
+}
+
 final class GroupWorkspace {
   GroupWorkspace({
     required this.ledger,
@@ -383,6 +390,7 @@ final class GroupWorkspace {
       }
       await _write(invite.groupId, 'me', charter.first.id.value);
       if (startInSats) await _write(invite.groupId, 'startInSats', true);
+      await _recordLocalWrite(genesis);
       await invite.join(ledger, keys);
       if (defaultRelays.isNotEmpty) {
         await _write(
@@ -849,6 +857,7 @@ final class GroupWorkspace {
             BigInt.zero;
         if (owed < minimumSettlementOwed) throw SettlementDebtChanged(owed);
       }
+      await _recordLocalWrite(op);
       await ledger.append(op, openings: openings);
       if (notify) {
         _changes.add(group);
@@ -906,6 +915,34 @@ final class GroupWorkspace {
         ],
         _ => [],
       };
+
+  /// Whether this device has local writes not yet accepted by a relay. This
+  /// says nothing about peer receipt or whether the group is fully synced.
+  /// Only writes made with local origin tracking are counted; old journal
+  /// rows do not reliably distinguish local authorship from an import.
+  /// Listen to [changes] for invalidation.
+  Future<GroupShareState> shareState(GroupId group) async {
+    if (temporary) return GroupShareState.temporarySession;
+    if ((await relays(group)).isEmpty) {
+      return GroupShareState.noRelayConfigured;
+    }
+    final pending = await syncStore.readUnsharedLocalWrites(
+      ledger.instanceUuid,
+      group,
+    );
+    if (pending.isNotEmpty &&
+        (await ledger.readOps(group))
+            .any((row) => pending.contains(row.op.opId.toHex()))) {
+      return GroupShareState.unsharedLocalWrites;
+    }
+    return GroupShareState.noUnsharedLocalWrites;
+  }
+
+  Future<void> _recordLocalWrite(SignedLedgerOp op) async {
+    if (!temporary && !demo) {
+      await syncStore.recordLocalWrite(ledger.instanceUuid, op);
+    }
+  }
 
   Future<void> configureRelays(GroupId group, List<Uri> urls) =>
       _serial(() async {
@@ -1005,7 +1042,9 @@ final class GroupWorkspace {
     if (_closing || demo) return null;
     if ((await relays(group)).isEmpty) return null;
     final engine = await _serial(() => _engine(group));
-    return engine.refreshRetention();
+    final result = await engine.refreshRetention();
+    if (!_closing && result == PublishResult.advertised) _changes.add(group);
+    return result;
   }
 
   Future<void> synchronizeForClaim(GroupId group) async {

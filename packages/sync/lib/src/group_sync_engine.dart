@@ -871,6 +871,7 @@ final class GroupSyncEngine {
   ) async {
     if (pending.event.createdAt > _now()) return PublishResult.deferred;
     var chunkProgress = false;
+    Future<void>? recordReceipt;
     final accepted = await Future.wait(
       _pollRelays.map((relay) async {
         final identity = _relayIdentity(relay.url);
@@ -887,7 +888,15 @@ final class GroupSyncEngine {
           acknowledgements.add(identity);
           chunkProgress = true;
         }
-        return await _sendTo(relay, pending.event) ? relay : null;
+        if (!await _sendTo(relay, pending.event)) return null;
+        // The first manifest ACK covers exactly this bundle, not later local
+        // writes. Chunk ACKs and ephemeral live delivery do not count.
+        await (recordReceipt ??= store.recordSharedWrites(
+          ledger.instanceUuid,
+          groupId,
+          pending.batches.expand((batch) => batch.ids),
+        ));
+        return relay;
       }),
     );
     final newlyAccepted = accepted.whereType<RelayConnection>().toList();

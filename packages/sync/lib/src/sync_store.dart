@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
@@ -113,6 +114,55 @@ final class SyncStore {
   Future<JsonObject> readWriter(GroupId group) =>
       _read('writer/${group.toHex()}');
 
+  String _localWritesKey(GroupId group) => 'local-writes/${group.toHex()}';
+
+  Future<Set<String>> _readLocalWrites(String key, String ledgerUuid) async {
+    final data = await _get(key);
+    return data['ledgerUuid'] == ledgerUuid
+        ? (data['ids'] as List<Object?>).cast<String>().toSet()
+        : {};
+  }
+
+  /// Includes reservations that may not yet have committed to the ledger.
+  Future<Set<String>> readUnsharedLocalWrites(
+    String ledgerUuid,
+    GroupId group,
+  ) => _run(() => _readLocalWrites(_localWritesKey(group), ledgerUuid));
+
+  /// Reserve the origin before committing the operation to the ledger. A
+  /// reader must also check journal membership to ignore interrupted writes.
+  Future<void> recordLocalWrite(String ledgerUuid, SignedLedgerOp op) =>
+      _run(() async {
+        final key = _localWritesKey(op.groupId);
+        final ids = await _readLocalWrites(key, ledgerUuid);
+        if (ids.add(op.opId.toHex())) {
+          await _durably(() => _putLocalWrites(key, ledgerUuid, ids));
+        }
+      });
+
+  /// Retire only writes included in a manifest accepted by a relay. Store
+  /// this separately from renewable writer state, which can be rotated.
+  Future<void> recordSharedWrites(
+    String ledgerUuid,
+    GroupId group,
+    Iterable<String> coveredIds,
+  ) => _run(() async {
+    final key = _localWritesKey(group);
+    final ids = await _readLocalWrites(key, ledgerUuid);
+    if (ids.isEmpty) return;
+    final before = ids.length;
+    ids.removeAll(coveredIds);
+    if (ids.length != before) {
+      await _durably(() => _putLocalWrites(key, ledgerUuid, ids));
+    }
+  });
+
+  Future<void> _putLocalWrites(
+    String key,
+    String ledgerUuid,
+    Set<String> ids,
+  ) => _put(key, jsonEncode({'ledgerUuid': ledgerUuid, 'ids': ids.toList()}));
+
   Future<void> writeCursor(GroupId group, JsonObject cursor) =>
       _run(() => _put('cursor/${group.toHex()}', jsonEncode(cursor)));
 
@@ -137,14 +187,21 @@ final class SyncStore {
     }
 
     if (sql == null) return write();
-    if (!reserve || !sql.nativeFile) return sql.transaction(write);
+    if (!reserve) return sql.transaction(write);
+    return _durably(write);
+  });
+
+  Future<T> _durably<T>(Future<T> Function() write) async {
+    final sql = _sql;
+    if (sql == null) return write();
+    if (!sql.nativeFile) return sql.transaction(write);
     await sql.customStatement('PRAGMA synchronous = FULL');
     try {
       return await sql.transaction(write);
     } finally {
       await sql.customStatement('PRAGMA synchronous = NORMAL');
     }
-  });
+  }
 
   Future<JsonObject> _read(String key) => _run(() => _get(key));
 
