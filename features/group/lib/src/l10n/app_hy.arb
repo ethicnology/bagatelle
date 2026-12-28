@@ -314,5 +314,9 @@
   "repaymentBackToRecord": "Վերադառնալ գրանցմանը",
   "repaymentReminderNotice": "Հիշեցումը չի գրանցում կամ ուղարկում վճարում։",
   "repaymentViewRequest": "Դիտել հարցումը",
-  "repaymentReminderUnavailable": "Հիշեցումը պետք է համապատասխանի ընթացիկ պարտքին։"
+  "repaymentReminderUnavailable": "Հիշեցումը պետք է համապատասխանի ընթացիկ պարտքին։",
+  "pendingRepaymentPaidTo": "{amount} վճարված · ստացող՝ {name}",
+  "pendingRepaymentReceivedFrom": "{amount} ստացված · վճարող՝ {name}",
+  "pendingRepaymentMaximum": "Առավելագույնը 8 վ",
+  "pendingRepaymentGroup": "Խումբ՝ {group}"
 }

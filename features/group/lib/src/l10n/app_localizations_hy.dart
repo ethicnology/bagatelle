@@ -1093,4 +1093,22 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   @override
   String get repaymentReminderUnavailable =>
       'Հիշեցումը պետք է համապատասխանի ընթացիկ պարտքին։';
+
+  @override
+  String pendingRepaymentPaidTo(String amount, String name) {
+    return '$amount վճարված · ստացող՝ $name';
+  }
+
+  @override
+  String pendingRepaymentReceivedFrom(String amount, String name) {
+    return '$amount ստացված · վճարող՝ $name';
+  }
+
+  @override
+  String get pendingRepaymentMaximum => 'Առավելագույնը 8 վ';
+
+  @override
+  String pendingRepaymentGroup(String group) {
+    return 'Խումբ՝ $group';
+  }
 }

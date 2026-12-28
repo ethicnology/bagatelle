@@ -314,5 +314,9 @@
   "repaymentBackToRecord": "Вернуться к записи платежа",
   "repaymentReminderNotice": "Напоминание не записывает и не отправляет платёж.",
   "repaymentViewRequest": "Открыть запрос",
-  "repaymentReminderUnavailable": "Напоминание должно соответствовать текущему долгу."
+  "repaymentReminderUnavailable": "Напоминание должно соответствовать текущему долгу.",
+  "pendingRepaymentPaidTo": "{amount} уплачено · получатель: {name}",
+  "pendingRepaymentReceivedFrom": "{amount} получено · плательщик: {name}",
+  "pendingRepaymentMaximum": "Не более 8 с",
+  "pendingRepaymentGroup": "Группа: {group}"
 }

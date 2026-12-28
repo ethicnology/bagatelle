@@ -32,6 +32,15 @@ final class PendingRepayment {
   Object? get writeError => _writeError;
   bool _privateReferenceFailed = false;
   bool get privateReferenceFailed => _privateReferenceFailed;
+  String? _counterparty;
+  String get counterparty =>
+      _counterparty ??
+      (actor == record.payerId ? record.payeeId : record.payerId).value;
+  String? _groupTitle;
+  String? get groupTitle => _groupTitle;
+  final _elapsed = Stopwatch();
+  Duration get timeLeft => PendingRepaymentOwner.window - _elapsed.elapsed;
+  bool _announced = false;
 }
 
 /// A workspace-wide, unsigned undo window. Once flushing starts, undo cannot
@@ -58,6 +67,15 @@ final class PendingRepaymentOwner {
         pending.record.pocket == transfer.pocket &&
         pending.record.payerId == transfer.debtorId &&
         pending.record.payeeId == transfer.creditorId;
+  }
+
+  bool takeAnnouncement(PendingRepayment draft) {
+    if (draft._announced ||
+        !identical(_active, draft) ||
+        draft.status != PendingRepaymentStatus.waiting)
+      return false;
+    draft._announced = true;
+    return true;
   }
 
   Future<bool> stage(
@@ -91,12 +109,20 @@ final class PendingRepaymentOwner {
         }
       }
       if (replacing != null && !identical(previous, replacing)) return false;
+      final local = await _workspace.ledger.readLocalGroup(draft.group);
+      final names = await _workspace.names(draft.group, local: local);
+      draft._groupTitle = local?.localTitle;
+      draft._counterparty =
+          names[draft.actor == draft.record.payerId
+              ? draft.record.payeeId
+              : draft.record.payerId];
       final latest = await _workspace.project(draft.group);
       _workspace.checkSettlement(latest, draft.expectation);
       if (_closed || (replacing != null && !identical(_active, replacing))) {
         return false;
       }
       _active = draft;
+      draft._elapsed.start();
       _emit(draft, PendingRepaymentStatus.waiting);
       _timer = Timer(window, () => unawaited(flush()));
       if (flushImmediately || generation != _flushGeneration) {

@@ -1107,4 +1107,22 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   @override
   String get repaymentReminderUnavailable =>
       'Le rappel doit correspondre à une dette actuelle.';
+
+  @override
+  String pendingRepaymentPaidTo(String amount, String name) {
+    return '$amount versés à $name';
+  }
+
+  @override
+  String pendingRepaymentReceivedFrom(String amount, String name) {
+    return '$amount reçus de $name';
+  }
+
+  @override
+  String get pendingRepaymentMaximum => 'Au plus 8 s';
+
+  @override
+  String pendingRepaymentGroup(String group) {
+    return 'Groupe : $group';
+  }
 }

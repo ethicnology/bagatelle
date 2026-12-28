@@ -311,6 +311,102 @@ void main() {
         .load();
   });
 
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.0),
+    (const Size(320, 640), 2.0),
+  ]) {
+    testWidgets(
+      'pending banner survives group switch and stays above expense at ${size.width.toInt()} dp',
+      (tester) async {
+        _viewport(tester, size);
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          await trip.expense('Train', 7950, _fiat, shares: [2]);
+          await trip.workspace.create(
+            title: 'Autre séjour',
+            members: [(name: 'Camille', weight: 1), (name: 'Nadia', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+          );
+          return trip;
+        }))!;
+        final semantics = tester.ensureSemantics();
+        try {
+          await _mount(tester, trip, scale: scale);
+          final projection = await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          );
+          final form = SettlementCubit(trip.workspace, trip.group);
+          addTearDown(form.close);
+          form.setOverpaymentConfirmed(true);
+          final staged = await _drive(
+            tester,
+            form.record(
+              trip.workspace.transfers(projection, _fiat).single,
+              BigInt.from(9500),
+              null,
+              pending: true,
+            ),
+          );
+          expect(staged, isTrue);
+          final undo = find.text('Annuler l’enregistrement');
+          final liveBanner = find.descendant(
+            of: find.byType(KitPendingRepaymentBanner),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.liveRegion == true,
+            ),
+          );
+          expect(undo.hitTestable(), findsOneWidget);
+          expect(liveBanner, findsOneWidget);
+          expect(find.textContaining('Pas encore compté'), findsOneWidget);
+          await _capture('settlement-undo-${size.width.toInt()}');
+          await _tap(tester, find.text('Séjour Lisbonne').first);
+          await _tap(tester, find.text('Autre séjour'));
+          await _awaitWidget(tester, find.text('Autre séjour'));
+          final draft = trip.workspace.pendingRepayment.active!;
+          expect(draft.group, trip.group);
+          await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+          final amount = find.byKey(
+            const ValueKey('kit-mobile-amount-control'),
+          );
+          expect(undo.hitTestable(), findsOneWidget);
+          expect(
+            liveBanner,
+            findsNothing,
+            reason: 'Moving the same draft does not announce it again',
+          );
+          expect(amount.hitTestable(), findsOneWidget);
+          expect(
+            tester.getBottomLeft(undo.hitTestable()).dy,
+            lessThan(tester.getTopLeft(amount).dy),
+          );
+          expect(
+            find.textContaining(RegExp(r'Au plus 8\ss')).hitTestable(),
+            findsOneWidget,
+          );
+          await _capture('undo-in-expense-${size.width.toInt()}');
+          await _tap(tester, undo.hitTestable());
+          expect(trip.workspace.pendingRepayment.active, isNull);
+          expect(
+            (await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            )).settlements,
+            isEmpty,
+          );
+          expect(draft.status, PendingRepaymentStatus.undone);
+          expect(tester.takeException(), isNull);
+        } finally {
+          semantics.dispose();
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
   for (final theme in KitBrightness.values) {
     testWidgets(
       '${theme.name} repayment confirms the exact excess before group recalculation',
@@ -2048,7 +2144,7 @@ void main() {
           );
           await _awaitWidget(
             tester,
-            find.text('Enregistrement du remboursement…'),
+            find.textContaining('Enregistrement du remboursement…'),
           );
           expect(
             (await _drive(

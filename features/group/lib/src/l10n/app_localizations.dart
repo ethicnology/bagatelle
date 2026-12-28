@@ -1995,6 +1995,30 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'You can only share a reminder for a current debt.'**
   String get repaymentReminderUnavailable;
+
+  /// No description provided for @pendingRepaymentPaidTo.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} paid to {name}'**
+  String pendingRepaymentPaidTo(String amount, String name);
+
+  /// No description provided for @pendingRepaymentReceivedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} received from {name}'**
+  String pendingRepaymentReceivedFrom(String amount, String name);
+
+  /// No description provided for @pendingRepaymentMaximum.
+  ///
+  /// In en, this message translates to:
+  /// **'At most 8 s'**
+  String get pendingRepaymentMaximum;
+
+  /// No description provided for @pendingRepaymentGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group: {group}'**
+  String pendingRepaymentGroup(String group);
 }
 
 class _BagatelleLocalizationsDelegate

@@ -314,5 +314,9 @@
   "repaymentBackToRecord": "Volver al registro",
   "repaymentReminderNotice": "Este recordatorio no registra ni envía ningún pago.",
   "repaymentViewRequest": "Ver la solicitud",
-  "repaymentReminderUnavailable": "Solo puedes compartir recordatorios de deudas vigentes."
+  "repaymentReminderUnavailable": "Solo puedes compartir recordatorios de deudas vigentes.",
+  "pendingRepaymentPaidTo": "{amount} pagados a {name}",
+  "pendingRepaymentReceivedFrom": "{amount} recibidos de {name}",
+  "pendingRepaymentMaximum": "Hasta 8 s",
+  "pendingRepaymentGroup": "Grupo: {group}"
 }

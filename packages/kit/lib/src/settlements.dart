@@ -238,6 +238,123 @@ typedef KitRepaymentPresentation = ({
   Widget? secondaryAction,
 });
 
+class KitPendingRepaymentBanner extends StatelessWidget {
+  const KitPendingRepaymentBanner({
+    super.key,
+    required this.summary,
+    required this.status,
+    required this.announce,
+    this.group,
+    this.action,
+    this.undo,
+    this.maximum,
+    this.remaining,
+    this.window,
+  });
+
+  final String summary, status;
+  final bool announce;
+  final String? group, maximum;
+  final Widget? action, undo;
+  final Duration? remaining, window;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final time = remaining;
+    final total = window;
+    final animate =
+        time != null &&
+        total != null &&
+        time > Duration.zero &&
+        !KitMotion.reduced(context);
+    return ColoredBox(
+      color: type.colors.field,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked =
+                    action != null ||
+                    MediaQuery.textScalerOf(context).scale(15) >= 22;
+                final body = Semantics(
+                  liveRegion: announce,
+                  label: [
+                    summary,
+                    status,
+                    if (group != null) group!,
+                    if (!animate && maximum != null) maximum!,
+                  ].join(' · '),
+                  excludeSemantics: true,
+                  child: Text(
+                    [
+                      summary,
+                      status,
+                      if (group != null) group!,
+                      if (!animate && maximum != null) maximum!,
+                    ].join(' · '),
+                    style: type.caption,
+                  ),
+                );
+                if (!stacked && undo != null) {
+                  return Row(
+                    children: [
+                      Expanded(child: body),
+                      const SizedBox(width: 8),
+                      SizedBox(width: constraints.maxWidth * 0.44, child: undo),
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    body,
+                    if (action != null || undo != null)
+                      Wrap(children: [?action, ?undo]),
+                  ],
+                );
+              },
+            ),
+            if (animate)
+              ExcludeSemantics(
+                child: TweenAnimationBuilder<double>(
+                  duration: time,
+                  tween: Tween(
+                    begin: (time.inMicroseconds / total.inMicroseconds).clamp(
+                      0.0,
+                      1.0,
+                    ),
+                    end: 0,
+                  ),
+                  builder: (context, value, _) => Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(
+                      widthFactor: value,
+                      child: ColoredBox(
+                        color: type.colors.secondary,
+                        child: const SizedBox(height: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              ColoredBox(
+                color: type.colors.hairline,
+                child: const SizedBox(height: 1),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class KitSettlementRecordSheet extends StatefulWidget {
   const KitSettlementRecordSheet({
     super.key,

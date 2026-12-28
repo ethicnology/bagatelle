@@ -314,5 +314,9 @@
   "repaymentBackToRecord": "Повернутися до запису платежу",
   "repaymentReminderNotice": "Нагадування не записує й не надсилає платіж.",
   "repaymentViewRequest": "Відкрити запит",
-  "repaymentReminderUnavailable": "Нагадування має відповідати поточному боргу."
+  "repaymentReminderUnavailable": "Нагадування має відповідати поточному боргу.",
+  "pendingRepaymentPaidTo": "{amount} сплачено · отримувач: {name}",
+  "pendingRepaymentReceivedFrom": "{amount} отримано · платник: {name}",
+  "pendingRepaymentMaximum": "Не більше 8 с",
+  "pendingRepaymentGroup": "Група: {group}"
 }

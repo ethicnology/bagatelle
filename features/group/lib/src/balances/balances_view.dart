@@ -189,10 +189,7 @@ extension _BalancesView on _GroupScreenState {
                 ),
             if (prioritize) ...repayments,
             if (optimistic)
-              Semantics(
-                liveRegion: true,
-                child: Text(t.recordingBalancePreview, style: type.caption),
-              ),
+              Text(t.recordingBalancePreview, style: type.caption),
             if (waiting && awaitingConfirmation)
               Text(strings.awaitingConfirmation, style: type.caption),
             if (!waiting)

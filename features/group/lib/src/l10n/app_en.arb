@@ -1387,5 +1387,36 @@
   "repaymentBackToRecord": "Back to recording",
   "repaymentReminderNotice": "This reminder does not record or send a payment.",
   "repaymentViewRequest": "View request",
-  "repaymentReminderUnavailable": "You can only share a reminder for a current debt."
+  "repaymentReminderUnavailable": "You can only share a reminder for a current debt.",
+  "pendingRepaymentPaidTo": "{amount} paid to {name}",
+  "@pendingRepaymentPaidTo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingRepaymentReceivedFrom": "{amount} received from {name}",
+  "@pendingRepaymentReceivedFrom": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pendingRepaymentMaximum": "At most 8 s",
+  "pendingRepaymentGroup": "Group: {group}",
+  "@pendingRepaymentGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  }
 }

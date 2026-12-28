@@ -323,32 +323,11 @@ extension _SettlementView on _GroupScreenState {
     }
   }
 
-  Widget _pendingRepaymentNotice(BuildContext context) {
-    final pending = workspace.pendingRepayment.active;
-    if (pending == null) return const SizedBox.shrink();
-    final t = _l10n(context);
-    return Column(
-      children: [
-        Text(switch (pending.status) {
-          PendingRepaymentStatus.writing => t.pendingRepaymentWriting,
-          PendingRepaymentStatus.needsReview => t.settlementChangedError,
-          PendingRepaymentStatus.failed => t.settlementSaveError,
-          _ => t.pendingRepaymentUnposted,
-        }),
-        if (pending.status == PendingRepaymentStatus.failed ||
-            pending.status == PendingRepaymentStatus.needsReview)
-          KitTextControl(
-            t.pendingRepaymentReview,
-            onTap: () => _reviewPendingRepayment(context, pending),
-          ),
-        if (pending.status != PendingRepaymentStatus.writing)
-          KitTextControl(
-            t.pendingRepaymentUndo,
-            onTap: () => workspace.pendingRepayment.undo(pending),
-          ),
-      ],
-    );
-  }
+  Widget _pendingRepaymentNotice(BuildContext context) => _RepaymentBanner(
+    owner: workspace.pendingRepayment,
+    currentGroup: _group,
+    onReview: (pending) => _reviewPendingRepayment(context, pending),
+  );
 
   Future<void> _reviewPendingRepayment(
     BuildContext context,
@@ -540,6 +519,84 @@ extension _SettlementView on _GroupScreenState {
     } finally {
       await cubit.close();
     }
+  }
+}
+
+class _RepaymentBanner extends StatefulWidget {
+  const _RepaymentBanner({
+    required this.owner,
+    required this.currentGroup,
+    required this.onReview,
+  });
+  final PendingRepaymentOwner owner;
+  final GroupId? currentGroup;
+  final ValueChanged<PendingRepayment> onReview;
+
+  @override
+  State<_RepaymentBanner> createState() => _RepaymentBannerState();
+}
+
+class _RepaymentBannerState extends State<_RepaymentBanner> {
+  PendingRepayment? _announcing;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = ModalRoute.of(context)?.isCurrent ?? true;
+    return StreamBuilder<PendingRepayment>(
+      stream: widget.owner.changes,
+      builder: (context, _) {
+        final pending = widget.owner.active;
+        if (!current || pending == null) {
+          _announcing = null;
+          return const SizedBox.shrink();
+        }
+        final t = _l10n(context);
+        final awaiting = pending.status == PendingRepaymentStatus.waiting;
+        final writing = pending.status == PendingRepaymentStatus.writing;
+        if (awaiting && widget.owner.takeAnnouncement(pending)) {
+          _announcing = pending;
+        }
+        final amount = _settlementAmountText(
+          pending.record.amountDischarged,
+          pending.record.pocket,
+          KitTheme.bitcoinUnitOf(context),
+          t,
+        );
+        return KitPendingRepaymentBanner(
+          key: ValueKey(pending),
+          summary: pending.actor == pending.record.payerId
+              ? t.pendingRepaymentPaidTo(amount, pending.counterparty)
+              : t.pendingRepaymentReceivedFrom(amount, pending.counterparty),
+          status: switch (pending.status) {
+            PendingRepaymentStatus.writing => t.pendingRepaymentWriting,
+            PendingRepaymentStatus.needsReview => t.settlementChangedError,
+            PendingRepaymentStatus.failed => t.settlementSaveError,
+            _ => t.pendingRepaymentUnposted,
+          },
+          group:
+              pending.group != widget.currentGroup && pending.groupTitle != null
+              ? t.pendingRepaymentGroup(pending.groupTitle!)
+              : null,
+          announce: awaiting && identical(_announcing, pending),
+          maximum: awaiting ? t.pendingRepaymentMaximum : null,
+          remaining: awaiting ? pending.timeLeft : null,
+          window: PendingRepaymentOwner.window,
+          action: awaiting || writing
+              ? null
+              : KitTextControl(
+                  t.pendingRepaymentReview,
+                  onTap: () => widget.onReview(pending),
+                ),
+          undo: writing
+              ? null
+              : KitTextControl(
+                  t.pendingRepaymentUndo,
+                  size: 12,
+                  onTap: () => widget.owner.undo(pending),
+                ),
+        );
+      },
+    );
   }
 }
 

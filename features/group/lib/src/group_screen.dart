@@ -765,7 +765,14 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                   top: false,
                   child: DefaultTextStyle(
                     style: type.body,
-                    child: Builder(builder: content),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _pendingRepaymentNotice(context),
+                        Flexible(child: Builder(builder: content)),
+                      ],
+                    ),
                   ),
                 ),
               );

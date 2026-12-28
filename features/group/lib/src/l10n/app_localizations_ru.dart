@@ -1109,4 +1109,22 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   @override
   String get repaymentReminderUnavailable =>
       'Напоминание должно соответствовать текущему долгу.';
+
+  @override
+  String pendingRepaymentPaidTo(String amount, String name) {
+    return '$amount уплачено · получатель: $name';
+  }
+
+  @override
+  String pendingRepaymentReceivedFrom(String amount, String name) {
+    return '$amount получено · плательщик: $name';
+  }
+
+  @override
+  String get pendingRepaymentMaximum => 'Не более 8 с';
+
+  @override
+  String pendingRepaymentGroup(String group) {
+    return 'Группа: $group';
+  }
 }

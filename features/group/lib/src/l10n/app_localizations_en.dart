@@ -1093,4 +1093,22 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   @override
   String get repaymentReminderUnavailable =>
       'You can only share a reminder for a current debt.';
+
+  @override
+  String pendingRepaymentPaidTo(String amount, String name) {
+    return '$amount paid to $name';
+  }
+
+  @override
+  String pendingRepaymentReceivedFrom(String amount, String name) {
+    return '$amount received from $name';
+  }
+
+  @override
+  String get pendingRepaymentMaximum => 'At most 8 s';
+
+  @override
+  String pendingRepaymentGroup(String group) {
+    return 'Group: $group';
+  }
 }

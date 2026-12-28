@@ -477,7 +477,13 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                     key: const ValueKey('entry'),
                     builder: (context, constraints) {
                       if (widget.mobile case final mobile?) {
-                        return _mobileEntry(mobile, type, strings, inset);
+                        return _mobileEntry(
+                          mobile,
+                          type,
+                          strings,
+                          inset,
+                          constraints.maxHeight,
+                        );
                       }
                       // Keep SingleChildScrollView permanently mounted so
                       // Android viewInsets changes never unmount/recreate
@@ -517,6 +523,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     KitTypography type,
     KitStrings strings,
     double inset,
+    double availableHeight,
   ) {
     final pocket = widget.amount.pocket;
     final advance = widget.kind == ExpenseKind.advance;
@@ -524,6 +531,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final short = MediaQuery.sizeOf(context).height <= 700;
     final compact = short || scale >= 1.5;
     final showPad = _keypadOpen && inset == 0;
+    // The global repayment banner can leave too little room for a fixed
+    // keypad and an independently scrolling amount on short, scaled screens.
+    final inlinePad = showPad && availableHeight < 470;
     final separateFinish = showPad && (!short || scale >= 1.5);
     final keypadOnly = showPad && scale >= 1.5;
     final showDate = !showPad || !compact;
@@ -644,7 +654,8 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             thumbColor: type.colors.secondary,
             child: NotificationListener<ScrollStartNotification>(
               onNotification: (notification) {
-                if (notification.dragDetails != null) _closeKeypad();
+                if (!inlinePad && notification.dragDetails != null)
+                  _closeKeypad();
                 return false;
               },
               child: SingleChildScrollView(
@@ -702,6 +713,13 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                           ),
                       ],
                     ),
+                    if (inlinePad) ...[
+                      if (separateFinish) finish,
+                      Column(
+                        key: const ValueKey('kit-entry-keypad'),
+                        children: _keys(type, strings, pocket, height: 48),
+                      ),
+                    ],
                     Offstage(
                       key: const ValueKey('kit-mobile-description-section'),
                       offstage: keypadOnly,
@@ -798,12 +816,12 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             ),
           ),
         ),
-        if (separateFinish)
+        if (separateFinish && !inlinePad)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: finish,
           ),
-        if (showPad)
+        if (showPad && !inlinePad)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
             child: Column(
