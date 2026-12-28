@@ -130,6 +130,11 @@ final class GroupWorkspace {
     RepaymentUnavailable() => null,
   };
 
+  Map<String, OpenSettlementRequest> offeredRequests(
+    GroupProjection projection,
+    RepaymentPreview? preview,
+  ) => preview?.requests ?? projection.openSettlementRequests;
+
   List<SuggestedTransfer> offeredTransfers(
     GroupId group,
     GroupProjection projection,
@@ -151,7 +156,7 @@ final class GroupWorkspace {
         item.request.debtorId == transfer.debtorId &&
         item.request.creditorId == transfer.creditorId &&
         item.request.pocket == transfer.pocket;
-    final requests = preview?.requests ?? projection.openSettlementRequests;
+    final requests = offeredRequests(projection, preview);
     if (id != null) {
       final item = requests[id];
       return item != null && matches(item) ? item : null;

@@ -28,7 +28,7 @@ extension _BalancesView on _GroupScreenState {
         provisional &&
         (fiatBlocked ||
             (posted.values.every((amount) => amount == BigInt.zero)));
-    final openRequests = preview?.requests ?? projection.openSettlementRequests;
+    final openRequests = workspace.offeredRequests(projection, preview);
     final requests = openRequests.values.where(
       (item) =>
           item.request.debtorId == data.me && item.request.pocket == pocket,

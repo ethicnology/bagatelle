@@ -61,7 +61,12 @@ extension _ExpensesView on _GroupScreenState {
     final hasUnposted =
         satsStandard && data.projection.provisionalExpenses.isNotEmpty;
     final waiting = hasUnposted && (fiatBlocked || balance == BigInt.zero);
-    final requests = data.projection.openSettlementRequests.values
+    final requests = workspace
+        .offeredRequests(
+          data.projection,
+          workspace.repaymentPreview(data.local.groupId, data.projection),
+        )
+        .values
         .where((item) => item.request.debtorId == data.me)
         .toList();
     final requestPockets = requests.map((item) => item.request.pocket).toSet();

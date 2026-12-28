@@ -1486,6 +1486,37 @@ void main() {
       await _tap(tester, find.text('1 demande à consulter'));
       expect(find.textContaining('Jules te demande'), findsOneWidget);
       expect(find.text('Tu dois à Jules'), findsOneWidget);
+      final ledger = trip.workspace;
+      final recorded = await _drive(tester, () async {
+        final current = await ledger.project(trip.group);
+        final transfer = ledger.transfers(current, Pocket.sats).single;
+        final owner = SettlementCubit(
+          ledger,
+          trip.group,
+          expectation: (
+            transfer: transfer,
+            owed: transfer.amount,
+            request: current.openSettlementRequests['a' * 32],
+          ),
+        );
+        try {
+          return await owner.record(
+            transfer,
+            transfer.amount,
+            null,
+            pending: true,
+          );
+        } finally {
+          await owner.close();
+        }
+      }());
+      expect(recorded, isTrue);
+      await tester.pump();
+      expect(find.textContaining('Jules te demande'), findsNothing);
+      await _tap(tester, find.text('Dépenses'));
+      expect(find.text('1 demande à consulter'), findsNothing);
+      await _tap(tester, find.text('Annuler l’enregistrement'));
+      await _awaitWidget(tester, find.text('1 demande à consulter'));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.runAsync(() async {
         await peer.expense('Euro expense', 1200, _fiat, payer: 1, shares: [0]);
