@@ -1017,8 +1017,9 @@ final class GroupWorkspace {
                     throw const StaleExpenseEdit();
                   }
                 }
-                if (settlementExpectation == null)
+                if (settlementExpectation == null) {
                   return LedgerAppendDecision.allow;
+                }
                 checkSettlement(latest, settlementExpectation);
                 if (latest.members[member]?.authorXOnlyPubkeyHex !=
                     op.authorXOnlyPubkeyHex) {
