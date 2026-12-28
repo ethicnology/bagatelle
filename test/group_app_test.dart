@@ -1373,11 +1373,14 @@ void main() {
         () => AppDependencies.open(
           inMemory: true,
           clock: () => DateTime(2026, 12, 26, 15),
-          historicalQuote: (currency, at) async => demoRate(
-            currency,
-            DateTime.fromMillisecondsSinceEpoch(at * 60000, isUtc: true),
-            spot: false,
-          ),
+          historicalQuote: (currency, at) async {
+            final date = DateTime.fromMillisecondsSinceEpoch(
+              at * 60000,
+              isUtc: true,
+            );
+            // Use two distinct exact synthetic quotes for the date-change branch.
+            return demoRate(currency, date, spot: date.toLocal().day == 23);
+          },
           spotQuote: (_) async => null,
         ),
       ))!;
@@ -1486,11 +1489,23 @@ void main() {
         );
         await _tap(tester, find.text('5'));
         await _tap(tester, find.text('Terminer la saisie'));
-        await _tap(tester, find.bySemanticsLabel('Date : 22 décembre 2026'));
-        await _tap(tester, find.text('23'));
         await _tap(tester, find.text('Pour 3'));
         await _tap(tester, find.text('Égal'));
         await _tap(tester, find.text('Appliquer'));
+        await _tap(tester, find.text('Enregistrer'), settle: false);
+        await _awaitDismissal(tester, keypad);
+        final sameDate = (await deps.workspace.project(group)).expenses.single;
+        expect(
+          sameDate.expense.occurredAtUtcMinute,
+          original.expense.occurredAtUtcMinute,
+        );
+        expect(sameDate.t0Rate?.observedAtUtc, original.t0Rate!.observedAtUtc);
+        expect(sameDate.t0Rate?.btcToFiat, original.t0Rate!.btcToFiat);
+        await _tap(tester, find.text('Pizzas et boissons'));
+        await _tap(tester, find.text('Modifier'));
+        await _awaitWidget(tester, find.text('Modifier la dépense'));
+        await _tap(tester, find.bySemanticsLabel('Date : 22 décembre 2026'));
+        await _tap(tester, find.text('23'));
         await _tap(tester, find.text('Enregistrer'), settle: false);
         await _awaitDismissal(tester, keypad);
         await _tap(tester, find.text('Pizzas et boissons'));
@@ -1526,6 +1541,15 @@ void main() {
         expect(
           revised.t0Rate?.observedAtUtc,
           original.t0Rate!.observedAtUtc.add(const Duration(days: 1)),
+        );
+        expect(revised.t0Rate?.btcToFiat, isNot(original.t0Rate!.btcToFiat));
+        expect(
+          revised.t0Rate?.btcToFiat,
+          demoRate(
+            Currency.eur,
+            revised.t0Rate!.observedAtUtc,
+            spot: true,
+          ).btcToFiat,
         );
         expect(revised.expense.evidence is WireLightningEvidence, isTrue);
         expect(copied.rootOpId, isNot(original.rootOpId));
