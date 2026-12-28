@@ -447,6 +447,33 @@ void main() {
   });
 
   test(
+    'a different signed payload with the draft ID is not repayment recovery',
+    () async {
+      final workspace = _openWorkspace();
+      final group = await _newGroup(workspace);
+      final amount = BigInt.from(2000);
+      final transfer = await _owe(workspace, group, Pocket.sats, amount);
+      final cubit = SettlementCubit(workspace, group);
+      addTearDown(cubit.close);
+      expect(await cubit.record(transfer, amount, null, pending: true), isTrue);
+      final draft = workspace.pendingRepayment.active!;
+      final other = await workspace.append(
+        group,
+        SettlementRecorded(
+          settlementId: draft.record.settlementId,
+          payerId: draft.record.payerId,
+          payeeId: draft.record.payeeId,
+          pocket: draft.record.pocket,
+          amountDischarged: amount ~/ BigInt.two,
+        ),
+      );
+      expect(await workspace.pendingRepayment.flush(), isFalse);
+      expect(draft.status, PendingRepaymentStatus.needsReview);
+      expect((await workspace.project(group)).settlements.keys, [other.opId]);
+    },
+  );
+
+  test(
     'a write failure keeps the unsigned draft and retry writes once',
     () async {
       var failure = false;

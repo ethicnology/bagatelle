@@ -162,7 +162,7 @@ final class MemoryLedgerStore implements GroupLedgerStore {
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
-    void Function(Iterable<SignedLedgerOp> current)? validate,
+    LedgerAppendValidator? validate,
   }) => _merge([LedgerOpEntry(op, openings: openings)], validate: validate);
 
   @override
@@ -170,14 +170,15 @@ final class MemoryLedgerStore implements GroupLedgerStore {
 
   Future<void> _merge(
     Iterable<LedgerOpEntry> entries, {
-    void Function(Iterable<SignedLedgerOp> current)? validate,
+    LedgerAppendValidator? validate,
   }) {
     final input = entries.toList();
     return _write(() async {
       if (input.isEmpty) return;
       if (validate != null) {
         final group = input.single.op.groupId;
-        validate(
+        _validateAppend(
+          validate,
           _ops.where((row) => row.op.groupId == group).map((row) => row.op),
         );
       }

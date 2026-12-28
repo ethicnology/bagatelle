@@ -52,17 +52,30 @@ final class OpenSettlementRequest {
 
 /// A projection overlay for a proposed declaration. It does not add an
 /// operation, mark a balance posted or alter the original projection.
-final class RepaymentPreview {
+sealed class RepaymentPreviewResult {
+  const RepaymentPreviewResult();
+}
+
+enum RepaymentUnavailable implements RepaymentPreviewResult {
+  noDraft,
+  alreadyPosted,
+  disputed,
+  inadmissible,
+}
+
+final class RepaymentPreview extends RepaymentPreviewResult {
   const RepaymentPreview._(
     this.pocket,
     this.balances,
     this.transfers,
-    this.requests,
-  );
+    this.requests, {
+    required this.addsPayment,
+  });
   final Pocket pocket;
   final Map<MemberId, BigInt> balances;
   final List<SuggestedTransfer> transfers;
   final Map<String, OpenSettlementRequest> requests;
+  final bool addsPayment;
 }
 
 final class TimeTravelLine {
@@ -125,6 +138,9 @@ final class GroupProjection {
     required Map<OpId, Set<CommitmentFieldId>> redactions,
     required Set<OpId> voided,
     required List<ProjectedExpense> expenses,
+    required this._requestOps,
+    required this._postedByRequest,
+    required this._postings,
   }) : appliedTips = Set.unmodifiable(appliedTips),
        orderedOps = List.unmodifiable(orderedOps),
        pendingMissingParentOpIds = Set.unmodifiable(pending),
@@ -194,6 +210,9 @@ final class GroupProjection {
   final Map<OpId, Set<CommitmentFieldId>> redactedFields;
   final Set<OpId> voidedOpIds;
   final Map<Pocket, Map<MemberId, List<BalanceLine>>> _lines;
+  final Map<String, SignedLedgerOp> _requestOps;
+  final Map<String, BigInt> _postedByRequest;
+  final Map<Object, _SettlementPosting> _postings;
 
   List<BalanceLine> explainMemberBalance(MemberId member, Pocket pocket) =>
       _lines[pocket]?[member] ?? const [];
@@ -201,43 +220,70 @@ final class GroupProjection {
   List<SuggestedTransfer> simplifyPocketDebts(Pocket pocket) =>
       _minimumTransfers(pocket, netBalancesByPocket[pocket] ?? const {});
 
-  /// The caller has reviewed this transfer and request against the posted
-  /// projection. A posted/equivalent declaration must not be applied twice.
-  RepaymentPreview? previewRepayment(SettlementRecorded record) {
-    final group = genesis?.groupId;
-    if (group == null ||
-        settlements.values.any(
-          (item) =>
-              _settlementKey(group, item.record) ==
-              _settlementKey(group, record),
+  /// Previews a future declaration signed on the current frontier. It must
+  /// use [appliedTips] as parents so all admitted request operations are in
+  /// its causal past. Recompute on a new projection if the frontier moves.
+  RepaymentPreviewResult previewRepayment(
+    SettlementRecorded record, {
+    required String? authorPublicKey,
+    required Set<OpId> causalParents,
+  }) {
+    final root = genesis;
+    if (root == null ||
+        causalParents.length != appliedTips.length ||
+        !appliedTips.containsAll(causalParents) ||
+        authorPublicKey == null ||
+        !_canRecord(
+          (root.payload as GroupCreated).accountingPolicy,
+          record,
+          authorPublicKey == members[record.payerId]?.authorXOnlyPubkeyHex
+              ? record.payerId
+              : authorPublicKey == members[record.payeeId]?.authorXOnlyPubkeyHex
+              ? record.payeeId
+              : null,
+          members.containsKey,
         )) {
-      return null;
+      return RepaymentUnavailable.inadmissible;
+    }
+    final previous = _postings[_settlementKey(root.groupId, record)];
+    final next = _resolveSettlementPosting(
+      record,
+      hasLiveDeclaration: true,
+      disputed: previous?.disputed ?? false,
+      causalRequestIds: [?previous?.requestId, ?record.requestId],
+      requests: _requestOps,
+    );
+    if (next.disputed) return RepaymentUnavailable.disputed;
+    final addsPayment = previous?.posted != true;
+    if (!addsPayment && previous?.requestId == next.requestId) {
+      return RepaymentUnavailable.alreadyPosted;
     }
     final balances = Map<MemberId, BigInt>.of(
-      netBalancesByPocket[record.pocket] ?? const {},
+      netBalancesByPocket[record.pocket] ??
+          {for (final member in members.keys) member: BigInt.zero},
     );
-    for (final (member, delta) in _repaymentDeltas(record)) {
-      balances.update(member, (value) => value + delta, ifAbsent: () => delta);
-    }
-    final requests = Map<String, OpenSettlementRequest>.of(
-      openSettlementRequests,
-    );
-    if (record.requestId case final id?) {
-      final request = requests[id];
-      if (request != null && _matchesRequest(record, request.request)) {
-        final remaining = request.remainingAmount - record.amountDischarged;
-        if (remaining > BigInt.zero) {
-          requests[id] = OpenSettlementRequest._(request.op, remaining);
-        } else {
-          requests.remove(id);
-        }
+    if (addsPayment) {
+      for (final (member, delta) in _repaymentDeltas(record)) {
+        balances.update(member, (value) => value + delta);
       }
+    }
+    final paid = Map<String, BigInt>.of(_postedByRequest);
+    if (previous?.requestId case final id?) {
+      paid.update(id, (value) => value - record.amountDischarged);
+    }
+    if (next.requestId case final id?) {
+      paid.update(
+        id,
+        (value) => value + record.amountDischarged,
+        ifAbsent: () => record.amountDischarged,
+      );
     }
     return RepaymentPreview._(
       record.pocket,
       Map.unmodifiable(balances),
       _minimumTransfers(record.pocket, balances),
-      Map.unmodifiable(requests),
+      Map.unmodifiable(_openRequests(_requestOps, paid, voidedOpIds)),
+      addsPayment: addsPayment,
     );
   }
 
@@ -357,11 +403,12 @@ abstract final class GroupProjector {
         case final SettlementRecorded record:
           final author = membership.authorAt(op);
           if (author != null &&
-              (author == record.payerId || author == record.payeeId) &&
-              membership.at(op, record.payerId) != null &&
-              membership.at(op, record.payeeId) != null &&
-              (created?.accountingPolicy != AccountingPolicy.satsStandardAtT0 ||
-                  record.pocket == Pocket.sats)) {
+              _canRecord(
+                created?.accountingPolicy,
+                record,
+                author,
+                (member) => membership.at(op, member) != null,
+              )) {
             final entry = settlementKeys.putIfAbsent(
               _settlementKey(op.groupId, record),
               () => _Settlement(),
@@ -619,7 +666,8 @@ abstract final class GroupProjector {
 
     final postedByRequest = <String, BigInt>{};
     final settlements = <OpId, ProjectedSettlement>{};
-    for (final binding in settlementKeys.values) {
+    final postings = <Object, _SettlementPosting>{};
+    for (final MapEntry(:key, value: binding) in settlementKeys.entries) {
       final confirmed = binding.isConfirmed(dag);
       final live = binding.declarations
           .where((alias) => confirmed || !binding.removed.contains(alias.opId))
@@ -629,28 +677,24 @@ abstract final class GroupProjector {
       final declaration = settled.op;
       final record = settled.record;
       settlements[declaration.opId] = settled;
-      if (!settled.isPosted) continue;
+      final posting = postings[key] = _resolveSettlementPosting(
+        record,
+        hasLiveDeclaration: live.isNotEmpty,
+        disputed: settled.contestReasonCode != null,
+        causalRequestIds: [
+          for (final alias in live)
+            if (_record(alias).requestId case final id?)
+              if (requests[id] case final request?
+                  when dag.precedes(request.opId, alias))
+                id,
+        ],
+        requests: requests,
+      );
+      if (!posting.posted) continue;
       for (final (member, delta) in _repaymentDeltas(record)) {
         post(declaration, record.pocket, member, delta);
       }
-      final linkedRequests = <String>{};
-      for (final alias in live) {
-        final requestId = _record(alias).requestId;
-        final requestOp = requests[requestId];
-        if (requestId == null ||
-            requestOp == null ||
-            !dag.precedes(requestOp.opId, alias)) {
-          continue;
-        }
-        final request = requestOp.payload as SettlementRequested;
-        if (_matchesRequest(record, request)) {
-          linkedRequests.add(requestId);
-        }
-      }
-      // One economic transfer fulfills at most one request, even if concurrent
-      // declarations attached different request IDs.
-      if (linkedRequests.isNotEmpty) {
-        final requestId = (linkedRequests.toList()..sort()).first;
+      if (posting.requestId case final requestId?) {
         postedByRequest.update(
           requestId,
           (paid) => paid + record.amountDischarged,
@@ -658,16 +702,7 @@ abstract final class GroupProjector {
         );
       }
     }
-    final openRequests = <String, OpenSettlementRequest>{};
-    for (final entry in requests.entries) {
-      final op = entry.value;
-      if (voided.contains(op.opId)) continue;
-      final requested = (op.payload as SettlementRequested).amount;
-      final remaining = requested - (postedByRequest[entry.key] ?? BigInt.zero);
-      if (remaining > BigInt.zero) {
-        openRequests[entry.key] = OpenSettlementRequest._(op, remaining);
-      }
-    }
+    final openRequests = _openRequests(requests, postedByRequest, voided);
     final order = <OpId, int>{
       for (final (index, op) in dag.ordered.indexed) op.opId: index,
     };
@@ -708,6 +743,9 @@ abstract final class GroupProjector {
       redactions: redacted,
       voided: voided,
       expenses: expenses,
+      requestOps: requests,
+      postedByRequest: postedByRequest,
+      postings: postings,
     );
   }
 }
@@ -1095,6 +1133,61 @@ final class _Membership {
 
 SettlementRecorded _record(SignedLedgerOp op) =>
     op.payload as SettlementRecorded;
+
+bool _canRecord(
+  AccountingPolicy? policy,
+  SettlementRecorded record,
+  MemberId? author,
+  bool Function(MemberId) isMember,
+) =>
+    (author == record.payerId || author == record.payeeId) &&
+    isMember(record.payerId) &&
+    isMember(record.payeeId) &&
+    (policy != AccountingPolicy.satsStandardAtT0 ||
+        record.pocket == Pocket.sats);
+
+typedef _SettlementPosting = ({bool disputed, bool posted, String? requestId});
+
+/// Resolves the accounting outcome of an equivalence class. Declaration
+/// admission and the causal cut of each request link are supplied by the caller.
+_SettlementPosting _resolveSettlementPosting(
+  SettlementRecorded record, {
+  required bool hasLiveDeclaration,
+  required bool disputed,
+  required Iterable<String> causalRequestIds,
+  required Map<String, SignedLedgerOp> requests,
+}) {
+  final posted = hasLiveDeclaration && !disputed;
+  String? winner;
+  if (posted) {
+    for (final id in causalRequestIds) {
+      final request = requests[id]?.payload as SettlementRequested?;
+      if (request != null &&
+          _matchesRequest(record, request) &&
+          (winner == null || id.compareTo(winner) < 0)) {
+        winner = id;
+      }
+    }
+  }
+  return (disputed: disputed, posted: posted, requestId: winner);
+}
+
+Map<String, OpenSettlementRequest> _openRequests(
+  Map<String, SignedLedgerOp> requests,
+  Map<String, BigInt> paid,
+  Set<OpId> voided,
+) {
+  final open = <String, OpenSettlementRequest>{};
+  for (final MapEntry(key: id, value: op) in requests.entries) {
+    if (voided.contains(op.opId)) continue;
+    final requested = (op.payload as SettlementRequested).amount;
+    final remaining = requested - (paid[id] ?? BigInt.zero);
+    if (remaining > BigInt.zero) {
+      open[id] = OpenSettlementRequest._(op, remaining);
+    }
+  }
+  return open;
+}
 
 List<(MemberId, BigInt)> _repaymentDeltas(SettlementRecorded record) => [
   (record.payerId, record.amountDischarged),

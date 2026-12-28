@@ -105,6 +105,23 @@ final class StoredLedgerOp {
   Map<CommitmentFieldId, FieldOpening> get openings => entry.openings;
 }
 
+enum LedgerAppendDecision { allow, reject }
+
+/// Checks the journal under the writer lock, even for known cores receiving
+/// new openings. Rejecting or throwing leaves the journal unchanged.
+typedef LedgerAppendValidator = LedgerAppendDecision Function(
+  Iterable<SignedLedgerOp> current,
+);
+
+void _validateAppend(
+  LedgerAppendValidator? validate,
+  Iterable<SignedLedgerOp> current,
+) {
+  if (validate?.call(current) == LedgerAppendDecision.reject) {
+    throw StateError('Ledger append rejected');
+  }
+}
+
 abstract interface class GroupLedgerStore {
   String get instanceUuid;
   Future<void> close();
@@ -114,7 +131,7 @@ abstract interface class GroupLedgerStore {
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings,
-    void Function(Iterable<SignedLedgerOp> current)? validate,
+    LedgerAppendValidator? validate,
   });
   Future<void> merge(Iterable<LedgerOpEntry> entries);
   Future<List<StoredLedgerOp>> readOps(
@@ -190,7 +207,7 @@ final class LedgerRepository implements GroupLedgerStore {
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
-    void Function(Iterable<SignedLedgerOp> current)? validate,
+    LedgerAppendValidator? validate,
   }) => _merge([LedgerOpEntry(op, openings: openings)], validate: validate);
 
   @override
@@ -198,7 +215,7 @@ final class LedgerRepository implements GroupLedgerStore {
 
   Future<void> _merge(
     Iterable<LedgerOpEntry> entries, {
-    void Function(Iterable<SignedLedgerOp> current)? validate,
+    LedgerAppendValidator? validate,
   }) async {
     final byGroup = <GroupId, List<LedgerOpEntry>>{};
     for (final entry in entries.toList()) {
@@ -216,7 +233,7 @@ final class LedgerRepository implements GroupLedgerStore {
     await _sql.transaction(() async {
       for (final group in byGroup.entries) {
         final existing = await readOps(group.key);
-        validate?.call(existing.map((stored) => stored.op));
+        _validateAppend(validate, existing.map((stored) => stored.op));
         final known = {for (final stored in existing) stored.op.opId: stored};
         final arriving = <OpId, SignedLedgerOp>{};
         final newOpenings = <OpId, Map<CommitmentFieldId, FieldOpening>>{};

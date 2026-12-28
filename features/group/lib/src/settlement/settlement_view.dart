@@ -325,8 +325,9 @@ extension _SettlementView on _GroupScreenState {
   }
 
   Widget _pendingRepaymentNotice(BuildContext context) => _RepaymentBanner(
-    owner: workspace.pendingRepayment,
+    workspace: workspace,
     currentGroup: _group,
+    projection: _data?.projection,
     onReview: (pending) => _reviewPendingRepayment(context, pending),
   );
 
@@ -541,12 +542,15 @@ extension _SettlementView on _GroupScreenState {
 
 class _RepaymentBanner extends StatefulWidget {
   const _RepaymentBanner({
-    required this.owner,
+    required this.workspace,
     required this.currentGroup,
+    required this.projection,
     required this.onReview,
   });
-  final PendingRepaymentOwner owner;
+  final GroupWorkspace workspace;
+  PendingRepaymentOwner get owner => workspace.pendingRepayment;
   final GroupId? currentGroup;
+  final GroupProjection? projection;
   final ValueChanged<PendingRepayment> onReview;
 
   @override
@@ -570,6 +574,18 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
         final t = _l10n(context);
         final awaiting = pending.status == PendingRepaymentStatus.waiting;
         final writing = pending.status == PendingRepaymentStatus.writing;
+        final outcome = switch ((widget.currentGroup, widget.projection)) {
+          (final group?, final projection?) =>
+            widget.workspace.repaymentPreviewResult(group, projection),
+          _ => RepaymentUnavailable.noDraft,
+        };
+        final postingStatus = switch (outcome) {
+          RepaymentUnavailable.alreadyPosted ||
+          RepaymentPreview(addsPayment: false) => t.repaymentRecorded,
+          RepaymentUnavailable.disputed => t.verificationContested,
+          RepaymentUnavailable.inadmissible => t.settlementChangedError,
+          _ => null,
+        };
         if (awaiting && widget.owner.takeAnnouncement(pending)) {
           _announcing = pending;
         }
@@ -588,9 +604,11 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
             PendingRepaymentStatus.writing => t.pendingRepaymentWriting,
             PendingRepaymentStatus.needsReview => t.settlementChangedError,
             PendingRepaymentStatus.failed => t.settlementSaveError,
-            _ => t.pendingRepaymentWaiting,
+            _ => postingStatus ?? t.pendingRepaymentWaiting,
           },
-          spokenStatus: awaiting ? t.pendingRepaymentUnposted : null,
+          spokenStatus: awaiting && postingStatus == null
+              ? t.pendingRepaymentUnposted
+              : null,
           group: pending.group != widget.currentGroup
               ? pending.groupTitle
               : null,

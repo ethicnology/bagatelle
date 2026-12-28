@@ -91,7 +91,7 @@ final class GroupWorkspace {
     () => projection.simplifyPocketDebts(pocket),
   );
 
-  RepaymentPreview? repaymentPreview(
+  RepaymentPreviewResult repaymentPreviewResult(
     GroupId group,
     GroupProjection projection,
   ) {
@@ -100,17 +100,35 @@ final class GroupWorkspace {
         draft.group != group ||
         (draft.status != PendingRepaymentStatus.waiting &&
             draft.status != PendingRepaymentStatus.writing)) {
-      return null;
+      return RepaymentUnavailable.noDraft;
     }
+    final result = projection.previewRepayment(
+      draft.record,
+      authorPublicKey: draft._authorPublicKey,
+      causalParents: projection.appliedTips,
+    );
+    if (result is! RepaymentPreview) return result;
     try {
       checkSettlement(projection, draft.expectation);
-      return projection.previewRepayment(draft.record);
+      return result;
     } on SettlementDebtChanged {
-      return null;
+      return result.addsPayment
+          ? RepaymentUnavailable.inadmissible
+          : RepaymentUnavailable.alreadyPosted;
     } on SettlementRequestChanged {
-      return null;
+      return result.addsPayment
+          ? RepaymentUnavailable.inadmissible
+          : RepaymentUnavailable.alreadyPosted;
     }
   }
+
+  RepaymentPreview? repaymentPreview(
+    GroupId group,
+    GroupProjection projection,
+  ) => switch (repaymentPreviewResult(group, projection)) {
+    final RepaymentPreview preview => preview,
+    RepaymentUnavailable() => null,
+  };
 
   List<SuggestedTransfer> offeredTransfers(
     GroupId group,
@@ -1005,6 +1023,7 @@ final class GroupWorkspace {
                     )) {
                   throw const PendingRepaymentBlocksRequest();
                 }
+                return LedgerAppendDecision.allow;
               },
       );
       if (notify) _localWriteChanged(group);

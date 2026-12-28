@@ -24,6 +24,7 @@ final class PendingRepayment {
   final MemberId actor;
   final SettlementExpectation expectation;
   final SettlementRecorded record;
+  String? _authorPublicKey;
   final FieldOpening? opening;
   final String? privateReference;
   PendingRepaymentStatus _status = PendingRepaymentStatus.waiting;
@@ -119,6 +120,10 @@ final class PendingRepaymentOwner {
               : draft.record.payerId];
       final latest = await _workspace.project(draft.group);
       _workspace.checkSettlement(latest, draft.expectation);
+      draft._authorPublicKey = await _workspace.memberPublicKey(
+        draft.group,
+        draft.actor,
+      );
       if (_closed || (replacing != null && !identical(_active, replacing))) {
         return false;
       }
@@ -175,17 +180,19 @@ final class PendingRepaymentOwner {
       // was lost after persistence. Never sign another operation in that case.
       op = await _workspace._serial(() async {
         final projection = await _workspace.project(draft.group);
-        if (projection.orderedOps
-                .where(
-                  (op) =>
-                      op.payload is SettlementRecorded &&
-                      (op.payload as SettlementRecorded).settlementId ==
-                          draft.record.settlementId,
-                )
-                .firstOrNull
-            case final posted?) {
-          return posted;
+        final expected = LedgerOpCodec.encodePayloadForSigning(draft.record);
+        var conflictingId = false;
+        for (final candidate in projection.orderedOps) {
+          if (candidate.payload case final SettlementRecorded record
+              when record.settlementId == draft.record.settlementId) {
+            if (candidate.authorXOnlyPubkeyHex == draft._authorPublicKey &&
+                LedgerOpCodec.encodePayloadForSigning(record) == expected) {
+              return candidate;
+            }
+            conflictingId = true;
+          }
         }
+        if (conflictingId) throw const SettlementRequestChanged();
         final member = await _workspace.currentMember(draft.group);
         if (member != draft.actor) throw const SettlementRequestChanged();
         return _workspace._append(
