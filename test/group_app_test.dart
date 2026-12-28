@@ -116,6 +116,16 @@ Future<void> _tap(
   }
 }
 
+Future<void> _tapInSheet(WidgetTester tester, String text) async {
+  final list = find.byType(ListView).last;
+  await tester.scrollUntilVisible(
+    find.descendant(of: list, matching: find.text(text)),
+    120,
+    scrollable: find.descendant(of: list, matching: find.byType(Scrollable)),
+  );
+  await _tap(tester, find.descendant(of: list, matching: find.text(text)));
+}
+
 Future<void> _close(WidgetTester tester, AppDependencies dependencies) async {
   var finished = false;
   final disposed = dependencies.dispose().whenComplete(() => finished = true);
@@ -458,7 +468,9 @@ void main() {
       );
       await _tap(tester, find.text('Voyage'));
       await _tap(tester, find.text('Train'));
-      await _tap(tester, find.text('Supprimer'));
+      await _awaitWidget(tester, find.text('Détail de la dépense'));
+      await _tapInSheet(tester, 'Plus d’options');
+      await _tapInSheet(tester, 'Supprimer');
       await _tap(tester, find.text('Supprimer la dépense'));
       expect(find.text('Annuler'), findsOneWidget);
       await tester.pump(const Duration(seconds: 4));
@@ -551,10 +563,19 @@ void main() {
       );
       await _tap(tester, find.text('Historique'));
       await _tap(tester, find.text('Soldes'));
-      Future<void> check(String amount, String message) async {
-        await _tap(tester, find.textContaining('Alice → Bob · $amount'));
+      await _tap(tester, find.text('Voir l’historique (2)'));
+      Future<void> check(int amount, String message) async {
+        await _tap(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is KitAmountRow &&
+                widget.title == 'Toi → Bob' &&
+                widget.amount.exactUnits == BigInt.from(amount),
+          ),
+        );
         await _awaitWidget(tester, find.text('Règlement'));
-        expect(find.text(message), findsOneWidget);
+        expect(find.text(message).hitTestable(), findsOneWidget);
         expect(find.text('Confirmer réception'), findsNothing);
         expect(find.text('Contester'), findsNothing);
         expect(find.text('Retirer'), findsNothing);
@@ -562,9 +583,9 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await check('1,00', 'Retiré');
-      await check('2,00', 'Réception confirmée');
-      await check('3,00', 'À retirer puis recréer avec preuve');
+      await check(100, 'Retiré');
+      await check(200, 'Réception confirmée');
+      await check(300, 'À retirer puis recréer avec preuve');
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
@@ -698,13 +719,10 @@ void main() {
       await _tap(tester, find.text('Soldes après annulation'));
       await _tap(tester, find.text('Soldes'));
       expect(find.text('Rien à régler'), findsNothing);
-      final transfer = tester.widget<KitSettlementActionCard>(
-        find.byType(KitSettlementActionCard),
+      final transfer = tester.widget<KitAmountRow>(
+        find.widgetWithText(KitAmountRow, 'Tu dois à Bob'),
       );
-      expect(
-        (transfer.from, transfer.to, transfer.amount.raw),
-        ('Alice', 'Bob', '3,00'),
-      );
+      expect((transfer.title, transfer.amount.raw), ('Tu dois à Bob', '3,00'));
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
@@ -725,12 +743,10 @@ void main() {
         ),
       );
       await _awaitWidget(tester, find.byType(KitStaySummaryStrip));
-      final otherPocket = find.bySemanticsLabel('Tu dois aussi 2 300 sats');
+      final otherPocket = find.bySemanticsLabel('Bitcoin · Tu dois 2 300 sats');
+      expect(otherPocket, findsOneWidget);
       expect(
-        find.descendant(
-          of: otherPocket,
-          matching: find.byType(KitSatoshiGlyph),
-        ),
+        find.textContaining(RegExp(r'Bitcoin · Tu dois 2\s300\ssats')),
         findsOneWidget,
       );
       expect(find.byType(KitBitcoinGlyph), findsNothing);
@@ -1214,7 +1230,17 @@ void main() {
         await _tap(tester, find.text('Enregistrer'), settle: false);
         await _awaitDismissal(tester, keypad);
         await _tap(tester, find.text('Pizzas et boissons'));
-        expect(find.text('Modifié par Camille'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Modifié par toi'),
+          160,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.text('Modifié par toi').hitTestable(), findsOneWidget);
         await _tap(tester, find.text('Dupliquer'));
         await _awaitWidget(tester, find.bySemanticsLabel('Date : Aujourd’hui'));
         await _tap(tester, find.text('Ajouter'), settle: false);
@@ -1226,6 +1252,7 @@ void main() {
           hasLength(1),
         );
         final filter = find.byType(KitExpenseFilterBar);
+        await _tap(tester, find.bySemanticsLabel('Rechercher et filtrer'));
         await _awaitWidget(tester, filter);
         await _tap(tester, find.text('Rechercher'));
         await tester.enterText(find.byType(EditableText).first, 'Introuvable');
@@ -1238,8 +1265,15 @@ void main() {
         await _awaitWidget(tester, find.text('Aucun résultat'));
         tester.widget<KitExpenseFilterBar>(filter).onClearCategory!();
         await tester.pumpAndSettle();
-        expect(find.text('Total du groupe'), findsOneWidget);
-        expect(find.text('Ma part'), findsOneWidget);
+        await _tap(tester, find.byType(KitStaySummaryStrip));
+        expect(
+          find.textContaining('Total du groupe', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Ma part', findRichText: true),
+          findsOneWidget,
+        );
         expect((await deps.workspace.names(group)).values, contains('Lucas'));
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -1292,6 +1326,7 @@ void main() {
         );
         await _tap(tester, find.text('Remboursements'));
         await _tap(tester, find.text('Soldes'));
+        await _tap(tester, find.text('Tu dois à Camille'));
         await _tap(tester, find.text('Marquer comme payé'), settle: false);
         await _awaitWidget(tester, find.text('Remboursement enregistré'));
         expect(find.byType(KitSettlementRecordSheet), findsNothing);
@@ -1386,13 +1421,12 @@ void main() {
       await _awaitWidget(tester, find.text('1 cup coffee'));
       final before = (await deps.ledger.project(group)).netBalancesByPocket;
       await _tap(tester, find.text('Soldes'));
-      await _tap(
-        tester,
-        find.bySemanticsLabel(RegExp(r'Alex.*euros.*Pourquoi')).first,
-      );
+      await _tap(tester, find.bySemanticsLabel('Voir les soldes en euros'));
+      await _tap(tester, find.text('Pourquoi ce montant ?'));
       await _awaitWidget(tester, find.text('Pourquoi ce montant ?'));
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      await _tap(tester, find.text('Sam te doit'));
       await _tap(tester, find.text('Demander'));
       await _awaitWidget(
         tester,
@@ -1406,6 +1440,7 @@ void main() {
       );
       Finder fiatAction(String label) =>
           find.descendant(of: fiatTransfer, matching: find.text(label));
+      await _tap(tester, find.text('Sam te doit'));
       expect(fiatAction("J'ai payé"), findsNothing);
       await _tap(tester, fiatAction('Détails / Bitcoin'));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
@@ -1441,6 +1476,7 @@ void main() {
         ),
       );
       await _tap(tester, find.text('Soldes'));
+      await _tap(tester, find.text('Tu dois à Alex'));
       await _tap(tester, fiatAction('Détails / Bitcoin'));
       expect(recordAction("J'ai payé"), findsWidgets);
       expect(recordAction("J'ai reçu"), findsNothing);
@@ -1499,9 +1535,11 @@ void main() {
       await _awaitWidget(tester, find.text('Sauvegarde .bagatelle exportée.'));
       expect(io.backup, isNotNull);
       await _tap(tester, find.text('Dépenses'));
-      await _tap(tester, find.bySemanticsLabel('euros').first);
+      await _tap(tester, find.bySemanticsLabel('Voir les dépenses en euros'));
       await _tap(tester, find.text('Train'));
-      await _tap(tester, find.text('Supprimer'));
+      await _awaitWidget(tester, find.text('Détail de la dépense'));
+      await _tapInSheet(tester, 'Plus d’options');
+      await _tapInSheet(tester, 'Supprimer');
       await _tap(tester, find.text('Supprimer la dépense'));
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await tester.drag(find.byType(ListView).last, const Offset(0, -300));
