@@ -1491,7 +1491,7 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
       await _tap(tester, find.text('Terminer la saisie'));
       await _tap(tester, find.text('Pour 2'));
-      expect(find.text('Options & Répartition'), findsOneWidget);
+      expect(find.widgetWithText(KitSheetHeader, 'Répartition'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsOneWidget);
       expect(find.text('‹'), findsOneWidget);
       final entryClose = find.descendant(
