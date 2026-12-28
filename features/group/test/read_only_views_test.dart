@@ -643,6 +643,22 @@ void main() {
           );
           await _awaitWidget(tester, updated);
           expect(find.text('Rappel copié.'), findsNothing);
+          final activeDraft = trip.workspace.pendingRepayment.active!;
+          expect(activeDraft.status, PendingRepaymentStatus.waiting);
+          final liveProjection = await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          );
+          expect(
+            trip.workspace.repaymentPreviewResult(trip.group, liveProjection),
+            isA<RepaymentPreview>(),
+          );
+          final banner = tester.widget<KitPendingRepaymentBanner>(
+            find.byType(KitPendingRepaymentBanner),
+          );
+          expect(banner.status, 'En attente');
+          expect(banner.remaining, isNotNull);
+          expect(banner.action, isNull);
           await _capture('existing-reminder-pending-$tag');
           await _tap(tester, copy);
           await _awaitWidget(tester, find.text('Rappel copié.'));
