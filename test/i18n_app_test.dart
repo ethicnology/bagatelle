@@ -291,6 +291,7 @@ void main() {
       await _awaitWidget(tester, find.text('Coffee'));
 
       await _tap(tester, find.text('Balances'));
+      await _tap(tester, find.text('Sam owes you'));
       await _tap(tester, find.text('Details / Bitcoin'));
       final settlement = tester.widget<KitSettlementRecordSheet>(
         find.byType(KitSettlementRecordSheet),
