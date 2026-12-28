@@ -82,6 +82,12 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get continueAction => 'Continue';
 
   @override
+  String get joinRequestAuthorized => 'Place authorized';
+
+  @override
+  String get joinRequestClaim => 'Claim my place';
+
+  @override
   String get joinRequestReady => 'Request ready to send';
 
   @override

@@ -279,6 +279,7 @@ extension _Onboarding on _GroupScreenState {
         pending.name,
         pending.text,
         restored: pending.unconfirmed,
+        addExpenseAfter: addExpenseAfter,
       );
       return;
     }
@@ -304,32 +305,7 @@ extension _Onboarding on _GroupScreenState {
     );
     if (!mounted || _group != group) return;
     if (selected case final MemberId member) {
-      try {
-        await workspace.claim(group, member);
-        await _refresh();
-        final openAfter = addExpenseAfter;
-        if (openAfter && context.mounted) {
-          if (_data case final latest? when latest.me != null) {
-            await _expenseSheet(context, latest);
-          }
-        } else if (context.mounted) {
-          final lt = _l10n(context);
-          _feedback(
-            lt.identityConfirmed,
-            actionLabel: lt.addExpenseButton,
-            onAction: () {
-              _feedback(null);
-              if (context.mounted) {
-                if (_data case final latest? when latest.me != null) {
-                  unawaited(_expenseSheet(context, latest));
-                }
-              }
-            },
-          );
-        }
-      } on Object {
-        _feedback(_t.seatUnavailable);
-      }
+      await _claimChosenIdentity(context, group, member, addExpenseAfter);
     } else if (selected == 'new') {
       if (!context.mounted) return;
       final lt = _l10n(context);
@@ -343,9 +319,50 @@ extension _Onboarding on _GroupScreenState {
       await _act(() async {
         final request = await workspace.requestNamedSlot(group, name);
         if (context.mounted && _group == group) {
-          await _namedSlotSheet(context, data, name.trim(), request);
+          await _namedSlotSheet(
+            context,
+            data,
+            name.trim(),
+            request,
+            addExpenseAfter: addExpenseAfter,
+          );
         }
       });
+    }
+  }
+
+  Future<void> _claimChosenIdentity(
+    BuildContext context,
+    GroupId group,
+    MemberId member,
+    bool addExpenseAfter,
+  ) async {
+    if (!context.mounted || _group != group) return;
+    try {
+      await workspace.claim(group, member);
+      await _refresh();
+      final openAfter = addExpenseAfter;
+      if (openAfter && context.mounted) {
+        if (_data case final latest? when latest.me != null) {
+          await _expenseSheet(context, latest);
+        }
+      } else if (context.mounted) {
+        final lt = _l10n(context);
+        _feedback(
+          lt.identityConfirmed,
+          actionLabel: lt.addExpenseButton,
+          onAction: () {
+            _feedback(null);
+            if (context.mounted) {
+              if (_data case final latest? when latest.me != null) {
+                unawaited(_expenseSheet(context, latest));
+              }
+            }
+          },
+        );
+      }
+    } on Object {
+      _feedback(_t.seatUnavailable);
     }
   }
 
@@ -355,11 +372,25 @@ extension _Onboarding on _GroupScreenState {
     String name,
     String request, {
     bool restored = false,
+    required bool addExpenseAfter,
   }) async {
     var waiting = restored;
     var sharing = false;
     String? feedback;
-    await _protectedInviteSheet<void>(
+    final group = data.local.groupId;
+    final changes = workspace.changes.where((id) => id == group);
+    Future<MemberId?> authorizedMember() async {
+      final pending = await workspace.pendingNamedSlot(group);
+      if (pending == null || pending.text != request) return null;
+      final projection = await workspace.project(group);
+      final binding = projection.members[pending.member]?.authorXOnlyPubkeyHex;
+      if (binding == null ||
+          binding != await workspace.memberPublicKey(group, pending.member))
+        return null;
+      return pending.member;
+    }
+
+    final selected = await _protectedInviteSheet<MemberId>(
       context,
       (sheet) => StatefulBuilder(
         builder: (sheet, update) {
@@ -368,7 +399,6 @@ extension _Onboarding on _GroupScreenState {
           void close() => Navigator.pop(sheet);
           Future<void> send(BuildContext button) async {
             if (sharing) return;
-            final group = data.local.groupId;
             final origin = _shareOrigin(button);
             update(() => sharing = true);
             try {
@@ -395,80 +425,117 @@ extension _Onboarding on _GroupScreenState {
             }
           }
 
-          return SizedBox(
-            height: MediaQuery.sizeOf(sheet).height * .88,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                KitSheetHeader(
-                  title: waiting ? t.joinRequestWaiting : t.joinRequestReady,
-                  onBack: close,
-                  onDismiss: close,
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      Text(data.local.localTitle, style: type.caption),
-                      const SizedBox(height: 12),
-                      Text(
-                        waiting
-                            ? t.joinRequestNeedsCreator(name)
-                            : t.joinRequestPrepared(name),
-                        style: type.style(20, weight: 800),
-                      ),
-                      const SizedBox(height: 12),
-                      if (waiting)
-                        Text(t.joinRequestReceiptUnknown, style: type.caption),
-                      Text(t.joinRequestReadOnly, style: type.caption),
-                      if (feedback case final message?)
-                        Semantics(liveRegion: true, child: Text(message)),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          return StreamBuilder<GroupId>(
+            stream: changes,
+            builder: (sheet, _) => FutureBuilder<MemberId?>(
+              future: authorizedMember(),
+              builder: (_, authorization) {
+                final authorized = authorization.data;
+                return SizedBox(
+                  height: MediaQuery.sizeOf(sheet).height * .88,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      KitTextControl(
-                        t.joinRequestCopy,
-                        secondary: true,
-                        onTap: () async {
-                          try {
-                            await io.copySensitive(request);
-                            if (sheet.mounted) {
-                              update(() => feedback = t.joinRequestCopied);
-                            }
-                          } on Object {
-                            if (sheet.mounted) {
-                              update(() => feedback = t.actionFailed);
-                            }
-                          }
-                        },
+                      KitSheetHeader(
+                        title: authorized != null
+                            ? t.joinRequestAuthorized
+                            : waiting
+                            ? t.joinRequestWaiting
+                            : t.joinRequestReady,
+                        onBack: close,
+                        onDismiss: close,
                       ),
-                      const SizedBox(height: 8),
-                      Builder(
-                        builder: (button) => KitTextControl(
-                          waiting ? t.joinRequestResend : t.joinRequestSend,
-                          primary: true,
-                          onTap: sharing ? null : () => unawaited(send(button)),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            Text(data.local.localTitle, style: type.caption),
+                            const SizedBox(height: 12),
+                            Text(
+                              authorized != null
+                                  ? t.joinRequestAuthorized
+                                  : waiting
+                                  ? t.joinRequestNeedsCreator(name)
+                                  : t.joinRequestPrepared(name),
+                              style: type.style(20, weight: 800),
+                            ),
+                            const SizedBox(height: 12),
+                            if (waiting && authorized == null)
+                              Text(
+                                t.joinRequestReceiptUnknown,
+                                style: type.caption,
+                              ),
+                            Text(t.joinRequestReadOnly, style: type.caption),
+                            if (feedback case final message?)
+                              Semantics(liveRegion: true, child: Text(message)),
+                          ],
                         ),
                       ),
-                      if (waiting)
-                        KitTextControl(
-                          KitTheme.stringsOf(sheet).close,
-                          onTap: close,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (authorized != null)
+                              KitTextControl(
+                                t.joinRequestClaim,
+                                primary: true,
+                                onTap: () => Navigator.pop(sheet, authorized),
+                              )
+                            else ...[
+                              KitTextControl(
+                                t.joinRequestCopy,
+                                secondary: true,
+                                onTap: () async {
+                                  try {
+                                    await io.copySensitive(request);
+                                    if (sheet.mounted) {
+                                      update(
+                                        () => feedback = t.joinRequestCopied,
+                                      );
+                                    }
+                                  } on Object {
+                                    if (sheet.mounted) {
+                                      update(() => feedback = t.actionFailed);
+                                    }
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              Builder(
+                                builder: (button) => KitTextControl(
+                                  waiting
+                                      ? t.joinRequestResend
+                                      : t.joinRequestSend,
+                                  primary: true,
+                                  onTap: sharing
+                                      ? null
+                                      : () => unawaited(send(button)),
+                                ),
+                              ),
+                            ],
+                            if (waiting || authorized != null)
+                              KitTextControl(
+                                KitTheme.stringsOf(sheet).close,
+                                onTap: close,
+                              ),
+                          ],
                         ),
+                      ),
                     ],
                   ),
-                ),
-              ],
+                );
+              },
             ),
           );
         },
       ),
     );
+    if (selected != null &&
+        await authorizedMember() == selected &&
+        context.mounted) {
+      await _claimChosenIdentity(context, group, selected, addExpenseAfter);
+    }
   }
 
   Map<MemberId, String> _openIdentities(_GroupData data) => {

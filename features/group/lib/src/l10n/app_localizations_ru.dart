@@ -81,6 +81,12 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get continueAction => 'Продолжить';
 
   @override
+  String get joinRequestAuthorized => 'Место подтверждено';
+
+  @override
+  String get joinRequestClaim => 'Занять место';
+
+  @override
   String get joinRequestReady => 'Запрос готов к отправке';
 
   @override

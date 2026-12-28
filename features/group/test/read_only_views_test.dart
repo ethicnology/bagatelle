@@ -3450,16 +3450,17 @@ void main() {
             publicKey,
             displayName: saved.name,
           );
-          await guest.workspace.ledger.merge(
-            (await author.workspace.ledger.readOps(author.group))
-                .map((row) => row.entry),
-          );
+          final backup = await author.workspace.exportBackup(author.group);
+          await guest.workspace.importBackup(guest.group, backup.bytes);
         }());
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        await _tap(tester, find.text('Qui êtes-vous ?'));
-        await _awaitWidget(tester, find.text('Inès').hitTestable());
-        await _tap(tester, find.text('Inès'));
+        final claim = find.text('Prendre ma place');
+        await _awaitWidget(tester, claim.hitTestable());
+        expect(
+          await _drive(tester, guest.workspace.currentMember(guest.group)),
+          isNull,
+        );
+        await _capture('join-authorized');
+        await _tap(tester, claim);
         await _awaitWidget(tester, find.text('Identité confirmée.'));
         expect(
           await _drive(tester, guest.workspace.currentMember(guest.group)),

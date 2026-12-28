@@ -89,6 +89,8 @@
   "@continueAction": {
     "description": "User-facing message: continueAction."
   },
+  "joinRequestAuthorized": "Place authorized",
+  "joinRequestClaim": "Claim my place",
   "joinRequestReady": "Request ready to send",
   "joinRequestWaiting": "Awaiting authorization",
   "joinRequestPrepared": "{name}, your request is ready.",

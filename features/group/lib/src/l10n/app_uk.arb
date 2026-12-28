@@ -23,6 +23,8 @@
   "addMyNameButton": "+ Додати моє ім’я",
   "yourFirstName": "Ваше ім’я",
   "continueAction": "Продовжити",
+  "joinRequestAuthorized": "Місце підтверджено",
+  "joinRequestClaim": "Зайняти місце",
   "joinRequestReady": "Запит готовий до надсилання",
   "joinRequestWaiting": "Очікування дозволу",
   "joinRequestPrepared": "{name}, твій запит готовий.",

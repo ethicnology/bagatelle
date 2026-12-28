@@ -23,6 +23,8 @@
   "addMyNameButton": "+ Ավելացնել իմ անունը",
   "yourFirstName": "Ձեր անունը",
   "continueAction": "Շարունակել",
+  "joinRequestAuthorized": "Տեղը թույլատրված է",
+  "joinRequestClaim": "Զբաղեցնել իմ տեղը",
   "joinRequestReady": "Հարցումը պատրաստ է ուղարկելու",
   "joinRequestWaiting": "Սպասում է թույլտվության",
   "joinRequestPrepared": "{name}, հարցումդ պատրաստ է։",

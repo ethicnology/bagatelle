@@ -244,6 +244,18 @@ abstract class BagatelleLocalizations {
   /// **'Continue'**
   String get continueAction;
 
+  /// No description provided for @joinRequestAuthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Place authorized'**
+  String get joinRequestAuthorized;
+
+  /// No description provided for @joinRequestClaim.
+  ///
+  /// In en, this message translates to:
+  /// **'Claim my place'**
+  String get joinRequestClaim;
+
   /// No description provided for @joinRequestReady.
   ///
   /// In en, this message translates to:

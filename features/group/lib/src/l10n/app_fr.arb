@@ -23,6 +23,8 @@
   "addMyNameButton": "+ Ajouter mon prénom",
   "yourFirstName": "Ton prénom",
   "continueAction": "Continuer",
+  "joinRequestAuthorized": "Place autorisée",
+  "joinRequestClaim": "Prendre ma place",
   "joinRequestReady": "Demande à envoyer",
   "joinRequestWaiting": "En attente d’autorisation",
   "joinRequestPrepared": "{name}, ta demande est prête.",

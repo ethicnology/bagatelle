@@ -23,6 +23,8 @@
   "addMyNameButton": "+ Добавить моё имя",
   "yourFirstName": "Ваше имя",
   "continueAction": "Продолжить",
+  "joinRequestAuthorized": "Место подтверждено",
+  "joinRequestClaim": "Занять место",
   "joinRequestReady": "Запрос готов к отправке",
   "joinRequestWaiting": "Ожидается разрешение",
   "joinRequestPrepared": "{name}, запрос готов.",

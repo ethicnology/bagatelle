@@ -82,6 +82,12 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get continueAction => 'Շարունակել';
 
   @override
+  String get joinRequestAuthorized => 'Տեղը թույլատրված է';
+
+  @override
+  String get joinRequestClaim => 'Զբաղեցնել իմ տեղը';
+
+  @override
   String get joinRequestReady => 'Հարցումը պատրաստ է ուղարկելու';
 
   @override
