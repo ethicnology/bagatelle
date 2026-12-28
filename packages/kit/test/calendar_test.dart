@@ -5,6 +5,43 @@ import 'package:kit/kit.dart';
 import 'fixtures.dart';
 
 void main() {
+  testWidgets('a narrow calendar keeps seven 48dp columns reachable', (
+    tester,
+  ) async {
+    final selected = <DateTime>[];
+    await pumpKit(
+      tester,
+      KitCalendarPickerSheet(
+        initialDate: DateTime(2026, 6, 1),
+        today: DateTime(2026, 6, 13),
+        onSelect: selected.add,
+        onDismiss: () {},
+      ),
+      size: const Size(320, 640),
+    );
+    final sunday = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics && widget.properties.label == '7 juin 2026',
+    );
+    final days = find.byWidgetPredicate(
+      (widget) =>
+          widget is SingleChildScrollView &&
+          widget.scrollDirection == Axis.horizontal,
+    );
+    expect(find.text('1er'), findsOneWidget);
+    expect(
+      find.textContaining('Fais défiler pour voir tous les jours'),
+      findsOneWidget,
+    );
+    expect(sunday.hitTestable(), findsNothing);
+    await tester.drag(days, const Offset(-80, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(sunday).width, 48);
+    expect(tester.getSize(sunday).height, 48);
+    await tester.tap(sunday);
+    expect(selected, [DateTime(2026, 6, 7)]);
+  });
+
   test('full dates use the month form used in sentences', () {
     expect(
       const KitStrings.fr().formatCalendarDayLabel(13, 6, 2026),

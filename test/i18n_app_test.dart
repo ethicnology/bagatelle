@@ -211,8 +211,10 @@ void main() {
           // Open Calendar picker sheet from keypad
           await _tap(tester, find.text(spec.today));
           await _awaitWidget(tester, find.byType(KitCalendarPickerSheet));
-          await tester.tap(find.bySemanticsLabel(kitStrings.close).last);
-          await tester.pumpAndSettle();
+          await _tap(tester, find.bySemanticsLabel(kitStrings.back));
+          expect(find.byType(KitCalendarPickerSheet), findsNothing);
+          await _tap(tester, find.bySemanticsLabel(kitStrings.close).last);
+          expect(find.byType(KitKineticKeypadSheet), findsNothing);
 
           expect(tester.takeException(), isNull);
         } finally {
@@ -251,15 +253,19 @@ void main() {
       final keypad = find.byType(KitKineticKeypadSheet);
       await tester.enterText(find.byType(EditableText).first, 'Coffee');
       await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _tap(
+        tester,
+        find.byKey(const ValueKey('kit-mobile-amount-control')),
+      );
       await _tap(tester, find.descendant(of: keypad, matching: find.text('5')));
       await _tap(
         tester,
         find.descendant(of: keypad, matching: find.text('000')),
       );
 
-      Finder options() => find
-          .descendant(of: keypad, matching: find.textContaining(' ›'))
-          .first;
+      await _tap(tester, find.text('Finish'));
+      Finder options() =>
+          find.descendant(of: keypad, matching: find.text('For 2'));
       Finder shareField(String member) => find.descendant(
         of: find.byKey(ValueKey('kit-split-row-$member')),
         matching: find.byType(EditableText),

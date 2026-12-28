@@ -1169,8 +1169,9 @@ void main() {
             policy: AccountingPolicy.twoPocketFiatPreserved,
           ),
         ))!;
-        await tester.binding.setSurfaceSize(const Size(390, 844));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         await tester.pumpWidget(
           BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
         );
@@ -1178,18 +1179,24 @@ void main() {
         await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
         await tester.enterText(find.byType(EditableText).first, 'Pizzas');
         await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('kit-mobile-amount-control')),
+        );
         await _tap(tester, find.text('4'));
         await _tap(tester, find.text('2'));
+        await _tap(tester, find.text('Terminer'));
         await _tap(
           tester,
           find.descendant(
             of: find.byType(KitKineticKeypadSheet),
-            matching: find.text('Resto / Bar'),
+            matching: find.bySemanticsLabel('Catégorie : Général'),
           ),
         );
+        await _tap(tester, find.text('Resto / Bar'));
         await _tap(tester, find.bySemanticsLabel('Date : Aujourd’hui'));
         await _tap(tester, find.text('22'));
-        await _tap(tester, find.textContaining('Pour tous ›'));
+        await _tap(tester, find.text('Pour 2'));
         await _tap(tester, find.text('En parts'));
         await _tap(tester, find.bySemanticsLabel('Ajouter une part à Camille'));
         final keypad = find.byType(KitKineticKeypadSheet);
@@ -1209,7 +1216,7 @@ void main() {
         expect(after.amount.raw, before.amount.raw);
         expect(after.titleController.text, 'Pizzas');
         expect(after.category, KitCategoryKind.food);
-        expect(after.dateLabel, '22/12/2026');
+        expect(after.dateLabel, '22 décembre 2026');
         expect(after.splitMode, KitSplitMode.parts);
         expect(after.participants.map((p) => p.weight), [2, 1, 1]);
         await _tap(tester, find.text('Appliquer'));
@@ -1359,8 +1366,9 @@ void main() {
   testWidgets(
     'creates a group, records both pockets, requests, pays, redacts and merges',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final deps = (await tester.runAsync(
         () => AppDependencies.open(
           inMemory: true,
@@ -1391,10 +1399,16 @@ void main() {
       expect(find.text('×'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsNothing);
       expect(find.text('Nouvelle dépense'), findsOneWidget);
-      expect(find.byType(KitKineticAmount), findsOneWidget);
+      final amount = find.byKey(const ValueKey('kit-mobile-amount-control'));
+      expect(amount.hitTestable(), findsOneWidget);
+      expect(
+        find.descendant(of: amount, matching: find.byType(KitFormattedAmount)),
+        findsOneWidget,
+      );
       expect(find.text('Coller BOLT11'), findsNothing);
       await tester.enterText(find.byType(EditableText).first, 'Train');
       await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _tap(tester, amount);
       await _tap(tester, find.text('2'));
       await _tap(tester, find.text('4'));
       await _tap(tester, find.text('Ajouter'), settle: false);
@@ -1402,11 +1416,16 @@ void main() {
       await _awaitWidget(tester, find.text('Train'));
       final group = (await deps.ledger.listGroups()).single.groupId;
       await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
-      await _tap(tester, find.textContaining('Pour tous ›'));
+      await _tap(tester, find.text('Terminer'));
+      await _tap(tester, find.text('Pour 2'));
       expect(find.text('Options & Répartition'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsOneWidget);
       expect(find.text('‹'), findsOneWidget);
-      expect(find.bySemanticsLabel('Fermer'), findsNothing);
+      final entryClose = find.descendant(
+        of: find.byType(KitKineticKeypadSheet),
+        matching: find.bySemanticsLabel('Fermer'),
+      );
+      expect(entryClose, findsNothing);
       expect(find.text('Ajouter'), findsNothing);
       await _tap(tester, find.text('Coller BOLT11'));
       await _tap(tester, find.bySemanticsLabel('Retour'));
@@ -1414,8 +1433,14 @@ void main() {
         tester,
         find.text('Facture expirée : reçu historique uniquement.'),
       );
-      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
-      expect(find.text('Coller BOLT11'), findsNothing);
+      expect(entryClose, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(KitKineticKeypadSheet),
+          matching: find.text('Coller BOLT11'),
+        ),
+        findsNothing,
+      );
       await _tap(tester, find.text('Ajouter'), settle: false);
       await _awaitDismissal(tester, find.byType(KitKineticKeypadSheet));
       await _awaitWidget(tester, find.text('1 cup coffee'));

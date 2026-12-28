@@ -270,6 +270,202 @@ void main() {
   });
 
   for (final theme in KitBrightness.values) {
+    for (final (width, height, scale) in [
+      (390.0, 844.0, 1.0),
+      (360.0, 780.0, 1.3),
+      (320.0, 640.0, 1.0),
+      (320.0, 640.0, 1.3),
+      (320.0, 640.0, 2.0),
+    ]) {
+      for (final bitcoin in [false, true]) {
+        final currency = bitcoin ? 'sats' : 'eur';
+        final name =
+            'mobile expense ${width.toInt()}x${height.toInt()}-$scale-${theme.name}-$currency';
+        testWidgets(name, (tester) async {
+          _viewport(tester, Size(width, height));
+          final trip = (await tester.runAsync(() async {
+            final trip = _Trip();
+            await trip.create();
+            await trip.workspace.saveUiPreferences(
+              brightness: theme.name,
+              bitcoinUnit: 'sats',
+            );
+            return trip;
+          }))!;
+          final semantics = tester.ensureSemantics();
+          try {
+            await _mount(tester, trip, scale: scale);
+            await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+            final entry = find.byType(KitKineticKeypadSheet);
+            Finder text(String label) =>
+                find.descendant(of: entry, matching: find.text(label));
+            if (bitcoin) await _tap(tester, text('Bitcoin'));
+            final done = text('Terminer');
+            expect(done.hitTestable(), findsOneWidget);
+            final title = bitcoin ? 'Café du port' : 'Brunch à Alfama';
+            for (final digit
+                in bitcoin
+                    ? ['1', '8', '4', '5', '1']
+                    : ['4', '8', ',', '6', '0']) {
+              await _tap(tester, text(digit));
+            }
+            await _tap(tester, done);
+            expect(text(bitcoin ? '000' : ','), findsNothing);
+            expect(text('Pour 4'), findsWidgets);
+            if (!bitcoin && (width == 390 || (width == 320 && scale == 2))) {
+              await _tap(tester, text('Aujourd’hui'));
+              expect(find.byType(KitCalendarPickerSheet), findsOneWidget);
+              expect(find.text('1er'), findsOneWidget);
+              await _capture('calendar-${width.toInt()}-${theme.name}');
+              await _tap(tester, find.text('Aujourd’hui').last);
+            }
+            final editable = find.descendant(
+              of: entry,
+              matching: find.byType(EditableText),
+            );
+            final amount = find.byKey(
+              const ValueKey('kit-mobile-amount-control'),
+            );
+            final keypad = find.byKey(const ValueKey('kit-entry-keypad'));
+            await tester.ensureVisible(amount);
+            await _tap(tester, amount);
+            expect(keypad, findsOneWidget);
+            await tester.drag(amount, const Offset(0, -56));
+            await tester.pumpAndSettle();
+            expect(keypad, findsNothing);
+            await tester.ensureVisible(amount);
+            await _tap(tester, amount);
+            if (scale == 1) {
+              expect(editable.hitTestable(), findsOneWidget);
+            } else {
+              await _tap(tester, done);
+              await tester.ensureVisible(editable);
+            }
+            await tester.tap(editable);
+            await tester.pump();
+            expect(keypad, findsNothing);
+            final before = tester.state<EditableTextState>(editable);
+            for (final inset in [210.0, 265.0, 0.0]) {
+              tester.view.viewInsets = FakeViewPadding(bottom: inset * 3);
+              await tester.pump();
+              expect(tester.state<EditableTextState>(editable), same(before));
+              expect(
+                tester.widget<EditableText>(editable).focusNode.hasFocus,
+                isTrue,
+              );
+              expect(tester.testTextInput.hasAnyClients, isTrue);
+              tester.testTextInput.enterText(title);
+              await tester.pump();
+              expect(
+                tester.widget<EditableText>(editable).controller.text,
+                title,
+              );
+            }
+            await tester.testTextInput.receiveAction(TextInputAction.done);
+            await tester.pumpAndSettle();
+            await _capture('$name-closed');
+            await tester.ensureVisible(amount);
+            await _tap(tester, amount);
+            await _capture('$name-open');
+            final add = text('Ajouter');
+            expect(add.hitTestable(), findsOneWidget);
+            await tester.tap(add);
+            await tester.tap(add);
+            await _awaitWidget(tester, find.text('Dépense ajoutée'));
+            final projection = await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            );
+            final expense = projection.expenses.single;
+            expect(expense.expense.amount, BigInt.from(bitcoin ? 18451 : 4860));
+            expect(expense.expense.pocket, bitcoin ? Pocket.sats : _fiat);
+            expect(expense.expense.participants, hasLength(4));
+            expect(find.text(title).hitTestable(), findsOneWidget);
+            expect(
+              find.byKey(ValueKey('recent-expense-${expense.rootOpId}')),
+              findsOneWidget,
+            );
+            await _capture('$name-saved');
+            expect(tester.takeException(), isNull);
+          } finally {
+            semantics.dispose();
+            await _tearDownTrip(tester, trip);
+          }
+        });
+      }
+    }
+  }
+
+  testWidgets(
+    'mobile expense keeps a failed draft and reveals a backdated retry',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      var fail = false;
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip(
+          ledger: MemoryLedgerStore(
+            persist: (_) async {
+              if (fail) throw StateError('Test write rejected');
+            },
+          ),
+        );
+        await trip.create();
+        for (var i = 0; i < 26; i++) {
+          await trip.expense('Earlier fixture $i', 400, _fiat, minutesAgo: i);
+        }
+        return trip;
+      }))!;
+      final semantics = tester.ensureSemantics();
+      try {
+        await _mount(tester, trip, scale: 2);
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        final entry = find.byType(KitKineticKeypadSheet);
+        Finder text(String label) =>
+            find.descendant(of: entry, matching: find.text(label));
+        await _tap(tester, text('2'));
+        await _tap(tester, text('Terminer'));
+        await _tap(tester, text('Aujourd’hui'));
+        await _tap(tester, text('Hier'));
+        final editable = find.descendant(
+          of: entry,
+          matching: find.byType(EditableText),
+        );
+        await tester.enterText(editable, 'Dépense antérieure');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        fail = true;
+        await tester.tap(text('Ajouter'));
+        await _awaitWidget(
+          tester,
+          text('Impossible d’enregistrer la dépense.'),
+        );
+        final kept = tester.widget<KitKineticKeypadSheet>(entry);
+        expect(kept.amount.raw, '2');
+        expect(kept.titleController.text, 'Dépense antérieure');
+        expect(kept.dateLabel, 'Hier');
+        final unchanged = await _drive(
+          tester,
+          trip.workspace.project(trip.group),
+        );
+        expect(unchanged.expenses, hasLength(26));
+        fail = false;
+        await tester.tap(text('Ajouter'));
+        await _awaitWidget(tester, find.text('Dépense ajoutée'));
+        await _awaitWidget(
+          tester,
+          find.text('Dépense antérieure').hitTestable(),
+        );
+        final saved = await _drive(tester, trip.workspace.project(trip.group));
+        expect(saved.expenses, hasLength(27));
+      } finally {
+        fail = false;
+        semantics.dispose();
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  for (final theme in KitBrightness.values) {
     testWidgets(
       theme == KitBrightness.oled
           ? 'provisional fiat never masks a posted Bitcoin debt'
