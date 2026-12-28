@@ -753,6 +753,12 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           ? _partialPercentagePreview()
           : null;
     }
+    return _previewPayload(_payload(state, inputs));
+  }
+
+  ({Pocket pocket, Map<MemberId, BigInt> amounts})? _previewPayload(
+    ExpenseRevision payload,
+  ) {
     final projection = _projection;
     final author = authorPublicKey;
     final clock = _previewClock;
@@ -760,7 +766,6 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       return null;
     }
     try {
-      final payload = _payload(state, inputs);
       final op = OpId.hash(
         LedgerOpCodec.encodeUnsignedCore(
           groupId: group,
@@ -827,6 +832,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     try {
       await _updateLabel(label);
       final payload = _payload(draft, inputs, capturedAmount: amount);
+      final reviewed = _previewPayload(payload);
       final openings = {
         if (draft.evidence case CommittedRefEvidence(:final fieldId))
           fieldId: ?evidenceOpenings[fieldId],
@@ -848,6 +854,16 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           final current = await workspace.project(group);
           _projection = current;
           _previewClock = workspace.nextClock(current);
+          final renewed = _previewPayload(payload);
+          if (reviewed != null &&
+              (renewed == null ||
+                  renewed.pocket != reviewed.pocket ||
+                  renewed.amounts.length != reviewed.amounts.length ||
+                  reviewed.amounts.entries.any(
+                    (entry) => renewed.amounts[entry.key] != entry.value,
+                  ))) {
+            rethrow;
+          }
           if (attempt == maxAttempts - 1) rethrow;
         }
       }

@@ -341,6 +341,62 @@ void main() {
     },
   );
 
+  test(
+    'a changed rounding remainder on causal retry needs renewed consent',
+    () async {
+      final alice = MemberId('m0');
+      final bob = MemberId('m1');
+      final key = await workspace.memberPublicKey(group, alice);
+      Future<ExpensesCubit> form() async {
+        final projection = await workspace.project(group);
+        final editor = ExpensesCubit(
+          workspace,
+          group,
+          fiat: Currency.eur,
+          pocket: Pocket.sats,
+          payer: alice,
+          members: projection.members,
+          projection: projection,
+          authorPublicKey: key,
+        );
+        addTearDown(editor.close);
+        editor.setDigits('101');
+        editor.setWeight(MemberId('m2'), 0);
+        return editor;
+      }
+
+      final editor = await form();
+      final before = editor.preview!.amounts;
+      Map<MemberId, BigInt> after = before;
+      for (var i = 0; i < 24 && after[alice] == before[alice]; i++) {
+        await workspace.append(
+          group,
+          ExpenseAdded(
+            kind: ExpenseKind.expense,
+            pocket: Pocket.sats,
+            amount: BigInt.two,
+            payerId: alice,
+            participants: [ExpenseShareSpec(memberId: bob)],
+            occurredAtUtcMinute: workspace.nowMinute,
+          ),
+        );
+        after = (await form()).preview!.amounts;
+      }
+      expect(
+        after[alice],
+        isNot(before[alice]),
+        reason: 'The signed frontier changes the remainder recipient.',
+      );
+      final count = (await workspace.ledger.readOps(group)).length;
+      expect(await editor.save(''), isNull);
+      expect(editor.preview!.amounts, after);
+      expect(editor.state.message, isNotNull);
+      expect(await workspace.ledger.readOps(group), hasLength(count));
+      expect(await editor.save(''), isNotNull);
+      expect(await workspace.ledger.readOps(group), hasLength(count + 1));
+    },
+  );
+
   test('saving does not wait for a five-second historical lookup', () async {
     var lookups = 0;
     historicalQuote = (_, _) async {
