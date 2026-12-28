@@ -43,8 +43,12 @@ extension _BalancesView on _GroupScreenState {
     final settlements = projection.settlements.values
         .where((item) => item.record.pocket == pocket)
         .toList();
-    final pendingReceipts = settlements.where(
-      (item) => _canQuickConfirm(data, item),
+    final actionableSettlements = settlements.where(
+      (item) =>
+          _canQuickConfirm(data, item) ||
+          (item.contestReasonCode != null &&
+              (item.record.payerId == data.me ||
+                  item.record.payeeId == data.me)),
     );
     final history = settlements.reversed;
     // At zero the receipt status replaces the settled-up message. With active
@@ -67,13 +71,14 @@ extension _BalancesView on _GroupScreenState {
     final own = transfers.where(personal);
     final others = transfers.where((transfer) => !personal(transfer)).toList();
     final repayments = [
-      if (own.isNotEmpty || pendingReceipts.isNotEmpty)
+      if (own.isNotEmpty || actionableSettlements.isNotEmpty)
         Text(
           t.repayments,
           style: type.style(12, weight: 700, color: type.colors.secondary),
         ),
       for (final transfer in own) _transferRow(context, data, transfer),
-      for (final item in pendingReceipts) _settlementTile(context, data, item),
+      for (final item in actionableSettlements)
+        _settlementTile(context, data, item),
     ];
     return KitEdgeFade(
       child: ListView(

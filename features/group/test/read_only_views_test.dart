@@ -1556,7 +1556,16 @@ void main() {
                 widget.title == (incoming ? 'Nadia → Toi' : 'Toi → Nadia') &&
                 widget.amount.exactUnits == BigInt.from(1200),
           );
-          expect(row, findsNothing);
+          expect(row, findsOneWidget);
+          expect(tester.widget<KitAmountRow>(row).subtitle, 'Contesté');
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          expect(row.hitTestable(), findsOneWidget);
+          if (incoming && !proof) await _capture('contested-action-row');
+          await _tap(tester, row);
+          await _awaitWidget(tester, find.text('Détail du remboursement'));
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
           final disclosure = find.text(
             'Voir l’historique (${!incoming && !proof ? 2 : 1})',
           );
@@ -1571,13 +1580,15 @@ void main() {
                 .first,
           );
           await _tap(tester, disclosure);
-          await tester.ensureVisible(row);
+          expect(row, findsNWidgets(2));
+          final historicRow = row.last;
+          await tester.ensureVisible(historicRow);
           await tester.pumpAndSettle();
           expect(find.textContaining('Contesté ·'), findsOneWidget);
           if (incoming && !proof) await _capture('settlement-contested');
-          await _tap(tester, row);
+          await _tap(tester, historicRow);
           await _awaitWidget(tester, find.text('Détail du remboursement'));
-          expect(find.text('Contesté'), findsOneWidget);
+          expect(find.text('Contesté').hitTestable(), findsOneWidget);
           if (proof) {
             expect(
               find.text(
@@ -1638,8 +1649,8 @@ void main() {
               journal.netBalancesByPocket[_fiat]![MemberId('m0')],
               BigInt.from(6750),
             );
-            await tester.ensureVisible(row);
-            await _tap(tester, row);
+            await tester.ensureVisible(historicRow);
+            await _tap(tester, historicRow);
             expect(
               find.byWidgetPredicate(
                 (widget) =>
@@ -1673,8 +1684,8 @@ void main() {
               )).orderedOps.where((op) => op.payload is SettlementWithdrawn),
               isEmpty,
             );
-            await tester.ensureVisible(row);
-            await _tap(tester, row);
+            await tester.ensureVisible(historicRow);
+            await _tap(tester, historicRow);
             await _tap(tester, find.text('Retirer ma déclaration'));
             await tester.tap(find.text('Retirer'));
             await _awaitWidget(tester, find.textContaining('Retiré ·'));

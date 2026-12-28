@@ -655,6 +655,7 @@ void main() {
                 (widget) =>
                     widget is KitAmountRow &&
                     widget.title == 'Toi → Bob' &&
+                    (widget.subtitle?.contains(' · ') ?? false) &&
                     widget.amount.exactUnits == BigInt.from(amount),
               ),
             );
