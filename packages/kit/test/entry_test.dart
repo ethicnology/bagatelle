@@ -170,12 +170,12 @@ void main() {
       expect(grabber, findsOneWidget);
       expect(tester.getSize(grabber), const Size(36, 4));
       expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
-      expect(find.text('Coller BOLT11'), findsNothing);
+      expect(find.text('Coller une facture Lightning'), findsNothing);
       await tap('Payé par toi · Pour tous ›');
       expect(find.text('Options & Répartition'), findsOneWidget);
       expect(find.text('‹'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsOneWidget);
-      await tap('Coller BOLT11');
+      await tap('Coller une facture Lightning');
       expect(pasted, 1);
       await tap('1×');
       expect(weight, 2);

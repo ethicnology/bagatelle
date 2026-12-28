@@ -277,7 +277,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get addAction => 'Ajouter';
 
   @override
-  String get bolt11InvoiceLabel => 'Facture Lightning BOLT11';
+  String get bolt11InvoiceLabel => 'Facture Lightning';
 
   @override
   String expensePayerAmount(String payer, String amount) {
@@ -382,13 +382,15 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Facture sans montant : saisissez un montant.';
 
   @override
-  String get invoiceBadChecksum => 'Somme de contrôle BOLT11 invalide.';
+  String get invoiceBadChecksum =>
+      'Somme de contrôle de la facture Lightning invalide.';
 
   @override
-  String get invoiceBadSignature => 'Signature BOLT11 invalide.';
+  String get invoiceBadSignature =>
+      'Signature de la facture Lightning invalide.';
 
   @override
-  String get invoiceMalformed => 'Facture BOLT11 invalide.';
+  String get invoiceMalformed => 'Facture Lightning invalide.';
 
   @override
   String get invoiceTestNetworkRejected =>
@@ -506,7 +508,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get lightningInputFormat =>
-      'Saisissez le hash ou BOLT11, puis la preimage.';
+      'Saisis le hash ou la facture Lightning, puis la préimage.';
 
   @override
   String get preimageHexError =>

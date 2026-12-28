@@ -275,7 +275,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get addAction => 'Ավելացնել';
 
   @override
-  String get bolt11InvoiceLabel => 'Lightning BOLT11 հաշիվ';
+  String get bolt11InvoiceLabel => 'Lightning հաշիվ';
 
   @override
   String expensePayerAmount(String payer, String amount) {
@@ -379,13 +379,14 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get invoiceAmountless => 'Հաշիվը առանց գումարի է. մուտքագրեք գումար։';
 
   @override
-  String get invoiceBadChecksum => 'BOLT11 ստուգիչ գումարը անվավեր է։';
+  String get invoiceBadChecksum => 'Lightning հաշվի ստուգիչ գումարն անվավեր է։';
 
   @override
-  String get invoiceBadSignature => 'BOLT11 ստորագրությունը անվավեր է։';
+  String get invoiceBadSignature =>
+      'Lightning հաշվի ստորագրությունն անվավեր է։';
 
   @override
-  String get invoiceMalformed => 'BOLT11 հաշիվը անվավեր է։';
+  String get invoiceMalformed => 'Lightning հաշիվն անվավեր է։';
 
   @override
   String get invoiceTestNetworkRejected =>
@@ -499,7 +500,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get lightningInputFormat =>
-      'Մուտքագրեք հեշը կամ BOLT11-ը, ապա նախապատկերը։';
+      'Մուտքագրիր հեշը կամ Lightning հաշիվը, ապա՝ նախապատկերը։';
 
   @override
   String get preimageHexError =>

@@ -864,6 +864,14 @@ void main() {
           }
           await _tap(tester, find.text('Terminer la saisie'));
           await _tap(tester, find.text('Pour 4'));
+          final paste = find.text('Coller une facture Lightning');
+          expect(paste, findsOneWidget);
+          expect(tester.getTopLeft(paste).dx, closeTo(16, 0.5));
+          final tab = find.text('Parts');
+          expect(
+            tester.widget<Text>(tab).style?.color,
+            KitTheme.colorsOf(tester.element(tab)).secondary,
+          );
           expect(
             find.widgetWithText(KitSheetHeader, 'Répartition'),
             findsOneWidget,

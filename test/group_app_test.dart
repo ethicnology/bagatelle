@@ -1509,7 +1509,7 @@ void main() {
         find.descendant(of: amount, matching: find.byType(KitFormattedAmount)),
         findsOneWidget,
       );
-      expect(find.text('Coller BOLT11'), findsNothing);
+      expect(find.text('Coller une facture Lightning'), findsNothing);
       await tester.enterText(find.byType(EditableText).first, 'Train');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _tap(tester, amount);
@@ -1534,7 +1534,7 @@ void main() {
       );
       expect(entryClose, findsNothing);
       expect(find.text('Ajouter'), findsNothing);
-      await _tap(tester, find.text('Coller BOLT11'));
+      await _tap(tester, find.text('Coller une facture Lightning'));
       await _tap(tester, find.bySemanticsLabel('Retour'));
       await _awaitWidget(
         tester,
@@ -1544,7 +1544,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(KitKineticKeypadSheet),
-          matching: find.text('Coller BOLT11'),
+          matching: find.text('Coller une facture Lightning'),
         ),
         findsNothing,
       );

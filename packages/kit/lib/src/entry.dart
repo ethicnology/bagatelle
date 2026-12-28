@@ -1205,6 +1205,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                                                 weight: mode == widget.splitMode
                                                     ? 800
                                                     : 500,
+                                                color: mode == widget.splitMode
+                                                    ? type.colors.ink
+                                                    : type.colors.secondary,
                                               ),
                                             ),
                                           ),
@@ -1266,19 +1269,33 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 ],
                 const SizedBox(height: 8),
                 Wrap(
+                  spacing: 12,
                   children: [
                     if (widget.onResetWeights case final reset?)
-                      KitTextControl(strings.allParticipants, onTap: reset),
+                      KitTextControl(
+                        strings.allParticipants,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        onTap: reset,
+                      ),
                     if (widget.onClearWeights case final clear?)
-                      KitTextControl(strings.noneParticipants, onTap: clear),
+                      KitTextControl(
+                        strings.noneParticipants,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        onTap: clear,
+                      ),
                     if (widget.onAddParticipant case final add?)
-                      KitTextControl(strings.addParticipant, onTap: add),
+                      KitTextControl(
+                        strings.addParticipant,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        onTap: add,
+                      ),
                   ],
                 ),
                 if (widget.onPasteBolt11 case final paste?)
                   KitTextControl(
                     strings.pasteBolt11,
                     alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     onTap: paste,
                   ),
               ],

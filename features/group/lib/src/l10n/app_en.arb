@@ -339,7 +339,7 @@
   "@addAction": {
     "description": "User-facing message: addAction."
   },
-  "bolt11InvoiceLabel": "BOLT11 Lightning invoice",
+  "bolt11InvoiceLabel": "Lightning invoice",
   "@bolt11InvoiceLabel": {
     "description": "User-facing message: bolt11InvoiceLabel."
   },
@@ -487,15 +487,15 @@
   "@invoiceAmountless": {
     "description": "User-facing message: invoiceAmountless."
   },
-  "invoiceBadChecksum": "Invalid BOLT11 checksum.",
+  "invoiceBadChecksum": "Invalid Lightning invoice checksum.",
   "@invoiceBadChecksum": {
     "description": "User-facing message: invoiceBadChecksum."
   },
-  "invoiceBadSignature": "Invalid BOLT11 signature.",
+  "invoiceBadSignature": "Invalid Lightning invoice signature.",
   "@invoiceBadSignature": {
     "description": "User-facing message: invoiceBadSignature."
   },
-  "invoiceMalformed": "Invalid BOLT11 invoice.",
+  "invoiceMalformed": "Invalid Lightning invoice.",
   "@invoiceMalformed": {
     "description": "User-facing message: invoiceMalformed."
   },
@@ -650,7 +650,7 @@
   "@settlementSavedWithoutPrivateRef": {
     "description": "User-facing message: settlementSavedWithoutPrivateRef."
   },
-  "lightningInputFormat": "Enter the hash or BOLT11, then the preimage.",
+  "lightningInputFormat": "Enter the hash or Lightning invoice, then the preimage.",
   "@lightningInputFormat": {
     "description": "User-facing message: lightningInputFormat."
   },

@@ -277,7 +277,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get addAction => 'Додати';
 
   @override
-  String get bolt11InvoiceLabel => 'Рахунок Lightning BOLT11';
+  String get bolt11InvoiceLabel => 'Рахунок Lightning';
 
   @override
   String expensePayerAmount(String payer, String amount) {
@@ -381,13 +381,14 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get invoiceAmountless => 'У рахунку не вказано суму: введіть суму.';
 
   @override
-  String get invoiceBadChecksum => 'Недійсна контрольна сума BOLT11.';
+  String get invoiceBadChecksum =>
+      'Недійсна контрольна сума рахунку Lightning.';
 
   @override
-  String get invoiceBadSignature => 'Недійсний підпис BOLT11.';
+  String get invoiceBadSignature => 'Недійсний підпис рахунку Lightning.';
 
   @override
-  String get invoiceMalformed => 'Недійсний рахунок BOLT11.';
+  String get invoiceMalformed => 'Недійсний рахунок Lightning.';
 
   @override
   String get invoiceTestNetworkRejected =>
@@ -502,7 +503,8 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Розрахунок записано без приватного посилання.';
 
   @override
-  String get lightningInputFormat => 'Введи хеш або BOLT11, потім прообраз.';
+  String get lightningInputFormat =>
+      'Введи хеш або рахунок Lightning, потім прообраз.';
 
   @override
   String get preimageHexError =>

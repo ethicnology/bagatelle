@@ -595,7 +595,7 @@ abstract class BagatelleLocalizations {
   /// User-facing message: bolt11InvoiceLabel.
   ///
   /// In en, this message translates to:
-  /// **'BOLT11 Lightning invoice'**
+  /// **'Lightning invoice'**
   String get bolt11InvoiceLabel;
 
   /// User-facing message: expensePayerAmount.
@@ -775,19 +775,19 @@ abstract class BagatelleLocalizations {
   /// User-facing message: invoiceBadChecksum.
   ///
   /// In en, this message translates to:
-  /// **'Invalid BOLT11 checksum.'**
+  /// **'Invalid Lightning invoice checksum.'**
   String get invoiceBadChecksum;
 
   /// User-facing message: invoiceBadSignature.
   ///
   /// In en, this message translates to:
-  /// **'Invalid BOLT11 signature.'**
+  /// **'Invalid Lightning invoice signature.'**
   String get invoiceBadSignature;
 
   /// User-facing message: invoiceMalformed.
   ///
   /// In en, this message translates to:
-  /// **'Invalid BOLT11 invoice.'**
+  /// **'Invalid Lightning invoice.'**
   String get invoiceMalformed;
 
   /// User-facing message: invoiceTestNetworkRejected.
@@ -991,7 +991,7 @@ abstract class BagatelleLocalizations {
   /// User-facing message: lightningInputFormat.
   ///
   /// In en, this message translates to:
-  /// **'Enter the hash or BOLT11, then the preimage.'**
+  /// **'Enter the hash or Lightning invoice, then the preimage.'**
   String get lightningInputFormat;
 
   /// User-facing message: preimageHexError.
