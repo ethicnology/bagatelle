@@ -69,6 +69,76 @@ void main() {
   });
 
   test(
+    'a failed receipt is saved before a newer refused publication',
+    () async {
+      final root = genesis();
+      final later = sign(root, expense());
+      final group = root.groupId;
+      final secrets = PersistentTestSecrets();
+      final relay = TestRelay('receipt-before-replacement');
+      final connection = relay.connect();
+      final ledger = MemoryLedgerStore();
+      final failure = StateError('interrupted receipt commit');
+      var failReceipt = false;
+      final store = SyncStore.memory(
+        persist: (_) async {
+          if (failReceipt &&
+              relay.accepted.any((e) => e.tag('d') == manifestDTag)) {
+            throw failure;
+          }
+        },
+      );
+      var now = 100000;
+      final engine = GroupSyncEngine(
+        groupId: group,
+        groupSecret32: seed,
+        ledger: RepositorySyncLedger(ledger),
+        store: store,
+        secretsStore: secrets,
+        relays: [connection],
+        nowSec: () => now,
+        maxJitterSec: 0,
+      );
+      addTearDown(() async {
+        await engine.close();
+        connection.close();
+        await store.close();
+        await ledger.close();
+        secrets.close();
+      });
+      await store.recordLocalWrite(ledger.instanceUuid, root);
+      await ledger.append(root);
+      failReceipt = true;
+      await expectLater(engine.publish(), throwsA(same(failure)));
+      final accepted = relay.accepted.singleWhere(
+        (event) => event.tag('d') == manifestDTag,
+      );
+      failReceipt = false;
+      relay.accept = (event) => event.tag('d') != manifestDTag;
+      await store.recordLocalWrite(ledger.instanceUuid, later);
+      await ledger.append(later);
+      final queries = relay.queries.length;
+      now++;
+      expect(await engine.publish(), PublishResult.noRelayAccepted);
+      expect(await store.readUnsharedLocalWrites(ledger.instanceUuid, group), {
+        later.opId.toHex(),
+      });
+      expect(relay.queries, hasLength(queries));
+      expect(
+        relay.attempts.where(
+          (event) => event.tag('d') == manifestDTag && event.id != accepted.id,
+        ),
+        hasLength(1),
+      );
+      now++;
+      expect(await engine.publish(), PublishResult.noRelayAccepted);
+      expect(await store.readUnsharedLocalWrites(ledger.instanceUuid, group), {
+        later.opId.toHex(),
+      });
+    },
+  );
+
+  test(
     'an authenticated peer bundle retires only the operations it contains',
     () async {
       final root = genesis();
