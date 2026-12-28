@@ -904,17 +904,7 @@ final class GroupWorkspace {
     final projection = await project(group);
     final member = demoAuthor ?? await currentMember(group);
     if (member == null) throw StateError('Select a member before writing');
-    if (payload case ExpenseUpdated(
-      :final targetExpenseOpId,
-      :final replacesOpId,
-    )) {
-      final expense = projection.expenses
-          .where((item) => item.rootOpId == targetExpenseOpId)
-          .firstOrNull;
-      if (expense?.effectiveOpId != replacesOpId) {
-        throw const StaleExpenseEdit();
-      }
-    }
+    if (payload is ExpenseUpdated) _checkExpenseEdit(projection, payload);
     if (expenseFrontier != null && !identical(expenseFrontier, projection)) {
       throw const ExpenseFrontierChanged();
     }
@@ -928,6 +918,19 @@ final class GroupWorkspace {
       settlementExpectation: settlementExpectation,
     );
   });
+
+  void _checkExpenseEdit(GroupProjection latest, ExpenseUpdated edit) {
+    final expense = latest.expenses
+        .where((item) => item.rootOpId == edit.targetExpenseOpId)
+        .firstOrNull;
+    if (expense?.effectiveOpId != edit.replacesOpId ||
+        !latest.members.containsKey(edit.payerId) ||
+        edit.participants.any(
+          (share) => !latest.members.containsKey(share.memberId),
+        )) {
+      throw const StaleExpenseEdit();
+    }
+  }
 
   Future<SignedLedgerOp> _append(
     GroupId group,
@@ -979,17 +982,8 @@ final class GroupWorkspace {
           spec?.authorXOnlyPubkeyHex != op.authorXOnlyPubkeyHex) {
         throw StateError('Select a member bound to this signing key');
       }
-      if (payload case ExpenseUpdated(
-        :final targetExpenseOpId,
-        :final replacesOpId,
-      )) {
-        final latest = await project(group);
-        final expense = latest.expenses
-            .where((item) => item.rootOpId == targetExpenseOpId)
-            .firstOrNull;
-        if (expense?.effectiveOpId != replacesOpId) {
-          throw const StaleExpenseEdit();
-        }
+      if (payload is ExpenseUpdated) {
+        _checkExpenseEdit(await project(group), payload);
       } else if (settlementExpectation != null) {
         checkSettlement(await project(group), settlementExpectation);
       }
@@ -1005,12 +999,21 @@ final class GroupWorkspace {
       await ledger.append(
         op,
         openings: openings,
-        validate: settlementExpectation == null
+        validate: settlementExpectation == null && payload is! ExpenseUpdated
             ? null
             : (current) {
                 // Run under the same writer lock/transaction as the insertion.
                 // A relay merge can finish after signing or origin reservation.
                 final latest = GroupProjector.project(current);
+                if (payload is ExpenseUpdated) {
+                  _checkExpenseEdit(latest, payload);
+                  if (latest.members[member]?.authorXOnlyPubkeyHex !=
+                      op.authorXOnlyPubkeyHex) {
+                    throw const StaleExpenseEdit();
+                  }
+                }
+                if (settlementExpectation == null)
+                  return LedgerAppendDecision.allow;
                 checkSettlement(latest, settlementExpectation);
                 if (latest.members[member]?.authorXOnlyPubkeyHex !=
                     op.authorXOnlyPubkeyHex) {

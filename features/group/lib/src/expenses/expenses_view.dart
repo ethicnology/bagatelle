@@ -1155,7 +1155,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         (true, _) || (_, true) => t.splitComplete,
         _ => t.splitSelectionCount(selected.length, keys.length),
       };
-      return KitKineticKeypadSheet(
+      final sheet = KitKineticKeypadSheet(
         mobile: switch (widget.mobileFiat) {
           final fiat? => KitMobileEntry(
             fiat: kitPocket(fiat),
@@ -1419,6 +1419,10 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             rethrow;
           }
         },
+      );
+      return IgnorePointer(
+        ignoring: draft.saving,
+        child: ExcludeFocus(excluding: draft.saving, child: sheet),
       );
     },
   );

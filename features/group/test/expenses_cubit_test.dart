@@ -68,15 +68,17 @@ void main() {
   late GroupId group;
   late ExpensesCubit cubit;
   late HistoricalQuote historicalQuote;
+  Future<void> Function()? beforeAppend;
 
   setUp(() async {
     historicalQuote = (_, _) async => null;
+    beforeAppend = null;
     final secrets = InMemorySecretsStore();
     workspace = GroupWorkspace(
       ledger: MemoryLedgerStore(),
       secrets: secrets,
       keys: BagatelleKeyManager(secrets),
-      syncStore: SyncStore.memory(),
+      syncStore: SyncStore.memory(persist: (_) async => beforeAppend?.call()),
       historicalQuote: (currency, minute) => historicalQuote(currency, minute),
       spotQuote: (_) async => null,
       inviteBase: Uri.https('bagatelle.app'),
@@ -263,6 +265,79 @@ void main() {
       expect(cubit.state.evidence, before.evidence);
       expect(cubit.state.mode, before.mode);
       expect(cubit.state.exact, before.exact);
+    },
+  );
+
+  test('a merged signed edit wins between signing and append', () async {
+    cubit.setDigits('20,00');
+    final original = (await cubit.save('Train'))!;
+    final peer = _peer(InMemorySecretsStore());
+    addTearDown(() => _closePeer(peer));
+    final bob = MemberId('m1');
+    await peer.join(
+      (await workspace.inviteLink(group, targetMemberId: bob)).fragment,
+    );
+    await peer.claim(group, bob);
+    await peer.ledger.merge(
+      (await workspace.ledger.readOps(group)).map((row) => row.entry),
+    );
+    await workspace.ledger.merge(
+      (await peer.ledger.readOps(group)).map((row) => row.entry),
+    );
+
+    final projection = await workspace.project(group);
+    final editor = ExpensesCubit(
+      workspace,
+      group,
+      fiat: Currency.eur,
+      pocket: Pocket.fiat(Currency.eur),
+      payer: MemberId('m0'),
+      members: projection.members,
+      projection: projection,
+      editing: projection.expenses.single,
+    );
+    addTearDown(editor.close);
+    editor.setDigits('25,00');
+    final remote = await peer.append(
+      group,
+      ExpenseUpdated(
+        targetExpenseOpId: original.opId,
+        replacesOpId: original.opId,
+        kind: ExpenseKind.expense,
+        pocket: Pocket.fiat(Currency.eur),
+        amount: BigInt.from(3000),
+        payerId: MemberId('m0'),
+        participants: [ExpenseShareSpec(memberId: bob)],
+        occurredAtUtcMinute: workspace.nowMinute,
+      ),
+    );
+    beforeAppend = () async {
+      beforeAppend = null;
+      await workspace.ledger.merge([LedgerOpEntry(remote)]);
+    };
+    expect(await editor.save('Local encore ouvert'), isNull);
+    expect(editor.state.digits, '25,00');
+    expect(editor.state.saving, isFalse);
+    expect(editor.state.message, contains('modifiée'));
+    final revisions = (await workspace.ledger.readOps(group))
+        .map((row) => row.op)
+        .where((op) => op.payload is ExpenseUpdated);
+    expect(revisions.map((op) => op.opId), [remote.opId]);
+  });
+
+  test(
+    'a unit change during save cannot reinterpret the captured amount',
+    () async {
+      cubit.togglePocket();
+      cubit.setDigits('125');
+      final saving = cubit.save('Blocked during label preparation');
+      expect(cubit.state.saving, isTrue);
+      cubit.setBitcoinUnit(BitcoinUnit.btc);
+      cubit.setDigits('999');
+      expect(cubit.state.digits, '125');
+      final recorded = (await saving)!.payload as ExpenseAdded;
+      expect(recorded.pocket, Pocket.sats);
+      expect(recorded.amount, BigInt.from(125));
     },
   );
 

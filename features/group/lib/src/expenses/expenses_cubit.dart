@@ -172,7 +172,9 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     bool? saving,
     int? labelRevision,
   }) {
-    if (isClosed) return;
+    if (isClosed || state.saving && saving == null && labelRevision == null) {
+      return;
+    }
     final invalidateRate =
         (pocket != null && pocket != state.pocket) ||
         (time != null && time != state.time);
@@ -250,6 +252,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   int _splitRevision = 0;
 
   void openSplit() {
+    if (state.saving) return;
     _splitRevision++;
     _splitAddedMembers.clear();
     _splitBefore = (
@@ -261,6 +264,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   void closeSplit(bool applied) {
+    if (state.saving) return;
     final snapshot = _splitBefore;
     _splitRevision++;
     _splitBefore = null;
@@ -325,6 +329,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   final _splitAddedMembers = <MemberId>{};
 
   Future<MemberId> addParticipant(String name) async {
+    if (state.saving) throw StateError('The expense is being saved');
     final id = await workspace.addOpenMember(group, name);
     final projection = await workspace.project(group);
     _projection = projection;
@@ -359,6 +364,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   void togglePocket() {
+    if (state.saving) return;
     final pocket = state.pocket == Pocket.sats
         ? Pocket.fiat(_fiat)
         : Pocket.sats;
@@ -386,7 +392,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   BitcoinUnit get bitcoinUnit => _bitcoinUnit;
 
   void setBitcoinUnit(BitcoinUnit unit) {
-    if (_bitcoinUnit == unit) return;
+    if (state.saving || _bitcoinUnit == unit) return;
     final from = _bitcoinUnit;
     _bitcoinUnit = unit;
     final separator = _decimalSeparator(_l10n);
@@ -431,9 +437,10 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   Future<String?> pasteInvoice(String text) async {
+    if (state.saving) return null;
     final revision = _splitRevision;
     final journal = await workspace.ledger.readOps(group);
-    if (isClosed || revision != _splitRevision) return null;
+    if (isClosed || state.saving || revision != _splitRevision) return null;
     final hashes = {
       for (final row in journal)
         if (row.op.payload case ExpenseRevision(
@@ -670,7 +677,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   int _labelRevision = 0;
   Future<void>? _labelUpdate;
 
-  Future<void> setLabel(String label) {
+  Future<void> _setLabel(String label) {
     final revision = ++_labelRevision;
     return _labelUpdate = () async {
       final text = sanitizeNote(label);
@@ -689,20 +696,25 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   String? _lastLabel;
-  Future<void> updateLabel(String label) {
+  Future<void> updateLabel(String label) =>
+      state.saving ? Future.value() : _updateLabel(label);
+
+  Future<void> _updateLabel(String label) {
     if (_lastLabel != label) {
       _lastLabel = label;
-      return setLabel(label);
+      return _setLabel(label);
     }
     return _labelUpdate ?? Future<void>.value();
   }
 
-  ExpenseRevision _payload(ExpenseDraft draft, List<ExpenseShareSpec> shares) {
-    final amount = parseAmount(
-      draft.digits,
-      draft.pocket,
-      bitcoinUnit: _bitcoinUnit,
-    )!;
+  ExpenseRevision _payload(
+    ExpenseDraft draft,
+    List<ExpenseShareSpec> shares, {
+    BigInt? capturedAmount,
+  }) {
+    final amount =
+        capturedAmount ??
+        parseAmount(draft.digits, draft.pocket, bitcoinUnit: _bitcoinUnit)!;
     if (editing case final previous?) {
       return ExpenseUpdated(
         targetExpenseOpId: previous.rootOpId,
@@ -806,9 +818,15 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     final inputs = shares;
     if (state.saving || inputs == null) return null;
     final draft = state;
+    final amount = parseAmount(
+      draft.digits,
+      draft.pocket,
+      bitcoinUnit: _bitcoinUnit,
+    )!;
     _update(saving: true);
     try {
-      await updateLabel(label);
+      await _updateLabel(label);
+      final payload = _payload(draft, inputs, capturedAmount: amount);
       final openings = {
         if (draft.evidence case CommittedRefEvidence(:final fieldId))
           fieldId: ?evidenceOpenings[fieldId],
@@ -819,7 +837,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
         try {
           final result = await workspace.append(
             group,
-            _payload(draft, inputs),
+            payload,
             openings: openings,
             expenseFrontier: _projection,
             expenseClock: _previewClock,
