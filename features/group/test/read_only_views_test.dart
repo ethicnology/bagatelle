@@ -274,12 +274,17 @@ class _DurableFixtureSecrets extends SecretsStore {
 
 final class _PrivateReferenceFailures extends _DurableFixtureSecrets {
   int attempts = 0;
+  Completer<void>? blockInitial;
   Completer<void>? blockRetry;
 
   @override
   Future<void> write(String key, Uint8List value) async {
     if (key.contains('/ref/')) {
-      if (++attempts <= 2) {
+      attempts++;
+      if (attempts == 1 && blockInitial != null) {
+        return blockInitial!.future;
+      }
+      if (attempts <= 2 && blockInitial == null) {
         throw StateError('Private reference store unavailable');
       }
       if (blockRetry case final blocked?) return blocked.future;
@@ -463,6 +468,51 @@ void main() {
           ..addFont(rootBundle.load('packages/kit/assets/fonts/GolosText.ttf')))
         .load();
   });
+
+  test(
+    'closing hands a stalled initial private reference to the final retry',
+    () async {
+      final gate = Completer<void>();
+      final secrets = _PrivateReferenceFailures()..blockInitial = gate;
+      final trip = _Trip(store: secrets);
+      final workspace = trip.workspace;
+      await trip.create();
+      await trip.expense('Train', 7950, _fiat, shares: [2]);
+      final cubit = SettlementCubit(workspace, trip.group);
+      final projection = await workspace.project(trip.group);
+      expect(
+        await cubit.record(
+          workspace.transfers(projection, _fiat).single,
+          BigInt.from(1200),
+          KitEvidenceInput(
+            kind: KitEvidenceKind.onChainReference,
+            text: 'ab' * 32,
+          ),
+          pending: true,
+        ),
+        isTrue,
+      );
+      final closing = workspace.dispose();
+      try {
+        await closing.timeout(const Duration(seconds: 3));
+        expect(secrets.attempts, 2);
+        final op = (await workspace.ledger.readOps(trip.group))
+            .singleWhere((row) => row.op.payload is SettlementRecorded)
+            .op;
+        expect(
+          await workspace.privateReference(trip.group, op.opId),
+          'ab' * 32,
+        );
+      } finally {
+        gate.complete();
+        await closing;
+        await cubit.close();
+        await workspace.ledger.close();
+        await workspace.syncStore.close();
+        secrets.close();
+      }
+    },
+  );
 
   for (final stalled in [false, true]) {
     test(

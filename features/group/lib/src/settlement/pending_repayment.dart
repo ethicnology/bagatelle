@@ -63,6 +63,7 @@ final class PendingRepaymentOwner {
   PendingRepaymentOwner._(this._workspace);
 
   static const window = Duration(seconds: 8);
+  static const _referenceWriteBudget = Duration(seconds: 1);
   final GroupWorkspace _workspace;
   final _updates = StreamController<PendingRepayment>.broadcast();
   Stream<PendingRepayment> get changes => _updates.stream;
@@ -79,10 +80,19 @@ final class PendingRepaymentOwner {
     OpId opId,
     String reference,
   ) async {
+    final elapsed = Stopwatch()..start();
     for (var attempt = 0; attempt < 2; attempt++) {
+      final remaining = _referenceWriteBudget - elapsed.elapsed;
+      if (remaining <= Duration.zero) break;
       try {
-        await _workspace.storePrivateReference(group, opId, reference);
+        await _workspace
+            .storePrivateReference(group, opId, reference)
+            .timeout(remaining);
         return true;
+      } on TimeoutException {
+        // A late completion can only save the same reference under the same
+        // operation ID. Leave recovery to the bounded shutdown or user retry.
+        break;
       } on Object {
         // Accounting succeeded. Keep the reference private and retryable.
       }
@@ -367,12 +377,11 @@ final class PendingRepaymentOwner {
     await _preparation;
     await flush();
     if (_active?.status == PendingRepaymentStatus.uncertain) await _flush();
-    const retryBudget = Duration(seconds: 1);
     final elapsed = Stopwatch()..start();
     for (final entry in _failedReferences.entries.toList()) {
       final (group, id) = entry.key;
       if (_retryingReferences.contains(group)) continue;
-      final remaining = retryBudget - elapsed.elapsed;
+      final remaining = _referenceWriteBudget - elapsed.elapsed;
       if (remaining <= Duration.zero) break;
       try {
         await _workspace
