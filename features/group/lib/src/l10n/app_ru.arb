@@ -282,6 +282,7 @@
   "splitRemainder": "Остаток",
   "splitExcess": "Превышение",
   "splitDistributeRemainder": "Распределить остаток",
+  "splitFixedExceedsTotal": "Фиксированные доли превышают сумму расхода.",
   "splitExactRequired": "Суммы должны точно покрывать расход.",
   "splitPercentRequired": "Укажи положительный процент для каждого участника. В сумме должно быть 100 %.",
   "pendingRepaymentUnposted": "Пока не учтено",

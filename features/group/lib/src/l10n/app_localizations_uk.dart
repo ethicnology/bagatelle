@@ -986,6 +986,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get splitDistributeRemainder => 'Розподілити залишок';
 
   @override
+  String get splitFixedExceedsTotal =>
+      'Фіксовані частки перевищують суму витрати.';
+
+  @override
   String get splitExactRequired => 'Суми мають точно покривати витрату.';
 
   @override

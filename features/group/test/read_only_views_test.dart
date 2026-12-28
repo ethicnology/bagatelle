@@ -771,6 +771,100 @@ void main() {
     );
   }
 
+  for (final action in ['Modifier', 'Dupliquer']) {
+    testWidgets(
+      '$action une dépense à part fixe garde le formulaire utilisable sous le minimum',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          final opening = FieldOpening.fresh(
+            fieldId: CommitmentFieldId.label,
+            value: 'Dépense historique',
+          );
+          await trip.workspace.append(
+            trip.group,
+            ExpenseAdded(
+              kind: ExpenseKind.expense,
+              pocket: _fiat,
+              amount: BigInt.from(10000),
+              payerId: MemberId('m0'),
+              occurredAtUtcMinute: trip.workspace.nowMinute,
+              labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
+                opening,
+              ),
+              participants: [
+                ExpenseShareSpec(
+                  memberId: MemberId('m0'),
+                  exactShareOverride: BigInt.from(6000),
+                ),
+                ExpenseShareSpec(memberId: MemberId('m1')),
+              ],
+            ),
+            openings: {CommitmentFieldId.label: opening},
+          );
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.text('Dépense historique'));
+          await _tap(tester, find.text(action));
+          final form = find.byType(KitKineticKeypadSheet);
+          await _awaitWidget(tester, form);
+          final initial = tester.widget<KitKineticKeypadSheet>(form).amount.raw;
+          tester.widget<KitKineticKeypadSheet>(form).onDigitsChanged('10,00');
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          final label = action == 'Modifier' ? 'Enregistrer' : 'Ajouter';
+          expect(
+            find.text('Les parts fixes dépassent le montant de la dépense.'),
+            findsOneWidget,
+          );
+          final submit = find.descendant(
+            of: form,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  (widget.properties.label?.startsWith(label) ?? false),
+            ),
+          );
+          expect(tester.widget<Semantics>(submit).properties.enabled, isFalse);
+          tester.widget<KitKineticKeypadSheet>(form).onDigitsChanged(initial);
+          await tester.pumpAndSettle();
+          expect(tester.widget<Semantics>(submit).properties.enabled, isTrue);
+          await tester.tap(find.text(label));
+          for (
+            var frame = 0;
+            frame < 100 && form.evaluate().isNotEmpty;
+            frame++
+          ) {
+            await tester.pump(const Duration(milliseconds: 16));
+            await tester.runAsync(
+              () async => Future<void>.delayed(const Duration(milliseconds: 5)),
+            );
+          }
+          expect(form, findsNothing);
+          final posted = await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          );
+          final expense = posted.orderedOps
+              .map((op) => op.payload)
+              .whereType<ExpenseRevision>()
+              .last;
+          expect(expense.amount, BigInt.from(10000));
+          expect(expense.participants.map((s) => s.exactShareOverride), [
+            BigInt.from(6000),
+            null,
+          ]);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'same-pair request is disabled while pending and enabled for the posted remainder',
     (tester) async {

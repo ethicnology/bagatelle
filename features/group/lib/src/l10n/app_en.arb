@@ -1267,6 +1267,7 @@
   "splitRemainder": "Remaining",
   "splitExcess": "Over",
   "splitDistributeRemainder": "Split the remainder",
+  "splitFixedExceedsTotal": "Fixed shares exceed the expense amount.",
   "splitExactRequired": "The amounts must add up to the expense.",
   "splitPercentRequired": "Enter a positive percentage for each selected person. The total must be 100%.",
   "pendingRepaymentUnposted": "Not counted yet",

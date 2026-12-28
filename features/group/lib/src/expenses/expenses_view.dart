@@ -1133,6 +1133,8 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           percentageMode && selected.any((id) => percentages[id] == 0);
       final splitError = amount == null || amount == BigInt.zero
           ? strings.enterPositiveAmount
+          : cubit.fixedSharesExceedTotal
+          ? t.splitFixedExceedsTotal
           : selected.isEmpty
           ? strings.nobodyShares
           : switch (draft.mode) {
@@ -1408,7 +1410,11 @@ class _ExpenseFormState extends State<_ExpenseForm> {
                 ? null
                 : t.rateSearching),
         busy: draft.saving,
-        submitError: cubit.canSave ? null : t.validateAmountSplit,
+        submitError: cubit.canSave
+            ? null
+            : cubit.fixedSharesExceedTotal
+            ? t.splitFixedExceedsTotal
+            : t.validateAmountSplit,
         onSubmit: () async {
           if (_submitting) return;
           _submitting = true;

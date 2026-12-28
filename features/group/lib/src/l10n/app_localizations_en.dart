@@ -970,6 +970,10 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get splitDistributeRemainder => 'Split the remainder';
 
   @override
+  String get splitFixedExceedsTotal =>
+      'Fixed shares exceed the expense amount.';
+
+  @override
   String get splitExactRequired => 'The amounts must add up to the expense.';
 
   @override

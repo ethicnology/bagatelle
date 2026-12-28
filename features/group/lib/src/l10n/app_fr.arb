@@ -282,6 +282,7 @@
   "splitRemainder": "Reste",
   "splitExcess": "En trop",
   "splitDistributeRemainder": "Répartir le reste",
+  "splitFixedExceedsTotal": "Les parts fixes dépassent le montant de la dépense.",
   "splitExactRequired": "Les montants doivent couvrir exactement la dépense.",
   "splitPercentRequired": "Entre une valeur positive par personne ; le total doit faire 100 %.",
   "pendingRepaymentUnposted": "Pas encore compté",

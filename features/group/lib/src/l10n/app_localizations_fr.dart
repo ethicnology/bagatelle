@@ -984,6 +984,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get splitDistributeRemainder => 'Répartir le reste';
 
   @override
+  String get splitFixedExceedsTotal =>
+      'Les parts fixes dépassent le montant de la dépense.';
+
+  @override
   String get splitExactRequired =>
       'Les montants doivent couvrir exactement la dépense.';
 

@@ -969,6 +969,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get splitDistributeRemainder => 'Բաշխել մնացորդը';
 
   @override
+  String get splitFixedExceedsTotal =>
+      'Ֆիքսված մասնաբաժինները գերազանցում են ծախսի գումարը։';
+
+  @override
   String get splitExactRequired =>
       'Գումարների հանրագումարը պետք է հավասար լինի ծախսին։';
 

@@ -282,6 +282,7 @@
   "splitRemainder": "Залишок",
   "splitExcess": "Перевищення",
   "splitDistributeRemainder": "Розподілити залишок",
+  "splitFixedExceedsTotal": "Фіксовані частки перевищують суму витрати.",
   "splitExactRequired": "Суми мають точно покривати витрату.",
   "splitPercentRequired": "Укажи додатний відсоток для кожного учасника. Разом має бути 100 %.",
   "pendingRepaymentUnposted": "Ще не враховано",

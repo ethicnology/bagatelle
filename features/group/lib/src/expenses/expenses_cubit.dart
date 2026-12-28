@@ -615,6 +615,39 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     }
   }
 
+  List<ExpenseShareSpec>? get _unchangedLegacyShares {
+    final source = _source?.expense;
+    final legacy = source?.participants;
+    if (state.kind == ExpenseKind.advance ||
+        state.mode != SplitMode.parts ||
+        source?.pocket != state.pocket ||
+        legacy == null ||
+        !legacy.any((share) => share.exactShareOverride != null) ||
+        !legacy.any((share) => share.exactShareOverride == null) ||
+        legacy.length != included.length ||
+        !legacy.every(
+          (share) => state.weights[share.memberId] == share.weight,
+        )) {
+      return null;
+    }
+    return legacy;
+  }
+
+  BigInt _fixedTotal(List<ExpenseShareSpec> legacy) => legacy.fold(
+    BigInt.zero,
+    (total, share) => total + (share.exactShareOverride ?? BigInt.zero),
+  );
+
+  bool get fixedSharesExceedTotal {
+    final legacy = _unchangedLegacyShares;
+    final amount = parseAmount(
+      state.digits,
+      state.pocket,
+      bitcoinUnit: _bitcoinUnit,
+    );
+    return legacy != null && amount != null && _fixedTotal(legacy) > amount;
+  }
+
   List<ExpenseShareSpec>? get shares {
     final amount = parseAmount(
       state.digits,
@@ -646,16 +679,8 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       if (state.mode == SplitMode.exactAmounts && !exactInputsValid) {
         return null;
       }
-      final legacy = _source?.expense.participants;
-      if (state.mode == SplitMode.parts &&
-          legacy != null &&
-          legacy.any((share) => share.exactShareOverride != null) &&
-          legacy.any((share) => share.exactShareOverride == null) &&
-          legacy.length == included.length &&
-          legacy.every(
-            (share) => state.weights[share.memberId] == share.weight,
-          )) {
-        return legacy;
+      if (_unchangedLegacyShares case final legacy?) {
+        return _fixedTotal(legacy) <= amount ? legacy : null;
       }
       return SplitCalculator.compileShares(
         mode: state.mode,
@@ -753,7 +778,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           ? _partialPercentagePreview()
           : null;
     }
-    return _previewPayload(_payload(state, inputs));
+    try {
+      return _previewPayload(_payload(state, inputs));
+    } on ArgumentError {
+      return null;
+    }
   }
 
   ({Pocket pocket, Map<MemberId, BigInt> amounts})? _previewPayload(

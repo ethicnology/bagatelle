@@ -1798,6 +1798,12 @@ abstract class BagatelleLocalizations {
   /// **'Split the remainder'**
   String get splitDistributeRemainder;
 
+  /// No description provided for @splitFixedExceedsTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Fixed shares exceed the expense amount.'**
+  String get splitFixedExceedsTotal;
+
   /// No description provided for @splitExactRequired.
   ///
   /// In en, this message translates to:

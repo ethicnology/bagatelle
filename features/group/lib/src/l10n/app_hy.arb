@@ -282,6 +282,7 @@
   "splitRemainder": "Մնացորդ",
   "splitExcess": "Ավելցուկ",
   "splitDistributeRemainder": "Բաշխել մնացորդը",
+  "splitFixedExceedsTotal": "Ֆիքսված մասնաբաժինները գերազանցում են ծախսի գումարը։",
   "splitExactRequired": "Գումարների հանրագումարը պետք է հավասար լինի ծախսին։",
   "splitPercentRequired": "Յուրաքանչյուր մասնակցի համար մուտքագրիր դրական տոկոս։ Ընդհանուր գումարը պետք է լինի 100 %։",
   "pendingRepaymentUnposted": "Դեռ հաշվառված չէ",
