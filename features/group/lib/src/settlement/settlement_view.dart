@@ -1132,6 +1132,9 @@ class _SettlementFormState extends State<_SettlementForm> {
   bool _paymentChanged = false;
 
   void _resetPreviousProof() {
+    if (_previousProof == PreviousRepaymentProof.replace) {
+      widget.cubit.resetEvidenceInspection();
+    }
     _previousProof = null;
     _replacementValid = false;
     _paymentChanged = true;
@@ -1329,6 +1332,10 @@ class _SettlementFormState extends State<_SettlementForm> {
                             alignment: Alignment.centerLeft,
                             onTap: () {
                               if (_previousProof == choice) return;
+                              if (_previousProof ==
+                                  PreviousRepaymentProof.replace) {
+                                widget.cubit.resetEvidenceInspection();
+                              }
                               setState(() {
                                 _previousProof = choice;
                                 _replacementValid = false;
@@ -1389,7 +1396,7 @@ class _SettlementFormState extends State<_SettlementForm> {
           nowQuote: sats == null ? null : kitAmount(sats, Pocket.sats),
           recordStatus: state.unavailable || state.needsDebtConsent
               ? null
-              : state.status,
+              : state.evidenceStatus ?? state.status,
           onEvidenceChanged: (input) {
             if (_previousProof == PreviousRepaymentProof.replace) {
               setState(

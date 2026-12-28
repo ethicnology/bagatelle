@@ -23,6 +23,7 @@ typedef SettlementDraft = ({
   String? status,
   String? warning,
   String? expectedPaymentHashHex,
+  String? evidenceStatus,
 });
 
 final class SettlementCubit extends Cubit<SettlementDraft> {
@@ -52,6 +53,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
          status: null,
          warning: null,
          expectedPaymentHashHex: null,
+         evidenceStatus: null,
        ));
 
   final GroupWorkspace workspace;
@@ -73,6 +75,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     String? warning,
     String? expectedPaymentHashHex,
     bool clearPaymentHash = false,
+    String? evidenceStatus,
+    bool clearEvidenceStatus = false,
   }) {
     if (!isClosed) {
       emit((
@@ -90,6 +94,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         expectedPaymentHashHex: clearPaymentHash
             ? null
             : expectedPaymentHashHex ?? state.expectedPaymentHashHex,
+        evidenceStatus: clearEvidenceStatus
+            ? null
+            : evidenceStatus ?? state.evidenceStatus,
       ));
     }
   }
@@ -173,11 +180,11 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
 
   void inspectEvidence(KitEvidenceInput? input) {
     if (input == null) {
-      _update();
+      _update(status: state.status, clearEvidenceStatus: true);
       return;
     }
     if (input.kind != KitEvidenceKind.lightning) {
-      _update(clearPaymentHash: true);
+      resetEvidenceInspection();
       return;
     }
     try {
@@ -185,16 +192,26 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       _update(
         // Only a reference entered on this sheet belongs to this settlement.
         expectedPaymentHashHex: evidence.paymentHash,
-        status: evidence.hasMatchingPreimage
+        status: state.status,
+        evidenceStatus: evidence.hasMatchingPreimage
             ? verificationLabel(VerificationStatus.preimageVerified, _l10n)
             : _l10n.paymentHashUnverified,
       );
     } on FormatException catch (e) {
       _update(
-        status: e.message.isEmpty ? _l10n.invalidLightningProof : e.message,
+        status: state.status,
+        evidenceStatus: e.message.isEmpty
+            ? _l10n.invalidLightningProof
+            : e.message,
       );
     }
   }
+
+  void resetEvidenceInspection() => _update(
+    status: state.status,
+    clearPaymentHash: true,
+    clearEvidenceStatus: true,
+  );
 
   bool isValidEvidence(KitEvidenceInput? input) {
     if (input == null || input.text.trim().isEmpty) return false;

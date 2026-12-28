@@ -285,8 +285,40 @@ void main() {
           findsOneWidget,
         );
         await _capture('k2-actual-replace-oled-1');
+        const checked = 'Hash de paiement : référence non vérifiée.';
+        final form = find.byType(KitSettlementRecordSheet);
+        void inspect() =>
+            tester.widget<KitSettlementRecordSheet>(form).onEvidenceChanged!(
+              KitEvidenceInput(kind: KitEvidenceKind.lightning, text: 'b' * 64),
+            );
+        inspect();
+        await tester.pumpAndSettle();
+        expect(find.text(checked), findsOneWidget);
         await choose('Retirer');
+        expect(find.text(checked), findsNothing);
+        expect(
+          tester.widget<KitSettlementRecordSheet>(form).expectedPaymentHashHex,
+          isNull,
+        );
         expect(tester.widget<KitTextControl>(submit).onTap, isNotNull);
+        await choose('Remplacer');
+        inspect();
+        await tester.pumpAndSettle();
+        expect(find.text(checked), findsOneWidget);
+        await tester.ensureVisible(amount);
+        await tester.enterText(
+          find.descendant(of: amount, matching: find.byType(EditableText)),
+          '22,00',
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(find.text(checked), findsNothing);
+        expect(
+          tester.widget<KitSettlementRecordSheet>(form).expectedPaymentHashHex,
+          isNull,
+        );
+        expect(tester.widget<KitTextControl>(submit).onTap, isNull);
+        await choose('Retirer');
         await _capture('k2-actual-remove-oled-1');
         await tester.tap(submit);
         await _until(
