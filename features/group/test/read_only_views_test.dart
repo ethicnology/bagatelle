@@ -275,6 +275,23 @@ void _viewport(WidgetTester tester, Size size) {
   addTearDown(tester.view.reset);
 }
 
+void _expectDisabledPrimary(WidgetTester tester, String label) {
+  final text = find.text(label);
+  final colors = KitTheme.colorsOf(tester.element(text));
+  final box =
+      tester
+              .widget<DecoratedBox>(
+                find
+                    .ancestor(of: text, matching: find.byType(DecoratedBox))
+                    .first,
+              )
+              .decoration
+          as BoxDecoration;
+  expect(box.color, colors.ink.withValues(alpha: .09));
+  expect(box.border, isNull);
+  expect(tester.widget<Text>(text).style?.color, colors.secondary);
+}
+
 Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.tap(target);
   await tester.pumpAndSettle();
@@ -469,6 +486,7 @@ void main() {
             ),
           );
           expect(tester.widget<Semantics>(submit).properties.enabled, isFalse);
+          _expectDisabledPrimary(tester, 'Ajouter');
           await _capture('undo-in-expense-${size.width.toInt()}');
           await _tap(tester, undo.hitTestable());
           expect(trip.workspace.pendingRepayment.active, isNull);
@@ -529,6 +547,7 @@ void main() {
             'Enregistrer le remboursement',
           );
           expect(tester.widget<KitTextControl>(submit).onTap, isNull);
+          _expectDisabledPrimary(tester, 'Enregistrer le remboursement');
           expect(
             find.textContaining(
               '15,50\u00a0€, avant recalcul des dettes du groupe',
@@ -1052,6 +1071,7 @@ void main() {
           expect(tester.widget<KitTextControl>(apply).onTap, isNotNull);
           await _tap(tester, find.text('Montants'));
           expect(tester.widget<KitTextControl>(apply).onTap, isNull);
+          _expectDisabledPrimary(tester, 'Appliquer');
           expect(
             find.text('Les montants doivent couvrir exactement la dépense.'),
             findsOneWidget,

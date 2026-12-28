@@ -114,6 +114,7 @@ class _KitControlState extends State<KitControl> {
     final strings = KitTheme.stringsOf(context);
     final enabled = _enabled;
     final filled = widget.primary && (widget.onTap != null || _busy);
+    final disabledPrimary = widget.primary && !filled;
     final highContrast = MediaQuery.maybeOf(context)?.highContrast ?? false;
     return Semantics(
       container: true,
@@ -171,11 +172,10 @@ class _KitControlState extends State<KitControl> {
                             )
                           : filled
                           ? colors.ink
+                          : disabledPrimary
+                          ? colors.ink.withValues(alpha: .09)
                           : null,
-                      border:
-                          _pressed ||
-                              highContrast ||
-                              (widget.primary && !filled)
+                      border: _pressed || highContrast
                           ? Border.all(
                               color: _pressed && filled
                                   ? colors.field

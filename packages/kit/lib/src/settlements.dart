@@ -925,8 +925,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                     ],
                     KitTextControl(
                       effectiveRecordLabel,
-                      primary: presentation == null || validation == null,
-                      secondary: presentation != null && validation != null,
+                      primary: true,
                       busy: widget.busy,
                       onTap: presentation != null && validation != null
                           ? null

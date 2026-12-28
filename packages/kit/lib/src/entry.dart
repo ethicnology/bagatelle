@@ -1326,8 +1326,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               ],
               KitTextControl(
                 strings.apply,
-                primary: !modifier,
-                secondary: modifier,
+                primary: true,
                 onTap: modifier
                     ? null
                     : () {
