@@ -1651,6 +1651,19 @@ void main() {
             );
             await tester.ensureVisible(historicRow);
             await _tap(tester, historicRow);
+            final semantics = tester.ensureSemantics();
+            try {
+              expect(
+                find.bySemanticsLabel(
+                  RegExp(
+                    r'Nadia.*Toi.*Dette libérée : 12,00 euros.*Payé en bitcoin : 12 000 sats',
+                  ),
+                ),
+                findsOneWidget,
+              );
+            } finally {
+              semantics.dispose();
+            }
             expect(
               find.byWidgetPredicate(
                 (widget) =>

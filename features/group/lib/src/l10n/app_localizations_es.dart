@@ -481,6 +481,16 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get repaymentHistoryReleasedFiat => 'Deuda saldada:';
 
   @override
+  String repaymentHistoryReleasedSummary(
+    String payer,
+    String payee,
+    String fiat,
+    String bitcoin,
+  ) {
+    return 'Reembolso de $payer a $payee. Deuda saldada: $fiat. Pagado en bitcoin: $bitcoin.';
+  }
+
+  @override
   String get settlementWithdrawn => 'Retirado';
 
   @override

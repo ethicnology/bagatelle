@@ -530,6 +530,17 @@ extension _SettlementView on _GroupScreenState {
         item.record.amountDischarged,
         item.record.pocket,
       );
+      final bitcoin = fiatReleased
+          ? kitAmount(item.record.paidSats!, Pocket.sats)
+          : null;
+      final released = bitcoin != null && item.isPosted;
+      final bitcoinAmount = bitcoin == null
+          ? null
+          : KitFormattedAmount(
+              prefix: '${t.repaymentHistoryPaidBitcoin} ',
+              amount: bitcoin,
+              style: type.style(17, weight: 700),
+            );
       return SizedBox(
         height:
             media.size.height *
@@ -553,11 +564,18 @@ extension _SettlementView on _GroupScreenState {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                   children: [
                     Semantics(
-                      label: t.repaymentBetween(
-                        payer,
-                        payee,
-                        amount.spokenIn(sheet),
-                      ),
+                      label: released
+                          ? t.repaymentHistoryReleasedSummary(
+                              payer,
+                              payee,
+                              amount.spokenIn(sheet),
+                              bitcoin.spokenIn(sheet),
+                            )
+                          : t.repaymentBetween(
+                              payer,
+                              payee,
+                              amount.spokenIn(sheet),
+                            ),
                       excludeSemantics: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -567,24 +585,17 @@ extension _SettlementView on _GroupScreenState {
                             style: type.style(20, weight: 800),
                           ),
                           KitFormattedAmount(
-                            prefix: fiatReleased && item.isPosted
+                            prefix: released
                                 ? '${t.repaymentHistoryReleasedFiat} '
                                 : null,
                             amount: amount,
-                            style: type.style(
-                              fiatReleased && item.isPosted ? 22 : 34,
-                              weight: 800,
-                            ),
+                            style: type.style(released ? 22 : 34, weight: 800),
                           ),
+                          if (released) bitcoinAmount!,
                         ],
                       ),
                     ),
-                    if (fiatReleased)
-                      KitFormattedAmount(
-                        prefix: '${t.repaymentHistoryPaidBitcoin} ',
-                        amount: kitAmount(item.record.paidSats!, Pocket.sats),
-                        style: type.style(17, weight: 700),
-                      ),
+                    if (!released && bitcoinAmount != null) bitcoinAmount,
                     const SizedBox(height: 8),
                     Text(
                       _settlementStatus(item, t),

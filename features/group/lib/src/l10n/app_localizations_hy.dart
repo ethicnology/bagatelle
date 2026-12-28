@@ -482,6 +482,16 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get repaymentHistoryReleasedFiat => 'Մարված պարտք՝';
 
   @override
+  String repaymentHistoryReleasedSummary(
+    String payer,
+    String payee,
+    String fiat,
+    String bitcoin,
+  ) {
+    return 'Մարում՝ $payer → $payee։ Մարված պարտք՝ $fiat։ Վճարված բիթքոյնով՝ $bitcoin։';
+  }
+
+  @override
   String get settlementWithdrawn => 'Հետ կանչված';
 
   @override

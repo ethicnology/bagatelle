@@ -141,6 +141,7 @@
   "repaymentWithdrawConsequence": "Quedará en el historial, pero ya no contará.",
   "repaymentHistoryPaidBitcoin": "Pagado en bitcoin:",
   "repaymentHistoryReleasedFiat": "Deuda saldada:",
+  "repaymentHistoryReleasedSummary": "Reembolso de {payer} a {payee}. Deuda saldada: {fiat}. Pagado en bitcoin: {bitcoin}.",
   "settlementWithdrawn": "Retirado",
   "recreateWithProof": "Retíralo y vuelve a crearlo con una prueba",
   "loadingReference": "Cargando referencia…",

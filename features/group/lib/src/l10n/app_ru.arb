@@ -141,6 +141,7 @@
   "repaymentWithdrawConsequence": "Она останется в истории, но больше не будет учитываться.",
   "repaymentHistoryPaidBitcoin": "Уплачено в биткоинах:",
   "repaymentHistoryReleasedFiat": "Погашено долга:",
+  "repaymentHistoryReleasedSummary": "Платёж от {payer} для {payee}. Погашено долга: {fiat}. Уплачено в биткоинах: {bitcoin}.",
   "settlementWithdrawn": "Расчёт отозван",
   "recreateWithProof": "Отзови запись и создай новую с подтверждением",
   "loadingReference": "Загрузка ссылки…",

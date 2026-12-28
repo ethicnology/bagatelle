@@ -141,6 +141,7 @@
   "repaymentWithdrawConsequence": "Այն կմնա պատմության մեջ, բայց այլևս չի հաշվառվի։",
   "repaymentHistoryPaidBitcoin": "Վճարված բիթքոյնով՝",
   "repaymentHistoryReleasedFiat": "Մարված պարտք՝",
+  "repaymentHistoryReleasedSummary": "Մարում՝ {payer} → {payee}։ Մարված պարտք՝ {fiat}։ Վճարված բիթքոյնով՝ {bitcoin}։",
   "settlementWithdrawn": "Հետ կանչված",
   "recreateWithProof": "Հետ կանչեք, ապա նորից ստեղծեք ապացույցով",
   "loadingReference": "Հղումը բեռնվում է…",

@@ -593,6 +593,23 @@
   "repaymentWithdrawConsequence": "It will stay in history but will no longer count.",
   "repaymentHistoryPaidBitcoin": "Paid in bitcoin:",
   "repaymentHistoryReleasedFiat": "Debt cleared:",
+  "repaymentHistoryReleasedSummary": "Repayment from {payer} to {payee}. Debt cleared: {fiat}. Paid in bitcoin: {bitcoin}.",
+  "@repaymentHistoryReleasedSummary": {
+    "placeholders": {
+      "payer": {
+        "type": "String"
+      },
+      "payee": {
+        "type": "String"
+      },
+      "fiat": {
+        "type": "String"
+      },
+      "bitcoin": {
+        "type": "String"
+      }
+    }
+  },
   "settlementWithdrawn": "Withdrawn",
   "@settlementWithdrawn": {
     "description": "User-facing message: settlementWithdrawn."

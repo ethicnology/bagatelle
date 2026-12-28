@@ -952,6 +952,17 @@ abstract class BagatelleLocalizations {
   /// **'Debt cleared:'**
   String get repaymentHistoryReleasedFiat;
 
+  /// No description provided for @repaymentHistoryReleasedSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment from {payer} to {payee}. Debt cleared: {fiat}. Paid in bitcoin: {bitcoin}.'**
+  String repaymentHistoryReleasedSummary(
+    String payer,
+    String payee,
+    String fiat,
+    String bitcoin,
+  );
+
   /// User-facing message: settlementWithdrawn.
   ///
   /// In en, this message translates to:

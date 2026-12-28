@@ -483,6 +483,16 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get repaymentHistoryReleasedFiat => 'Погашено долга:';
 
   @override
+  String repaymentHistoryReleasedSummary(
+    String payer,
+    String payee,
+    String fiat,
+    String bitcoin,
+  ) {
+    return 'Платёж от $payer для $payee. Погашено долга: $fiat. Уплачено в биткоинах: $bitcoin.';
+  }
+
+  @override
   String get settlementWithdrawn => 'Расчёт отозван';
 
   @override
