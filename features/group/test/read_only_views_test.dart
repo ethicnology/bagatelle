@@ -3055,8 +3055,9 @@ void main() {
           }
           await tester.testTextInput.receiveAction(TextInputAction.done);
           await tester.pumpAndSettle();
-          if (theme == KitBrightness.paper)
+          if (theme == KitBrightness.paper) {
             await _capture('new-group-participants');
+          }
           final advanced = find.text('Options avancées');
           await tester.ensureVisible(advanced);
           await _tap(tester, advanced);
@@ -3071,8 +3072,9 @@ void main() {
           await tester.ensureVisible(bitcoin);
           expect(tester.widget<KitRadioChoice>(fiat).checked, isTrue);
           expect(tester.widget<KitRadioChoice>(bitcoin).checked, isFalse);
-          if (theme == KitBrightness.paper)
+          if (theme == KitBrightness.paper) {
             await _capture('new-group-advanced');
+          }
           await _tap(tester, bitcoin);
           expect(tester.widget<KitRadioChoice>(bitcoin).checked, isTrue);
           expect(tester.takeException(), isNull);

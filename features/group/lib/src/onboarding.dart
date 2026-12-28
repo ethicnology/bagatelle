@@ -407,11 +407,13 @@ extension _Onboarding on _GroupScreenState {
                         onTap: () async {
                           try {
                             await io.copy(request);
-                            if (sheet.mounted)
+                            if (sheet.mounted) {
                               update(() => feedback = t.joinRequestCopied);
+                            }
                           } on Object {
-                            if (sheet.mounted)
+                            if (sheet.mounted) {
                               update(() => feedback = t.actionFailed);
+                            }
                           }
                         },
                       ),

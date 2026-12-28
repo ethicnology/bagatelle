@@ -63,8 +63,9 @@ void main() {
       final local = _openWorkspace(
         syncStore: SyncStore.memory(
           persist: (_) async {
-            if (originRecorded case final done? when !done.isCompleted)
+            if (originRecorded case final done? when !done.isCompleted) {
               done.complete();
+            }
           },
         ),
         ledger: MemoryLedgerStore(

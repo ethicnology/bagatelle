@@ -700,8 +700,9 @@ final class GroupWorkspace {
     if (member == null ||
         name is! String ||
         !FieldOpening.isAllowedValue(name) ||
-        name.trim().isEmpty)
+        name.trim().isEmpty) {
       return null;
+    }
     final key = await memberPublicKey(group, member);
     if (await pendingMember(group) != member) return null;
     return (member: member, name: name, text: '${member.value} $key $name');
