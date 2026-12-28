@@ -283,5 +283,10 @@
   "splitExcess": "Превышение",
   "splitDistributeRemainder": "Распределить остаток",
   "splitExactRequired": "Суммы должны точно покрывать расход.",
-  "splitPercentRequired": "Укажи положительный процент для каждого участника. В сумме должно быть 100 %."
+  "splitPercentRequired": "Укажи положительный процент для каждого участника. В сумме должно быть 100 %.",
+  "pendingRepaymentUnposted": "Пока не учтено",
+  "pendingRepaymentUndo": "Отменить запись",
+  "pendingRepaymentFinishFirst": "Сначала проверь или отмени предыдущий платёж.",
+  "pendingRepaymentReview": "Проверить платёж",
+  "pendingRepaymentWriting": "Записываем платёж…"
 }

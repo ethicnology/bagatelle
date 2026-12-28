@@ -1809,6 +1809,36 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Enter a positive percentage for each selected person. The total must be 100%.'**
   String get splitPercentRequired;
+
+  /// No description provided for @pendingRepaymentUnposted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not counted yet'**
+  String get pendingRepaymentUnposted;
+
+  /// No description provided for @pendingRepaymentUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo recording'**
+  String get pendingRepaymentUndo;
+
+  /// No description provided for @pendingRepaymentFinishFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Review or undo the previous repayment first.'**
+  String get pendingRepaymentFinishFirst;
+
+  /// No description provided for @pendingRepaymentReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review repayment'**
+  String get pendingRepaymentReview;
+
+  /// No description provided for @pendingRepaymentWriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording repayment…'**
+  String get pendingRepaymentWriting;
 }
 
 class _BagatelleLocalizationsDelegate

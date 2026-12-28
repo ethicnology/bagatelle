@@ -283,5 +283,10 @@
   "splitExcess": "Sobra",
   "splitDistributeRemainder": "Repartir lo que falta",
   "splitExactRequired": "Los importes deben sumar el total del gasto.",
-  "splitPercentRequired": "Introduce un porcentaje positivo por persona; el total debe ser del 100 %."
+  "splitPercentRequired": "Introduce un porcentaje positivo por persona; el total debe ser del 100 %.",
+  "pendingRepaymentUnposted": "Aún no contabilizado",
+  "pendingRepaymentUndo": "Deshacer el registro",
+  "pendingRepaymentFinishFirst": "Revisa o deshaz primero el reembolso anterior.",
+  "pendingRepaymentReview": "Revisar el reembolso",
+  "pendingRepaymentWriting": "Registrando el reembolso…"
 }

@@ -1408,7 +1408,15 @@ void main() {
         await _tap(tester, find.text('Soldes'));
         await _tap(tester, find.text('Tu dois à Camille'));
         await _tap(tester, find.text('Marquer comme payé'), settle: false);
+        await _awaitWidget(tester, find.text('Pas encore compté'));
+        expect((await peer.workspace.project(group)).settlements, isEmpty);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         await _awaitWidget(tester, find.text('Remboursement enregistré'));
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         expect(find.byType(KitSettlementRecordSheet), findsNothing);
         expect((await peer.workspace.project(group)).settlements, hasLength(1));
         final rows = await peer.ledger.readOps(group);
@@ -1491,7 +1499,10 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
       await _tap(tester, find.text('Terminer la saisie'));
       await _tap(tester, find.text('Pour 2'));
-      expect(find.widgetWithText(KitSheetHeader, 'Répartition'), findsOneWidget);
+      expect(
+        find.widgetWithText(KitSheetHeader, 'Répartition'),
+        findsOneWidget,
+      );
       expect(find.bySemanticsLabel('Retour'), findsOneWidget);
       expect(find.text('‹'), findsOneWidget);
       final entryClose = find.descendant(
@@ -1605,10 +1616,11 @@ void main() {
       await _awaitWidget(tester, find.text('Préimage conforme à la facture'));
       await _tap(tester, recordAction("J'ai payé").last, settle: false);
       await _awaitDismissal(tester, recordSheet);
-      await _awaitWidget(
-        tester,
-        find.textContaining('Préimage conforme à la facture'),
-      );
+      await _awaitWidget(tester, find.text('Pas encore compté'));
+      expect((await counterparty.ledger.project(group)).settlements, isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await _awaitWidget(tester, find.text('Remboursement enregistré'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final after = await counterparty.ledger.project(group);
       expect(
         after.settlements.values.single.verificationStatus,

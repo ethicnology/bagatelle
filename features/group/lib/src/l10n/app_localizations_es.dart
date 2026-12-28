@@ -981,4 +981,20 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   @override
   String get splitPercentRequired =>
       'Introduce un porcentaje positivo por persona; el total debe ser del 100 %.';
+
+  @override
+  String get pendingRepaymentUnposted => 'Aún no contabilizado';
+
+  @override
+  String get pendingRepaymentUndo => 'Deshacer el registro';
+
+  @override
+  String get pendingRepaymentFinishFirst =>
+      'Revisa o deshaz primero el reembolso anterior.';
+
+  @override
+  String get pendingRepaymentReview => 'Revisar el reembolso';
+
+  @override
+  String get pendingRepaymentWriting => 'Registrando el reembolso…';
 }

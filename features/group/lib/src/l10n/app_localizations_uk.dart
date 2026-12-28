@@ -989,4 +989,20 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   @override
   String get splitPercentRequired =>
       'Укажи додатний відсоток для кожного учасника. Разом має бути 100 %.';
+
+  @override
+  String get pendingRepaymentUnposted => 'Ще не враховано';
+
+  @override
+  String get pendingRepaymentUndo => 'Скасувати запис';
+
+  @override
+  String get pendingRepaymentFinishFirst =>
+      'Спершу перевір або скасуй попередній платіж.';
+
+  @override
+  String get pendingRepaymentReview => 'Перевірити платіж';
+
+  @override
+  String get pendingRepaymentWriting => 'Записуємо платіж…';
 }

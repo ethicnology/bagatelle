@@ -1,0 +1,197 @@
+part of '../workspace.dart';
+
+enum PendingRepaymentStatus {
+  waiting,
+  writing,
+  needsReview,
+  failed,
+  posted,
+  undone,
+}
+
+/// Prepared in memory only. No signer, relay or widget owns this declaration.
+final class PendingRepayment {
+  PendingRepayment({
+    required this.group,
+    required this.actor,
+    required this.expectation,
+    required this.record,
+    this.opening,
+    this.privateReference,
+  });
+
+  final GroupId group;
+  final MemberId actor;
+  final SettlementExpectation expectation;
+  final SettlementRecorded record;
+  final FieldOpening? opening;
+  final String? privateReference;
+  PendingRepaymentStatus _status = PendingRepaymentStatus.waiting;
+  PendingRepaymentStatus get status => _status;
+  Object? _writeError;
+  Object? get writeError => _writeError;
+  bool _privateReferenceFailed = false;
+  bool get privateReferenceFailed => _privateReferenceFailed;
+}
+
+/// A workspace-wide, unsigned undo window. Once flushing starts, undo cannot
+/// race a write. A rejected or failed write never consumes the user's draft.
+final class PendingRepaymentOwner {
+  PendingRepaymentOwner._(this._workspace);
+
+  static const window = Duration(seconds: 8);
+  final GroupWorkspace _workspace;
+  final _updates = StreamController<PendingRepayment>.broadcast();
+  Stream<PendingRepayment> get changes => _updates.stream;
+  PendingRepayment? _active;
+  PendingRepayment? get active => _active;
+  Timer? _timer;
+  Future<bool>? _write;
+  bool _queuing = false;
+  bool _closed = false;
+  int _flushGeneration = 0;
+
+  Future<bool> stage(
+    PendingRepayment draft, {
+    PendingRepayment? replacing,
+    bool flushImmediately = false,
+  }) async {
+    if (_closed || _queuing) return false;
+    _queuing = true;
+    final generation = _flushGeneration;
+    try {
+      final previous = _active;
+      if (previous != null) {
+        if (identical(previous, replacing)) {
+          if (previous.status != PendingRepaymentStatus.needsReview &&
+              previous.status != PendingRepaymentStatus.failed) {
+            return false;
+          }
+        } else {
+          if (previous.status == PendingRepaymentStatus.waiting &&
+              previous.group == draft.group &&
+              previous.record.pocket == draft.record.pocket &&
+              previous.record.payerId == draft.record.payerId &&
+              previous.record.payeeId == draft.record.payeeId &&
+              previous.record.amountDischarged ==
+                  draft.record.amountDischarged) {
+            return false;
+          }
+          if (!await _flush()) return false;
+        }
+      }
+      if (replacing != null && !identical(previous, replacing)) return false;
+      final latest = await _workspace.project(draft.group);
+      _workspace.checkSettlement(latest, draft.expectation);
+      if (_closed || (replacing != null && !identical(_active, replacing))) {
+        return false;
+      }
+      _active = draft;
+      _emit(draft, PendingRepaymentStatus.waiting);
+      _timer = Timer(window, () => unawaited(flush()));
+      if (flushImmediately || generation != _flushGeneration) {
+        unawaited(_flush());
+      }
+      return true;
+    } finally {
+      _queuing = false;
+    }
+  }
+
+  bool undo(PendingRepayment draft) {
+    if (!identical(draft, _active) ||
+        draft.status == PendingRepaymentStatus.writing) {
+      return false;
+    }
+    _timer?.cancel();
+    _active = null;
+    _emit(draft, PendingRepaymentStatus.undone);
+    return true;
+  }
+
+  Future<bool> flush() {
+    _flushGeneration++;
+    return _flush();
+  }
+
+  Future<bool> _flush() {
+    if (_write case final writing?) return writing;
+    final draft = _active;
+    if (draft == null) return Future.value(true);
+    if (draft.status != PendingRepaymentStatus.waiting) {
+      return Future.value(false);
+    }
+    _timer?.cancel();
+    _emit(draft, PendingRepaymentStatus.writing);
+    return _write = _commit(draft).whenComplete(() => _write = null);
+  }
+
+  void _emit(PendingRepayment draft, PendingRepaymentStatus status) {
+    draft._status = status;
+    if (!_closed) _updates.add(draft);
+  }
+
+  Future<bool> _commit(PendingRepayment draft) async {
+    final SignedLedgerOp op;
+    try {
+      // Stable declaration ID also lets a retry locate a write whose result
+      // was lost after persistence. Never sign another operation in that case.
+      op = await _workspace._serial(() async {
+        final projection = await _workspace.project(draft.group);
+        if (projection.orderedOps
+                .where(
+                  (op) =>
+                      op.payload is SettlementRecorded &&
+                      (op.payload as SettlementRecorded).settlementId ==
+                          draft.record.settlementId,
+                )
+                .firstOrNull
+            case final posted?) {
+          return posted;
+        }
+        final member = await _workspace.currentMember(draft.group);
+        if (member != draft.actor) throw const SettlementRequestChanged();
+        return _workspace._append(
+          draft.group,
+          draft.record,
+          member: draft.actor,
+          projection: projection,
+          openings: {?draft.opening?.fieldId: ?draft.opening},
+          settlementExpectation: draft.expectation,
+        );
+      });
+    } on Object catch (error) {
+      draft._writeError = error;
+      _emit(
+        draft,
+        error is SettlementDebtChanged || error is SettlementRequestChanged
+            ? PendingRepaymentStatus.needsReview
+            : PendingRepaymentStatus.failed,
+      );
+      return false;
+    }
+    if (draft.privateReference case final reference?) {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await _workspace.storePrivateReference(
+            draft.group,
+            op.opId,
+            reference,
+          );
+          break;
+        } on Object {
+          if (attempt == 1) draft._privateReferenceFailed = true;
+        }
+      }
+    }
+    _active = null;
+    _emit(draft, PendingRepaymentStatus.posted);
+    return true;
+  }
+
+  Future<void> _close() async {
+    _closed = true;
+    _timer?.cancel();
+    await _updates.close();
+  }
+}

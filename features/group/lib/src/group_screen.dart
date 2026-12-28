@@ -239,7 +239,7 @@ typedef _GroupData = ({
   DurabilityState durability,
 });
 
-class _GroupScreenState extends State<GroupScreen> {
+class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   late final _settings = GroupSettingsCubit(
     widget.workspace,
     onLanguageChanged: (code) =>
@@ -286,6 +286,8 @@ class _GroupScreenState extends State<GroupScreen> {
   bool _filtersOpen = false;
   final _quickWrites = <Object>{};
   final _pendingTransfers = <Object, (GroupProjection, SuggestedTransfer)>{};
+  late final StreamSubscription<PendingRepayment> _repaymentUpdates;
+  bool _backgrounding = false;
   final _pendingVoidedExpenses = <OpId>{};
   Timer? _pendingVoidTimer;
   (GroupId, OpId)? _pendingVoidTarget;
@@ -294,6 +296,31 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _repaymentUpdates = workspace.pendingRepayment.changes.listen((draft) {
+      if (!mounted) return;
+      setState(() {
+        _pendingTransfers.remove(draft);
+        if (draft.status == PendingRepaymentStatus.waiting ||
+            draft.status == PendingRepaymentStatus.writing) {
+          final data = _data;
+          if (data != null && data.local.groupId == draft.group) {
+            _pendingTransfers[draft] = (
+              data.projection,
+              draft.expectation.transfer,
+            );
+          }
+        }
+      });
+      if (draft.status == PendingRepaymentStatus.posted &&
+          _group == draft.group) {
+        _feedback(
+          draft.privateReferenceFailed
+              ? _t.settlementSavedWithoutPrivateRef
+              : _t.repaymentRecorded,
+        );
+      }
+    });
     _search.addListener(_updateExpenseQuery);
     _group = widget.initialGroup;
     _changes = workspace.changes.listen((group) {
@@ -591,7 +618,23 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _backgrounding =
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused;
+    if (_backgrounding && !widget.readOnly) {
+      // Inactive is the first Android pause/focus-loss notification. Do not
+      // wait for hidden, another frame, or a late detached notification.
+      unawaited(workspace.pendingRepayment.flush());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_repaymentUpdates.cancel());
+    if (!widget.readOnly) unawaited(workspace.pendingRepayment.flush());
     _maintenance?.cancel();
     _toast?.cancel();
     _flushPendingVoid();
@@ -902,6 +945,7 @@ class _GroupScreenState extends State<GroupScreen> {
                                 _note(t.insecureBrowserNotice),
                             ] else if (workspace.temporary)
                               _note(t.temporarySessionNotice),
+                            _pendingRepaymentNotice(context),
                             if (!widget.readOnly &&
                                 data != null &&
                                 data.lostClaim)

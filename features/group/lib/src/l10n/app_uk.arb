@@ -283,5 +283,10 @@
   "splitExcess": "Перевищення",
   "splitDistributeRemainder": "Розподілити залишок",
   "splitExactRequired": "Суми мають точно покривати витрату.",
-  "splitPercentRequired": "Укажи додатний відсоток для кожного учасника. Разом має бути 100 %."
+  "splitPercentRequired": "Укажи додатний відсоток для кожного учасника. Разом має бути 100 %.",
+  "pendingRepaymentUnposted": "Ще не враховано",
+  "pendingRepaymentUndo": "Скасувати запис",
+  "pendingRepaymentFinishFirst": "Спершу перевір або скасуй попередній платіж.",
+  "pendingRepaymentReview": "Перевірити платіж",
+  "pendingRepaymentWriting": "Записуємо платіж…"
 }

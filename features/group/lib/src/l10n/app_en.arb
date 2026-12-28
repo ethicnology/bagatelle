@@ -1268,5 +1268,10 @@
   "splitExcess": "Over",
   "splitDistributeRemainder": "Split the remainder",
   "splitExactRequired": "The amounts must add up to the expense.",
-  "splitPercentRequired": "Enter a positive percentage for each selected person. The total must be 100%."
+  "splitPercentRequired": "Enter a positive percentage for each selected person. The total must be 100%.",
+  "pendingRepaymentUnposted": "Not counted yet",
+  "pendingRepaymentUndo": "Undo recording",
+  "pendingRepaymentFinishFirst": "Review or undo the previous repayment first.",
+  "pendingRepaymentReview": "Review repayment",
+  "pendingRepaymentWriting": "Recording repayment…"
 }

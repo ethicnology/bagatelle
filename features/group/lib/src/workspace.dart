@@ -11,6 +11,8 @@ import 'package:sync/sync.dart';
 import 'ledger_signer_web.dart'
     if (dart.library.io) 'ledger_signer_native.dart';
 
+part 'settlement/pending_repayment.dart';
+
 typedef HistoricalQuote = Future<RateSnapshot?> Function(Currency, int);
 typedef SpotQuote = Future<RateSnapshot?> Function(Currency);
 
@@ -72,6 +74,7 @@ final class GroupWorkspace {
   final _projections = <GroupId, (List<SignedLedgerOp>, GroupProjection)>{};
   final _authorPublicKeys = <(GroupId, MemberId), (Bytes32, String)>{};
   final _changes = StreamController<GroupId>.broadcast();
+  late final pendingRepayment = PendingRepaymentOwner._(this);
   late final StreamSubscription<GroupId> _shareChanges;
   Future<void>? _shareStartup;
   Stream<GroupId> get changes => _changes.stream;
@@ -883,6 +886,12 @@ final class GroupWorkspace {
   }) async {
     final key = signingKey ?? await _author(group, member);
     try {
+      if (settlementExpectation != null) {
+        final latest = await project(group);
+        checkSettlement(latest, settlementExpectation);
+        // New causal parents may have arrived during key lookup.
+        projection = latest;
+      }
       final op = await signLedgerOp(
         groupId: group,
         causalParents: projection.appliedTips,
@@ -1289,6 +1298,7 @@ final class GroupWorkspace {
   }
 
   Future<void> dispose() async {
+    await pendingRepayment.flush();
     _closing = true;
     await _shareChanges.cancel();
     for (final timer in _syncTimers.values) {
@@ -1305,6 +1315,7 @@ final class GroupWorkspace {
     }
     _projections.clear();
     _authorPublicKeys.clear();
+    await pendingRepayment._close();
     await _changes.close();
   }
 }

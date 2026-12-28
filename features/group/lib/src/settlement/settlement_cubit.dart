@@ -27,10 +27,11 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     this.group, {
     BagatelleLocalizations? l10n,
     this.expectation,
+    PendingRepayment? replacing,
   }) : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
        super((
-         rate: null,
-         bitcoin: false,
+         rate: replacing?.record.settlementRate,
+         bitcoin: replacing?.record.settlementRate != null,
          busy: false,
          recorded: false,
          overpaymentConfirmed: false,
@@ -151,8 +152,11 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   Future<bool> record(
     SuggestedTransfer transfer,
     BigInt amount,
-    KitEvidenceInput? input,
-  ) async {
+    KitEvidenceInput? input, {
+    bool pending = false,
+    PendingRepayment? replacing,
+    bool Function()? flushImmediately,
+  }) async {
     final useBitcoin = state.bitcoin;
     final quote = state.rate;
     if (state.busy || state.recorded || (useBitcoin && quote == null)) {
@@ -186,13 +190,17 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         amount,
         fiatDecimals: transfer.pocket.decimals,
       );
-      FieldOpening? opening;
-      WirePaymentEvidence? evidence;
+      FieldOpening? opening = replacing?.opening;
+      WirePaymentEvidence? evidence = replacing?.record.evidence;
+      local = replacing?.privateReference;
       if (input case KitEvidenceInput(
         :final kind,
         :final text,
         :final shareTxid,
       )) {
+        opening = null;
+        evidence = null;
+        local = null;
         switch (kind) {
           case KitEvidenceKind.lightning:
             evidence = lightning(text, workspace.clock(), l10n: _l10n);
@@ -229,19 +237,41 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
             );
         }
       }
+      final payload = SettlementRecorded(
+        settlementId:
+            replacing?.record.settlementId ?? encodeLowerHex(randomBytes(16)),
+        payerId: transfer.debtorId,
+        payeeId: transfer.creditorId,
+        pocket: transfer.pocket,
+        amountDischarged: amount,
+        paidSats: paidSats,
+        settlementRate: rate,
+        evidence: evidence,
+        requestId: request?.requestId,
+      );
+      if (pending) {
+        final staged = await workspace.pendingRepayment.stage(
+          PendingRepayment(
+            group: group,
+            actor: me!,
+            expectation: reviewed,
+            record: payload,
+            opening: opening,
+            privateReference: local,
+          ),
+          replacing: replacing,
+          flushImmediately: flushImmediately?.call() ?? false,
+        );
+        _update(
+          busy: false,
+          recorded: staged,
+          status: staged ? null : _l10n.pendingRepaymentFinishFirst,
+        );
+        return staged;
+      }
       op = await workspace.append(
         group,
-        SettlementRecorded(
-          settlementId: encodeLowerHex(randomBytes(16)),
-          payerId: transfer.debtorId,
-          payeeId: transfer.creditorId,
-          pocket: transfer.pocket,
-          amountDischarged: amount,
-          paidSats: paidSats,
-          settlementRate: rate,
-          evidence: evidence,
-          requestId: request?.requestId,
-        ),
+        payload,
         openings: {?opening?.fieldId: ?opening},
         settlementExpectation: reviewed,
       );

@@ -990,4 +990,20 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   @override
   String get splitPercentRequired =>
       'Укажи положительный процент для каждого участника. В сумме должно быть 100 %.';
+
+  @override
+  String get pendingRepaymentUnposted => 'Пока не учтено';
+
+  @override
+  String get pendingRepaymentUndo => 'Отменить запись';
+
+  @override
+  String get pendingRepaymentFinishFirst =>
+      'Сначала проверь или отмени предыдущий платёж.';
+
+  @override
+  String get pendingRepaymentReview => 'Проверить платёж';
+
+  @override
+  String get pendingRepaymentWriting => 'Записываем платёж…';
 }

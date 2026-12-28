@@ -283,5 +283,10 @@
   "splitExcess": "En trop",
   "splitDistributeRemainder": "Répartir le reste",
   "splitExactRequired": "Les montants doivent couvrir exactement la dépense.",
-  "splitPercentRequired": "Entre une valeur positive par personne ; le total doit faire 100 %."
+  "splitPercentRequired": "Entre une valeur positive par personne ; le total doit faire 100 %.",
+  "pendingRepaymentUnposted": "Pas encore compté",
+  "pendingRepaymentUndo": "Annuler l’enregistrement",
+  "pendingRepaymentFinishFirst": "Vérifie ou annule d’abord le remboursement précédent.",
+  "pendingRepaymentReview": "Vérifier le remboursement",
+  "pendingRepaymentWriting": "Enregistrement du remboursement…"
 }

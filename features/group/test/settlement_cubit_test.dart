@@ -39,6 +39,146 @@ final class _FailingReferenceStore extends SecretsStore {
 }
 
 void main() {
+  for (final pocket in [Pocket.fiat(Currency.eur), Pocket.sats]) {
+    test(
+      '$pocket unsigned repayment survives changed debt and requires new consent',
+      () async {
+        final workspace = _openWorkspace();
+        final peer = _openWorkspace();
+        final group = await _newGroup(workspace);
+        final original = await _owe(
+          workspace,
+          group,
+          pocket,
+          BigInt.from(7950),
+        );
+        await peer.join((await workspace.inviteLink(group)).fragment);
+        await peer.claim(group, original.debtorId);
+        await peer.ledger.merge(
+          (await workspace.ledger.readOps(group)).map((row) => row.entry),
+        );
+        final cubit = SettlementCubit(workspace, group);
+        addTearDown(cubit.close);
+        final entered = BigInt.from(6000);
+        expect(
+          await cubit.record(original, entered, null, pending: true),
+          isTrue,
+        );
+        final draft = workspace.pendingRepayment.active!;
+        expect((await workspace.project(group)).settlements, isEmpty);
+        await peer.append(
+          group,
+          SettlementRecorded(
+            settlementId: 'd' * 32,
+            payerId: original.debtorId,
+            payeeId: original.creditorId,
+            pocket: pocket,
+            amountDischarged: BigInt.from(2000),
+          ),
+        );
+        await workspace.ledger.merge(
+          (await peer.ledger.readOps(group)).map((row) => row.entry),
+        );
+        expect(await workspace.pendingRepayment.flush(), isFalse);
+        expect(draft.status, PendingRepaymentStatus.needsReview);
+        expect(draft.writeError, isA<SettlementDebtChanged>());
+        expect(draft.record.amountDischarged, entered);
+        expect(workspace.pendingRepayment.active, same(draft));
+        final projection = await workspace.project(group);
+        expect(projection.settlements, hasLength(1));
+        final fresh = workspace.transfers(projection, pocket).single;
+        expect(fresh.amount, BigInt.from(5950));
+        final review = SettlementCubit(workspace, group, replacing: draft);
+        addTearDown(review.close);
+        expect(
+          await review.record(
+            fresh,
+            entered,
+            null,
+            pending: true,
+            replacing: draft,
+          ),
+          isFalse,
+        );
+        review.setOverpaymentConfirmed(true);
+        expect(
+          await review.record(
+            fresh,
+            entered,
+            null,
+            pending: true,
+            replacing: draft,
+          ),
+          isTrue,
+        );
+        final first = workspace.pendingRepayment.flush();
+        expect(workspace.pendingRepayment.flush(), same(first));
+        expect(await first, isTrue);
+        expect(
+          (await workspace.project(group)).settlements.values
+              .map((item) => item.record.amountDischarged),
+          unorderedEquals([BigInt.from(2000), entered]),
+        );
+      },
+    );
+  }
+
+  test('second recording flushes the original group; only explicit undo drops the new draft', () async {
+    final workspace = _openWorkspace();
+    final a = await _newGroup(workspace);
+    final b = await _newGroup(workspace);
+    final first = SettlementCubit(workspace, a);
+    final second = SettlementCubit(workspace, b);
+    addTearDown(first.close);
+    addTearDown(second.close);
+    final amount = BigInt.from(2000);
+    final t1 = await _owe(workspace, a, Pocket.sats, amount);
+    final t2 = await _owe(workspace, b, Pocket.sats, amount);
+    expect(await first.record(t1, amount, null, pending: true), isTrue);
+    expect(await second.record(t2, amount, null, pending: true), isTrue);
+    expect((await workspace.project(a)).settlements, hasLength(1));
+    expect((await workspace.project(b)).settlements, isEmpty);
+    final draft = workspace.pendingRepayment.active!;
+    expect(draft.group, b);
+    expect(workspace.pendingRepayment.undo(draft), isTrue);
+    expect(await workspace.pendingRepayment.flush(), isTrue);
+    expect((await workspace.project(b)).settlements, isEmpty);
+  });
+
+  test(
+    'a write failure keeps the unsigned draft and retry writes once',
+    () async {
+      var failure = false;
+      final workspace = _openWorkspace(
+        ledger: MemoryLedgerStore(
+          persist: (_) async {
+            if (failure) throw StateError('Disk unavailable');
+          },
+        ),
+      );
+      final group = await _newGroup(workspace);
+      final amount = BigInt.from(2000);
+      final t = await _owe(workspace, group, Pocket.sats, amount);
+      final cubit = SettlementCubit(workspace, group);
+      addTearDown(cubit.close);
+      expect(await cubit.record(t, amount, null, pending: true), isTrue);
+      final draft = workspace.pendingRepayment.active!;
+      failure = true;
+      expect(await workspace.pendingRepayment.flush(), isFalse);
+      expect(draft.status, PendingRepaymentStatus.failed);
+      expect((await workspace.project(group)).settlements, isEmpty);
+      failure = false;
+      final review = SettlementCubit(workspace, group, replacing: draft);
+      addTearDown(review.close);
+      expect(
+        await review.record(t, amount, null, pending: true, replacing: draft),
+        isTrue,
+      );
+      expect(await workspace.pendingRepayment.flush(), isTrue);
+      expect((await workspace.project(group)).settlements, hasLength(1));
+    },
+  );
+
   test(
     'a remote balance drop invalidates consent to a smaller excess',
     () async {
@@ -204,6 +344,33 @@ void main() {
     },
   );
 }
+
+GroupWorkspace _openWorkspace({MemoryLedgerStore? ledger}) {
+  final secrets = InMemorySecretsStore();
+  final workspace = GroupWorkspace(
+    ledger: ledger ?? MemoryLedgerStore(),
+    secrets: secrets,
+    keys: BagatelleKeyManager(secrets),
+    syncStore: SyncStore.memory(),
+    historicalQuote: (_, _) async => null,
+    spotQuote: (_) async => null,
+    inviteBase: Uri.https('bagatelle.app'),
+  );
+  addTearDown(() async {
+    await workspace.dispose();
+    await workspace.ledger.close();
+    await workspace.syncStore.close();
+    secrets.close();
+  });
+  return workspace;
+}
+
+Future<GroupId> _newGroup(GroupWorkspace workspace) => workspace.create(
+  title: 'Test',
+  members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+  currency: Currency.eur,
+  policy: AccountingPolicy.twoPocketFiatPreserved,
+);
 
 Future<SuggestedTransfer> _owe(
   GroupWorkspace workspace,

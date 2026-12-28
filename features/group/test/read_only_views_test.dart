@@ -311,6 +311,68 @@ void main() {
         .load();
   });
 
+  for (final dispose in [false, true]) {
+    testWidgets(
+      'mark paid leaves the signed journal unchanged until ${dispose ? 'normal disposal' : 'the window ends'}',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          await trip.expense('Train', 7950, _fiat, shares: [1]);
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.text('Soldes'));
+          await _tap(tester, find.text('Jules te doit'));
+          await _tap(tester, find.text('Marquer comme payé'));
+          await _awaitWidget(
+            tester,
+            find.textContaining(
+              RegExp('Pas encore compté|Remboursement enregistré'),
+            ),
+          );
+          expect(
+            (await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            )).settlements,
+            isEmpty,
+          );
+          if (dispose) {
+            final pending = trip.workspace.pendingRepayment.active!;
+            await tester.pumpWidget(const SizedBox.shrink());
+            expect(pending.status, PendingRepaymentStatus.writing);
+            for (
+              var i = 0;
+              i < 80 && pending.status == PendingRepaymentStatus.writing;
+              i++
+            ) {
+              await tester.pump();
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 5)),
+              );
+            }
+            expect(pending.status, PendingRepaymentStatus.posted);
+          } else {
+            await tester.pump(const Duration(seconds: 8));
+            await _awaitWidget(tester, find.text('Remboursement enregistré'));
+          }
+          expect(
+            (await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            )).settlements,
+            hasLength(1),
+          );
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
   for (final theme in KitBrightness.values) {
     testWidgets(
       '${theme.name} mobile split has four modes, validates and preserves exact shares',
@@ -1676,7 +1738,31 @@ void main() {
             find.byKey(const ValueKey('kit-totem-zero-m1')),
             findsOneWidget,
           );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await _awaitWidget(
+            tester,
+            find.text('Enregistrement du remboursement…'),
+          );
+          expect(
+            (await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            )).settlements,
+            isEmpty,
+          );
+          // Android can report hidden/paused after the first write has begun.
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
           writeGate.complete();
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
           await _awaitWidget(tester, find.text('Remboursement enregistré'));
           final posted = await _drive(
             tester,

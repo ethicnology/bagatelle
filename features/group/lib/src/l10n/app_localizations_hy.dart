@@ -974,4 +974,20 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   @override
   String get splitPercentRequired =>
       'Յուրաքանչյուր մասնակցի համար մուտքագրիր դրական տոկոս։ Ընդհանուր գումարը պետք է լինի 100 %։';
+
+  @override
+  String get pendingRepaymentUnposted => 'Դեռ հաշվառված չէ';
+
+  @override
+  String get pendingRepaymentUndo => 'Չեղարկել գրանցումը';
+
+  @override
+  String get pendingRepaymentFinishFirst =>
+      'Նախ ստուգիր կամ չեղարկիր նախորդ մարումը։';
+
+  @override
+  String get pendingRepaymentReview => 'Ստուգել մարումը';
+
+  @override
+  String get pendingRepaymentWriting => 'Մարումը գրանցվում է…';
 }
