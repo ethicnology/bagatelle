@@ -1538,6 +1538,18 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('Retour'));
       await _awaitWidget(
         tester,
+        find.text('Saisis un montant supérieur à zéro.'),
+      );
+      expect(find.text('1 cup coffee'), findsNothing);
+      expect(
+        find.text('Facture expirée : reçu historique uniquement.'),
+        findsNothing,
+      );
+      await _tap(tester, find.text('Pour 2'));
+      await _tap(tester, find.text('Coller une facture Lightning'));
+      await _tap(tester, find.text('Appliquer'));
+      await _awaitWidget(
+        tester,
         find.text('Facture expirée : reçu historique uniquement.'),
       );
       expect(entryClose, findsOneWidget);
