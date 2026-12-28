@@ -9,7 +9,7 @@ import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
-final class _FailingReferenceStore extends SecretsStore {
+class _FailingReferenceStore extends SecretsStore {
   final _delegate = InMemorySecretsStore();
   int referenceAttempts = 0;
 
@@ -39,7 +39,69 @@ final class _FailingReferenceStore extends SecretsStore {
   void close() => _delegate.close();
 }
 
+final class _PausedRepaymentPreparation extends _FailingReferenceStore {
+  final entered = Completer<void>();
+  final release = Completer<void>();
+  bool pause = false;
+
+  @override
+  Future<Uint8List?> read(String key) async {
+    if (pause && key.endsWith('/me') && !entered.isCompleted) {
+      entered.complete();
+      await release.future;
+    }
+    return super.read(key);
+  }
+}
+
 void main() {
+  test(
+    'closing waits for accepted repayment preparation and writes once',
+    () async {
+      final secrets = _PausedRepaymentPreparation();
+      final workspace = GroupWorkspace(
+        ledger: MemoryLedgerStore(),
+        secrets: secrets,
+        keys: BagatelleKeyManager(secrets),
+        syncStore: SyncStore.memory(),
+        historicalQuote: (_, _) async => null,
+        spotQuote: (_) async => null,
+        inviteBase: Uri.https('bagatelle.app'),
+      );
+      final group = await _newGroup(workspace);
+      final amount = BigInt.from(500);
+      final transfer = await _owe(workspace, group, Pocket.sats, amount);
+      final first = SettlementCubit(workspace, group);
+      final late = SettlementCubit(workspace, group);
+      addTearDown(() async {
+        await first.close();
+        await late.close();
+        await workspace.ledger.close();
+        await workspace.syncStore.close();
+        secrets.close();
+      });
+      secrets.pause = true;
+      final recording = first.record(transfer, amount, null, pending: true);
+      await secrets.entered.future;
+      var disposed = false;
+      final closing = workspace.dispose().then((_) => disposed = true);
+      try {
+        await Future<void>.delayed(Duration.zero);
+        expect(disposed, isFalse);
+        expect(
+          await late.record(transfer, amount, null, pending: true),
+          isFalse,
+        );
+      } finally {
+        secrets.release.complete();
+        await closing;
+        await recording;
+      }
+      expect(await recording, isTrue);
+      expect((await workspace.ledger.project(group)).settlements, hasLength(1));
+    },
+  );
+
   test('a signed peer merge holding the journal writer wins over a queued repayment', () async {
     Completer<void>? mergeEntered;
     Completer<void>? originRecorded;

@@ -226,6 +226,33 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     PendingRepayment? replacing,
     bool Function()? flushImmediately,
   }) async {
+    if (!pending) {
+      return _record(transfer, amount, input, replacing: replacing);
+    }
+    final preparation = workspace.pendingRepayment.prepare(
+      (stage) => _record(
+        transfer,
+        amount,
+        input,
+        stage: stage,
+        replacing: replacing,
+        flushImmediately: flushImmediately,
+      ),
+    );
+    if (preparation != null) return preparation;
+    if (!state.busy) _update(status: _l10n.pendingRepaymentFinishFirst);
+    return false;
+  }
+
+  Future<bool> _record(
+    SuggestedTransfer transfer,
+    BigInt amount,
+    KitEvidenceInput? input, {
+    RepaymentStage? stage,
+    PendingRepayment? replacing,
+    bool Function()? flushImmediately,
+  }) async {
+    final pending = stage != null;
     final useBitcoin = state.bitcoin;
     final quote = state.rate;
     if (state.busy ||
@@ -331,8 +358,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         evidence: evidence,
         requestId: request?.requestId,
       );
-      if (pending) {
-        final staged = await workspace.pendingRepayment.stage(
+      if (stage != null) {
+        final staged = await stage(
           PendingRepayment(
             group: group,
             actor: me!,

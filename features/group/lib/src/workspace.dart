@@ -1392,7 +1392,7 @@ final class GroupWorkspace {
   }
 
   Future<void> dispose() async {
-    await pendingRepayment.flush();
+    await pendingRepayment._finishBeforeClose();
     _closing = true;
     await _shareChanges.cancel();
     for (final timer in _syncTimers.values) {

@@ -44,6 +44,12 @@ final class PendingRepayment {
   bool _announced = false;
 }
 
+typedef RepaymentStage = Future<bool> Function(
+  PendingRepayment draft, {
+  PendingRepayment? replacing,
+  required bool flushImmediately,
+});
+
 /// A workspace-wide, unsigned undo window. Once flushing starts, undo cannot
 /// race a write. A rejected or failed write never consumes the user's draft.
 final class PendingRepaymentOwner {
@@ -57,6 +63,8 @@ final class PendingRepaymentOwner {
   PendingRepayment? get active => _active;
   Timer? _timer;
   Future<bool>? _write;
+  Future<void>? _preparation;
+  bool _acceptingPreparations = true;
   bool _queuing = false;
   bool _closed = false;
   int _flushGeneration = 0;
@@ -80,14 +88,36 @@ final class PendingRepaymentOwner {
     return true;
   }
 
-  Future<bool> stage(
+  /// Takes ownership before any asynchronous preparation can outlive the
+  /// workspace. A concurrent call is rejected, not silently queued.
+  Future<bool>? prepare(Future<bool> Function(RepaymentStage) action) {
+    if (!_acceptingPreparations || _preparation != null) return null;
+    final done = Completer<void>();
+    _preparation = done.future;
+    final generation = _flushGeneration;
+    return Future.sync(
+      () => action(
+        (draft, {replacing, required flushImmediately}) => _stage(
+          draft,
+          replacing: replacing,
+          flushImmediately: flushImmediately,
+          generation: generation,
+        ),
+      ),
+    ).whenComplete(() {
+      _preparation = null;
+      done.complete();
+    });
+  }
+
+  Future<bool> _stage(
     PendingRepayment draft, {
     PendingRepayment? replacing,
-    bool flushImmediately = false,
+    required bool flushImmediately,
+    required int generation,
   }) async {
     if (_closed || _queuing) return false;
     _queuing = true;
-    final generation = _flushGeneration;
     try {
       final previous = _active;
       if (previous != null) {
@@ -231,6 +261,12 @@ final class PendingRepaymentOwner {
     _active = null;
     _emit(draft, PendingRepaymentStatus.posted);
     return true;
+  }
+
+  Future<void> _finishBeforeClose() async {
+    _acceptingPreparations = false;
+    await _preparation;
+    await flush();
   }
 
   Future<void> _close() async {
