@@ -360,6 +360,12 @@ extension _SettlementView on _GroupScreenState {
     PendingRepayment pending,
   ) async {
     if (_group != pending.group) {
+      for (final key in _expenseForms) {
+        if (key.currentState case final form? when form.hasUnsavedInput) {
+          form.widget.cubit.finishBeforeGroupSwitch();
+          return;
+        }
+      }
       final origin = _group;
       final sheets = _groupSheets.toList();
       Navigator.of(context).popUntil((route) => !sheets.contains(route));

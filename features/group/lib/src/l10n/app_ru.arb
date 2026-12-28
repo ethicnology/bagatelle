@@ -300,6 +300,7 @@
   "pendingRepaymentUnposted": "Пока не учтено",
   "pendingRepaymentUndo": "Отменить запись",
   "pendingRepaymentFinishFirst": "Сначала проверь или отмени предыдущий платёж.",
+  "finishExpenseBeforeGroupSwitch": "Заверши или закрой расход перед сменой группы.",
   "pendingRepaymentReview": "Проверить платёж",
   "pendingRepaymentWriting": "Записываем платёж…",
   "repaymentTitle": "Погашение долга",

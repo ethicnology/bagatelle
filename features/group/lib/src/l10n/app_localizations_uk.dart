@@ -1054,6 +1054,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Спершу перевір або скасуй попередній платіж.';
 
   @override
+  String get finishExpenseBeforeGroupSwitch =>
+      'Заверши або закрий витрату перед зміною групи.';
+
+  @override
   String get pendingRepaymentReview => 'Перевірити платіж';
 
   @override

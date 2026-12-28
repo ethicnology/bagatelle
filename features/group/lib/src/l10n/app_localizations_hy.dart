@@ -1038,6 +1038,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Նախ ստուգիր կամ չեղարկիր նախորդ մարումը։';
 
   @override
+  String get finishExpenseBeforeGroupSwitch =>
+      'Ավարտիր կամ փակիր ծախսը՝ խումբը փոխելուց առաջ։';
+
+  @override
   String get pendingRepaymentReview => 'Ստուգել մարումը';
 
   @override

@@ -300,6 +300,7 @@
   "pendingRepaymentUnposted": "Ще не враховано",
   "pendingRepaymentUndo": "Скасувати запис",
   "pendingRepaymentFinishFirst": "Спершу перевір або скасуй попередній платіж.",
+  "finishExpenseBeforeGroupSwitch": "Заверши або закрий витрату перед зміною групи.",
   "pendingRepaymentReview": "Перевірити платіж",
   "pendingRepaymentWriting": "Записуємо платіж…",
   "repaymentTitle": "Погашення боргу",

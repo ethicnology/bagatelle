@@ -300,6 +300,7 @@
   "pendingRepaymentUnposted": "Pas encore compté",
   "pendingRepaymentUndo": "Annuler l’enregistrement",
   "pendingRepaymentFinishFirst": "Vérifie ou annule d’abord le remboursement précédent.",
+  "finishExpenseBeforeGroupSwitch": "Termine ou ferme la dépense avant de changer de groupe.",
   "pendingRepaymentReview": "Vérifier le remboursement",
   "pendingRepaymentWriting": "Enregistrement du remboursement…",
   "repaymentTitle": "Remboursement",

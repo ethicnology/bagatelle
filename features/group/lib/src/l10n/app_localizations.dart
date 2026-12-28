@@ -1911,6 +1911,12 @@ abstract class BagatelleLocalizations {
   /// **'Review or undo the previous repayment first.'**
   String get pendingRepaymentFinishFirst;
 
+  /// No description provided for @finishExpenseBeforeGroupSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or close the expense before switching groups.'**
+  String get finishExpenseBeforeGroupSwitch;
+
   /// No description provided for @pendingRepaymentReview.
   ///
   /// In en, this message translates to:

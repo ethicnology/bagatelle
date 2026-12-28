@@ -1038,6 +1038,10 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
       'Review or undo the previous repayment first.';
 
   @override
+  String get finishExpenseBeforeGroupSwitch =>
+      'Finish or close the expense before switching groups.';
+
+  @override
   String get pendingRepaymentReview => 'Review repayment';
 
   @override

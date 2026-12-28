@@ -1053,6 +1053,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Vérifie ou annule d’abord le remboursement précédent.';
 
   @override
+  String get finishExpenseBeforeGroupSwitch =>
+      'Termine ou ferme la dépense avant de changer de groupe.';
+
+  @override
   String get pendingRepaymentReview => 'Vérifier le remboursement';
 
   @override

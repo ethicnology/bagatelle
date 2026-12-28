@@ -725,7 +725,7 @@ void main() {
   );
 
   testWidgets(
-    'failed repayment survives remount and reviewing from another group closes its sheet',
+    'failed repayment survives remount and cross-group review preserves a dirty expense',
     (tester) async {
       _viewport(tester, const Size(390, 844));
       var fail = false;
@@ -795,6 +795,24 @@ void main() {
         await _tap(tester, find.text('Séjour Lisbonne').first);
         await _tap(tester, find.text('Autre séjour'));
         await _awaitWidget(tester, find.text('Autre séjour'));
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        final title = find.byType(EditableText).first;
+        await tester.enterText(title, 'Train non enregistré');
+        await tester.tap(find.text('Vérifier le remboursement').hitTestable());
+        await _awaitWidget(
+          tester,
+          find
+              .text('Termine ou ferme la dépense avant de changer de groupe.')
+              .hitTestable(),
+        );
+        expect(
+          tester.widget<EditableText>(title).controller.text,
+          'Train non enregistré',
+        );
+        expect(find.byType(KitSettlementRecordSheet), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Autre séjour'), findsWidgets);
         await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
         await tester.tap(find.text('Vérifier le remboursement').hitTestable());
         await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));

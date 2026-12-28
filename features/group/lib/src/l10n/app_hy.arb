@@ -300,6 +300,7 @@
   "pendingRepaymentUnposted": "Դեռ հաշվառված չէ",
   "pendingRepaymentUndo": "Չեղարկել գրանցումը",
   "pendingRepaymentFinishFirst": "Նախ ստուգիր կամ չեղարկիր նախորդ մարումը։",
+  "finishExpenseBeforeGroupSwitch": "Ավարտիր կամ փակիր ծախսը՝ խումբը փոխելուց առաջ։",
   "pendingRepaymentReview": "Ստուգել մարումը",
   "pendingRepaymentWriting": "Մարումը գրանցվում է…",
   "repaymentTitle": "Պարտքի մարում",

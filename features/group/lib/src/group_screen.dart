@@ -736,6 +736,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   }
 
   final _groupSheets = <ModalRoute<Object?>>{};
+  final _expenseForms = <GlobalKey<_ExpenseFormState>>{};
 
   Future<T?> _sheet<T>(
     BuildContext anchor,

@@ -300,6 +300,7 @@
   "pendingRepaymentUnposted": "Aún no contabilizado",
   "pendingRepaymentUndo": "Deshacer el registro",
   "pendingRepaymentFinishFirst": "Revisa o deshaz primero el reembolso anterior.",
+  "finishExpenseBeforeGroupSwitch": "Termina o cierra el gasto antes de cambiar de grupo.",
   "pendingRepaymentReview": "Revisar el reembolso",
   "pendingRepaymentWriting": "Registrando el reembolso…",
   "repaymentTitle": "Reembolso",

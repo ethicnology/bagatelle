@@ -211,6 +211,10 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   void setDigits(String digits) => _update(digits: digits);
+  void finishBeforeGroupSwitch() => _update(
+    message: _l10n.finishExpenseBeforeGroupSwitch,
+    saving: state.saving,
+  );
   void setPayer(MemberId payer) => _update(payer: payer);
   void setKind(ExpenseKind kind) => _update(kind: kind);
   void setCategory(ExpenseCategory category) => _update(category: category);

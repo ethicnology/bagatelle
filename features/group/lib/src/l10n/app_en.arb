@@ -1301,6 +1301,7 @@
   "pendingRepaymentUnposted": "Not counted yet",
   "pendingRepaymentUndo": "Undo recording",
   "pendingRepaymentFinishFirst": "Review or undo the previous repayment first.",
+  "finishExpenseBeforeGroupSwitch": "Finish or close the expense before switching groups.",
   "pendingRepaymentReview": "Review repayment",
   "pendingRepaymentWriting": "Recording repayment…",
   "repaymentTitle": "Repayment",

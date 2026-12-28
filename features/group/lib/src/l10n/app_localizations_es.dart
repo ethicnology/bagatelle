@@ -1045,6 +1045,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
       'Revisa o deshaz primero el reembolso anterior.';
 
   @override
+  String get finishExpenseBeforeGroupSwitch =>
+      'Termina o cierra el gasto antes de cambiar de grupo.';
+
+  @override
   String get pendingRepaymentReview => 'Revisar el reembolso';
 
   @override
