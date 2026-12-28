@@ -269,5 +269,19 @@
   "debtBetween": "Պարտապան՝ {debtor}։ Պարտատեր՝ {creditor}։ Պարտք՝ {amount}։",
   "repaymentBetween": "Վճարող՝ {payer}։ Ստացող՝ {payee}։ Վճարում՝ {amount}։",
   "entryFinishLong": "Ավարտել մուտքագրումը",
-  "entryPerPerson": "{amount}՝ մեկ հոգու համար"
+  "entryPerPerson": "{amount}՝ մեկ հոգու համար",
+  "splitEqualShort": "Հավասար",
+  "splitPartsShort": "Մասեր",
+  "splitParticipants": "Մասնակիցներ",
+  "splitQuote": "Բաժին",
+  "splitAmountEntered": "Մուտքագրված գումար",
+  "splitPercentColumn": "Տոկոս",
+  "splitAmountFor": "Գումար՝ {name}",
+  "splitSelectionCount": "{selected}՝ {total} հոգուց",
+  "splitComplete": "Ամբողջը բաշխված է",
+  "splitRemainder": "Մնացորդ",
+  "splitExcess": "Ավելցուկ",
+  "splitDistributeRemainder": "Բաշխել մնացորդը",
+  "splitExactRequired": "Գումարների հանրագումարը պետք է հավասար լինի ծախսին։",
+  "splitPercentRequired": "Յուրաքանչյուր մասնակցի համար մուտքագրիր դրական տոկոս։ Ընդհանուր գումարը պետք է լինի 100 %։"
 }

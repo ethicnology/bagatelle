@@ -269,5 +269,19 @@
   "debtBetween": "{debtor} le debe {amount} a {creditor}.",
   "repaymentBetween": "Pago de {payer} a {payee}: {amount}.",
   "entryFinishLong": "Terminar la entrada",
-  "entryPerPerson": "{amount}/pers."
+  "entryPerPerson": "{amount}/pers.",
+  "splitEqualShort": "Igual",
+  "splitPartsShort": "Partes",
+  "splitParticipants": "Participantes",
+  "splitQuote": "Parte",
+  "splitAmountEntered": "Importe introducido",
+  "splitPercentColumn": "Porcentaje",
+  "splitAmountFor": "Importe de {name}",
+  "splitSelectionCount": "{selected} de {total} personas",
+  "splitComplete": "Todo repartido",
+  "splitRemainder": "Falta",
+  "splitExcess": "Sobra",
+  "splitDistributeRemainder": "Repartir lo que falta",
+  "splitExactRequired": "Los importes deben sumar el total del gasto.",
+  "splitPercentRequired": "Introduce un porcentaje positivo por persona; el total debe ser del 100 %."
 }

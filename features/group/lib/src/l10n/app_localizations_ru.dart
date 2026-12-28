@@ -943,4 +943,51 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String entryPerPerson(String amount) {
     return '$amount/чел.';
   }
+
+  @override
+  String get splitEqualShort => 'Поровну';
+
+  @override
+  String get splitPartsShort => 'Доли';
+
+  @override
+  String get splitParticipants => 'Участники';
+
+  @override
+  String get splitQuote => 'Доля';
+
+  @override
+  String get splitAmountEntered => 'Введённая сумма';
+
+  @override
+  String get splitPercentColumn => 'Процент';
+
+  @override
+  String splitAmountFor(String name) {
+    return 'Сумма · $name';
+  }
+
+  @override
+  String splitSelectionCount(int selected, int total) {
+    return 'Участники: $selected из $total';
+  }
+
+  @override
+  String get splitComplete => 'Всё распределено';
+
+  @override
+  String get splitRemainder => 'Остаток';
+
+  @override
+  String get splitExcess => 'Превышение';
+
+  @override
+  String get splitDistributeRemainder => 'Распределить остаток';
+
+  @override
+  String get splitExactRequired => 'Суммы должны точно покрывать расход.';
+
+  @override
+  String get splitPercentRequired =>
+      'Укажи положительный процент для каждого участника. В сумме должно быть 100 %.';
 }

@@ -940,4 +940,52 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String entryPerPerson(String amount) {
     return '$amount/pers.';
   }
+
+  @override
+  String get splitEqualShort => 'Égal';
+
+  @override
+  String get splitPartsShort => 'Parts';
+
+  @override
+  String get splitParticipants => 'Participants';
+
+  @override
+  String get splitQuote => 'Quote-part';
+
+  @override
+  String get splitAmountEntered => 'Montant saisi';
+
+  @override
+  String get splitPercentColumn => 'Pourcentage';
+
+  @override
+  String splitAmountFor(String name) {
+    return 'Montant · $name';
+  }
+
+  @override
+  String splitSelectionCount(int selected, int total) {
+    return '$selected sur $total personnes';
+  }
+
+  @override
+  String get splitComplete => 'Tout est réparti';
+
+  @override
+  String get splitRemainder => 'Reste';
+
+  @override
+  String get splitExcess => 'En trop';
+
+  @override
+  String get splitDistributeRemainder => 'Répartir le reste';
+
+  @override
+  String get splitExactRequired =>
+      'Les montants doivent couvrir exactement la dépense.';
+
+  @override
+  String get splitPercentRequired =>
+      'Entre une valeur positive par personne ; le total doit faire 100 %.';
 }

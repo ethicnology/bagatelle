@@ -58,6 +58,40 @@ class KitKineticAmount extends StatelessWidget {
 /// Split allocation mode inside [KitKineticKeypadSheet].
 enum KitSplitMode { equal, parts, exactAmounts, percentages }
 
+/// Labels and draft intents for the mobile split editor. Amounts come from the
+/// caller's accounting model, never from the layout.
+class KitMobileSplit {
+  const KitMobileSplit({
+    required this.title,
+    required this.modeTitles,
+    required this.included,
+    required this.participants,
+    required this.share,
+    required this.inputColumn,
+    required this.inputLabel,
+    required this.status,
+    required this.remainderLabel,
+    required this.onOpen,
+    required this.onClose,
+    required this.onToggleParticipant,
+    this.reason,
+    this.remainder,
+    this.percentageRemainder,
+    this.onDistributeRemainder,
+  });
+
+  final String title, participants, share, inputColumn, status, remainderLabel;
+  final List<String> modeTitles;
+  final Set<MemberId> included;
+  final String Function(String name) inputLabel;
+  final String? reason, percentageRemainder;
+  final KitAmount? remainder;
+  final VoidCallback onOpen;
+  final ValueChanged<bool> onClose;
+  final ValueChanged<MemberId> onToggleParticipant;
+  final VoidCallback? onDistributeRemainder;
+}
+
 /// Localized labels and active display values for the mobile entry composition.
 class KitMobileEntry {
   const KitMobileEntry({
@@ -76,6 +110,8 @@ class KitMobileEntry {
     required this.calendar,
     required this.payerMark,
     this.perPerson,
+    this.startWithKeypad = true,
+    required this.splitEditor,
   });
 
   final KitPocket fiat;
@@ -91,6 +127,8 @@ class KitMobileEntry {
       split,
       categoryLabel;
   final Widget payerMark;
+  final bool startWithKeypad;
+  final KitMobileSplit splitEditor;
   final String? perPerson;
   final Widget Function(VoidCallback onBack) calendar;
 }
@@ -204,7 +242,8 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   final _description = FocusNode(debugLabel: 'Expense description');
   final _descriptionKey = const ValueKey('kit-entry-description');
   final _mobileScroll = ScrollController();
-  bool _keypadOpen = true;
+  late bool _keypadOpen = widget.mobile?.startWithKeypad ?? true;
+  final _splitScroll = ScrollController();
 
   bool _triedSubmit = false;
 
@@ -259,6 +298,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   @override
   void dispose() {
     _mobileScroll.dispose();
+    _splitScroll.dispose();
     _description.removeListener(_descriptionFocusChanged);
     _description.dispose();
     _keyboard.dispose();
@@ -272,12 +312,21 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   };
 
   void _show(_EntryPage page) {
+    if (page == _EntryPage.options && _page != _EntryPage.options) {
+      _mobileSplitEditor?.onOpen();
+    }
     _keyboard.requestFocus();
     if (page != _EntryPage.main) _closeKeypad();
     setState(() => _page = page);
   }
 
-  void _back() => _show(_EntryPage.main);
+  KitMobileSplit? get _mobileSplitEditor =>
+      widget.kind == ExpenseKind.advance ? null : widget.mobile?.splitEditor;
+
+  void _back() {
+    if (_page == _EntryPage.options) _mobileSplitEditor?.onClose(false);
+    _show(_EntryPage.main);
+  }
 
   KeyEventResult _keyEvent(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
@@ -389,7 +438,10 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                         ),
                     ],
                   ),
-                  _EntryPage.options => _options(type, strings),
+                  _EntryPage.options => switch (_mobileSplitEditor) {
+                    final editor? => _mobileSplit(type, strings, editor),
+                    null => _options(type, strings),
+                  },
                   _EntryPage.calendar => KeyedSubtree(
                     key: const ValueKey('expense-calendar'),
                     child: widget.mobile!.calendar(_back),
@@ -481,7 +533,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final validation = _validation(strings);
     final submit = widget.submitLabel ?? strings.addButton;
     final title = widget.kind == ExpenseKind.expense
-        ? strings.newExpenseTitle
+        ? widget.isEditing
+              ? strings.editExpenseTitle
+              : strings.newExpenseTitle
         : _kind(widget.kind, strings);
     final summary = [
       if (mobile.amount case final amount?)
@@ -1041,6 +1095,336 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final share =
         (total * BigInt.from(participant.weight)) ~/ BigInt.from(totalWeight);
     return KitAmount(share, widget.amount.pocket);
+  }
+
+  Widget _mobileSplit(
+    KitTypography type,
+    KitStrings strings,
+    KitMobileSplit editor,
+  ) {
+    final editable = widget.splitMode != KitSplitMode.equal;
+    final scale = MediaQuery.textScalerOf(context).scale(15);
+    final stacked =
+        scale > 20 ||
+        (widget.splitMode == KitSplitMode.parts &&
+            MediaQuery.sizeOf(context).width < 370);
+    final modifier = editor.reason != null;
+    Widget rule() =>
+        SizedBox(height: 1, child: ColoredBox(color: type.colors.hairline));
+    Widget heading(String text) => Text(
+      text,
+      style: type.style(12, weight: 700, color: type.colors.secondary),
+    );
+    return Column(
+      key: const ValueKey('mobile-split'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitSheetHeader(
+          title: editor.title,
+          onDismiss: widget.onDismiss,
+          onBack: _back,
+        ),
+        rule(),
+        Expanded(
+          child: RawScrollbar(
+            controller: _splitScroll,
+            thumbVisibility: stacked,
+            thumbColor: type.colors.secondary,
+            child: ListView(
+              controller: _splitScroll,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final width = constraints.maxWidth < 384 && scale > 20
+                        ? 384.0
+                        : constraints.maxWidth;
+                    return SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: width,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: type.colors.hairline),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              for (final mode in KitSplitMode.values)
+                                Expanded(
+                                  child: KitControl(
+                                    label: strings.splitModeLabel(mode),
+                                    selected: mode == widget.splitMode,
+                                    onTap: () {
+                                      _keyboard.requestFocus();
+                                      widget.onSplitModeChanged?.call(mode);
+                                    },
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        border: Border(
+                                          bottom: BorderSide(
+                                            color: mode == widget.splitMode
+                                                ? type.colors.ink
+                                                : const Color(0x00000000),
+                                            width: 3,
+                                          ),
+                                        ),
+                                      ),
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 48,
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              editor.modeTitles[mode.index],
+                                              textAlign: TextAlign.center,
+                                              style: type.style(
+                                                13,
+                                                weight: mode == widget.splitMode
+                                                    ? 800
+                                                    : 500,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(flex: 3, child: heading(editor.participants)),
+                    if (editable && !stacked)
+                      Expanded(flex: 2, child: heading(editor.inputColumn)),
+                    Expanded(
+                      flex: 3,
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: heading(editor.share),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                rule(),
+                for (final participant in widget.participants)
+                  _mobileSplitRow(type, strings, editor, participant, stacked),
+                const SizedBox(height: 12),
+                rule(),
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(editor.status, style: type.style(15, weight: 800)),
+                      if (editor.remainder case final remaining?)
+                        KitFormattedAmount(amount: remaining, keepWhole: true),
+                      if (editor.percentageRemainder case final remaining?)
+                        Text(remaining, style: type.style(15, weight: 800)),
+                    ],
+                  ),
+                ),
+                if (editor.onDistributeRemainder case final distribute?) ...[
+                  const SizedBox(height: 8),
+                  KitTextControl(
+                    editor.remainderLabel,
+                    secondary: true,
+                    onTap: distribute,
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  children: [
+                    if (widget.onResetWeights case final reset?)
+                      KitTextControl(strings.allParticipants, onTap: reset),
+                    if (widget.onClearWeights case final clear?)
+                      KitTextControl(strings.noneParticipants, onTap: clear),
+                    if (widget.onAddParticipant case final add?)
+                      KitTextControl(strings.addParticipant, onTap: add),
+                  ],
+                ),
+                if (widget.onPasteBolt11 case final paste?)
+                  KitTextControl(
+                    strings.pasteBolt11,
+                    alignment: Alignment.centerLeft,
+                    onTap: paste,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        rule(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (editor.reason case final reason?) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(reason, style: type.caption),
+                ),
+                const SizedBox(height: 8),
+              ],
+              KitTextControl(
+                strings.apply,
+                primary: !modifier,
+                secondary: modifier,
+                onTap: modifier
+                    ? null
+                    : () {
+                        editor.onClose(true);
+                        _show(_EntryPage.main);
+                      },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _mobileSplitRow(
+    KitTypography type,
+    KitStrings strings,
+    KitMobileSplit editor,
+    KitSplitParticipant participant,
+    bool stacked,
+  ) {
+    final id = participant.id;
+    final included = editor.included.contains(id);
+    final share = widget.participantShares?[id];
+    final name = KitControl(
+      label:
+          '${participant.name}, ${included ? strings.included : strings.excluded}',
+      selected: included,
+      alignment: Alignment.centerLeft,
+      onTap: () => editor.onToggleParticipant(id),
+      child: Row(
+        children: [
+          KitParticipantMark(id: id, initials: participant.initials),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              participant.name,
+              style: type.style(
+                14,
+                weight: 700,
+                color: included ? type.colors.ink : type.colors.secondary,
+              ),
+            ),
+          ),
+          if (included) const KitCheckIcon(),
+        ],
+      ),
+    );
+    Widget? controls;
+    if (included && widget.splitMode == KitSplitMode.parts) {
+      final weight = widget.onWeightChanged;
+      controls = Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          KitTextControl(
+            '−',
+            label: strings.removeShareFrom(participant.name),
+            padding: EdgeInsets.zero,
+            onTap: weight != null && participant.weight > 1
+                ? () => weight(id, participant.weight - 1)
+                : null,
+          ),
+          Flexible(
+            child: Text(
+              '${participant.weight}×',
+              style: type.style(13, weight: 700),
+            ),
+          ),
+          KitTextControl(
+            '+',
+            label: strings.addShareTo(participant.name),
+            padding: EdgeInsets.zero,
+            onTap: weight != null && participant.weight < 10000
+                ? () => weight(id, participant.weight + 1)
+                : null,
+          ),
+        ],
+      );
+    }
+    final percent = widget.splitMode == KitSplitMode.percentages;
+    if (included &&
+        (percent || widget.splitMode == KitSplitMode.exactAmounts)) {
+      final controller = (percent
+          ? widget.percentageControllers
+          : widget.exactAmountControllers)?[id];
+      if (controller != null) {
+        controls = KitTextInput(
+          key: ValueKey((widget.splitMode, id)),
+          controller: controller,
+          label: editor.inputLabel(participant.name),
+          placeholder: '0',
+          outlined: true,
+          keyboardType: TextInputType.numberWithOptions(
+            decimal: percent || _effectiveDecimals(widget.amount.pocket) > 0,
+          ),
+          onChanged: (value) => percent
+              ? widget.onPercentageChanged?.call(id, value)
+              : widget.onExactAmountChanged?.call(id, value),
+        );
+      }
+    }
+    final canShowShare =
+        share != null &&
+        (widget.splitMode != KitSplitMode.exactAmounts ||
+            share.hasPositiveAmount);
+    final result = !included
+        ? Text(strings.excludedCap, style: type.caption)
+        : canShowShare
+        ? KitFormattedAmount(
+            amount: share,
+            keepWhole: true,
+            style: type.style(14, weight: 800),
+          )
+        : Text('—', style: type.caption);
+    final parts = widget.splitMode == KitSplitMode.parts;
+    return Padding(
+      key: ValueKey('kit-split-row-$id'),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(flex: 3, child: name),
+              if (widget.splitMode != KitSplitMode.equal && !stacked) ...[
+                const SizedBox(width: 8),
+                if (parts)
+                  SizedBox(width: 122, child: controls)
+                else
+                  Expanded(flex: 2, child: controls ?? const SizedBox()),
+              ],
+              const SizedBox(width: 8),
+              Expanded(
+                flex: parts && !stacked ? 2 : 3,
+                child: Align(alignment: Alignment.centerRight, child: result),
+              ),
+            ],
+          ),
+          if (stacked && controls != null) controls,
+        ],
+      ),
+    );
   }
 
   Widget _options(KitTypography type, KitStrings strings) {

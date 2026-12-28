@@ -1725,6 +1725,90 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'{amount}/person'**
   String entryPerPerson(String amount);
+
+  /// No description provided for @splitEqualShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Equal'**
+  String get splitEqualShort;
+
+  /// No description provided for @splitPartsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts'**
+  String get splitPartsShort;
+
+  /// No description provided for @splitParticipants.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get splitParticipants;
+
+  /// No description provided for @splitQuote.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get splitQuote;
+
+  /// No description provided for @splitAmountEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'Entered amount'**
+  String get splitAmountEntered;
+
+  /// No description provided for @splitPercentColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage'**
+  String get splitPercentColumn;
+
+  /// No description provided for @splitAmountFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount for {name}'**
+  String splitAmountFor(String name);
+
+  /// No description provided for @splitSelectionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{selected} of {total} people'**
+  String splitSelectionCount(int selected, int total);
+
+  /// No description provided for @splitComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Fully allocated'**
+  String get splitComplete;
+
+  /// No description provided for @splitRemainder.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining'**
+  String get splitRemainder;
+
+  /// No description provided for @splitExcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Over'**
+  String get splitExcess;
+
+  /// No description provided for @splitDistributeRemainder.
+  ///
+  /// In en, this message translates to:
+  /// **'Split the remainder'**
+  String get splitDistributeRemainder;
+
+  /// No description provided for @splitExactRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'The amounts must add up to the expense.'**
+  String get splitExactRequired;
+
+  /// No description provided for @splitPercentRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a positive percentage for each selected person. The total must be 100%.'**
+  String get splitPercentRequired;
 }
 
 class _BagatelleLocalizationsDelegate

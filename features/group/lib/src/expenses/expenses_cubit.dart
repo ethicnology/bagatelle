@@ -19,6 +19,7 @@ typedef ExpenseDraft = ({
   SplitMode mode,
   Map<MemberId, String> exact,
   Map<MemberId, String> percentages,
+  Set<MemberId> excludedFromPercentage,
   int time,
   WirePaymentEvidence? evidence,
   RateSnapshot? quote,
@@ -101,6 +102,15 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
                  decimalSeparator: _decimalSeparator(l10n),
                ),
          },
+         excludedFromPercentage: {
+           if (_originalMode((editing ?? duplicate)?.expense) ==
+               SplitMode.percentages)
+             for (final id in members.keys)
+               if (!(editing ?? duplicate)!.expense.participants.any(
+                 (share) => share.memberId == id,
+               ))
+                 id,
+         },
          time: editing?.expense.occurredAtUtcMinute ?? workspace.nowMinute,
          evidence: editing?.expense.evidence,
          quote: editing?.t0Rate,
@@ -151,6 +161,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     SplitMode? mode,
     Map<MemberId, String>? exact,
     Map<MemberId, String>? percentages,
+    Set<MemberId>? excludedFromPercentage,
     int? time,
     WirePaymentEvidence? evidence,
     bool clearEvidence = false,
@@ -177,6 +188,9 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       percentages: percentages == null
           ? state.percentages
           : Map.unmodifiable(percentages),
+      excludedFromPercentage: excludedFromPercentage == null
+          ? state.excludedFromPercentage
+          : Set.unmodifiable(excludedFromPercentage),
       time: time ?? state.time,
       evidence: clearEvidence ? null : evidence ?? state.evidence,
       quote: invalidateRate ? null : quote ?? state.quote,
@@ -192,7 +206,28 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   void setKind(ExpenseKind kind) => _update(kind: kind);
   void setCategory(ExpenseCategory category) => _update(category: category);
   void setTime(int minute) => _update(time: minute);
-  void setMode(SplitMode mode) => _update(mode: mode);
+  void setMode(SplitMode mode, {bool seedPercentages = false}) {
+    if (mode == SplitMode.percentages &&
+        seedPercentages &&
+        state.percentages.isEmpty &&
+        included.isNotEmpty) {
+      final initial = _divideEqually(BigInt.from(10000), included);
+      _update(
+        mode: mode,
+        percentages: {
+          for (final entry in initial.entries)
+            entry.key: formatPercentageDigits(
+              entry.value.toInt(),
+              decimalSeparator: _decimalSeparator(_l10n),
+            ),
+        },
+        excludedFromPercentage: _members.keys.toSet().difference(included),
+      );
+      return;
+    }
+    _update(mode: mode);
+  }
+
   void setExact(MemberId id, String raw) =>
       _update(exact: {...state.exact, id: raw});
   void setPercentage(MemberId id, String raw) =>
@@ -200,12 +235,41 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   void setBeneficiary(MemberId id) => _update(beneficiary: id);
   void participantError() => _update(message: _l10n.participantAddError);
 
+  ExpenseDraft? _splitBefore;
+
+  void openSplit() {
+    _splitAddedMembers.clear();
+    _splitBefore = state;
+  }
+
+  void closeSplit(bool applied) {
+    final before = _splitBefore;
+    _splitBefore = null;
+    final added = _splitAddedMembers.toList();
+    _splitAddedMembers.clear();
+    if (before == null || applied) return;
+    _update(
+      mode: before.mode,
+      weights: {
+        ...before.weights,
+        for (final id in added) id: _members[id]!.defaultWeight,
+      },
+      exact: before.exact,
+      percentages: before.percentages,
+      excludedFromPercentage: before.excludedFromPercentage,
+      message: state.message,
+    );
+  }
+
+  final _splitAddedMembers = <MemberId>{};
+
   Future<MemberId> addParticipant(String name) async {
     final id = await workspace.addOpenMember(group, name);
     final projection = await workspace.project(group);
     _projection = projection;
     _previewClock = workspace.nextClock(projection);
     _members[id] = projection.members[id]!;
+    if (_splitBefore != null) _splitAddedMembers.add(id);
     _update(weights: {...state.weights, id: 1});
     return id;
   }
@@ -338,6 +402,32 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       if (item.value > 0) item.key,
   };
 
+  Set<MemberId> get splitParticipants => state.mode == SplitMode.percentages
+      ? _members.keys.toSet().difference(state.excludedFromPercentage)
+      : included;
+
+  void toggleSplitParticipant(MemberId id) {
+    if (state.mode == SplitMode.percentages) {
+      final excluded = Set<MemberId>.of(state.excludedFromPercentage);
+      if (!excluded.remove(id)) excluded.add(id);
+      _update(excludedFromPercentage: excluded);
+    } else {
+      setWeight(id, included.contains(id) ? 0 : _members[id]!.defaultWeight);
+    }
+  }
+
+  bool get exactInputsValid => included.every((id) {
+    final raw = state.exact[id] ?? '';
+    return raw.trim().isEmpty ||
+        parseAmount(
+              raw,
+              state.pocket,
+              allowZero: true,
+              bitcoinUnit: _bitcoinUnit,
+            ) !=
+            null;
+  });
+
   Map<MemberId, BigInt> get exactAmounts => {
     for (final id in included)
       id:
@@ -351,7 +441,10 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   };
 
   Map<MemberId, int?> get percentages => {
-    for (final id in _members.keys) id: _points(state.percentages[id] ?? ''),
+    for (final id in _members.keys)
+      id: state.excludedFromPercentage.contains(id)
+          ? 0
+          : _points(state.percentages[id] ?? ''),
   };
 
   static int? _points(String raw) {
@@ -374,6 +467,67 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
             totalAmount: total,
             exactByMember: exactAmounts,
           );
+  }
+
+  int? get percentageRemainder {
+    final points = percentages.values;
+    return points.contains(null)
+        ? null
+        : 10000 - points.fold(0, (sum, point) => sum + point!);
+  }
+
+  Map<MemberId, BigInt> _divideEqually(BigInt total, Set<MemberId> selected) =>
+      SplitCalculator.previewMemberAmounts(
+        allocationScopeId: group.toHex(),
+        totalAmount: total,
+        participants: SplitCalculator.compileShares(
+          mode: SplitMode.equal,
+          totalAmount: total,
+          orderedMembers: _members.keys.toList(),
+          included: selected,
+        ),
+      );
+
+  void distributeRemaining() {
+    final selected = splitParticipants;
+    if (state.saving || selected.isEmpty) return;
+    switch (state.mode) {
+      case SplitMode.exactAmounts:
+        final left = remaining;
+        if (!exactInputsValid || left == null || left <= BigInt.zero) return;
+        final entered = exactAmounts;
+        _update(
+          exact: {
+            ...state.exact,
+            for (final entry in _divideEqually(left, selected).entries)
+              entry.key: formatAmountDraft(
+                entered[entry.key]! + entry.value,
+                state.pocket,
+                bitcoinUnit: _bitcoinUnit,
+                decimalSeparator: _decimalSeparator(_l10n),
+              ),
+          },
+        );
+      case SplitMode.percentages:
+        final left = percentageRemainder;
+        if (left == null || left <= 0) return;
+        final points = percentages;
+        _update(
+          percentages: {
+            ...state.percentages,
+            for (final entry in _divideEqually(
+              BigInt.from(left),
+              selected,
+            ).entries)
+              entry.key: formatPercentageDigits(
+                points[entry.key]! + entry.value.toInt(),
+                decimalSeparator: _decimalSeparator(_l10n),
+              ),
+          },
+        );
+      case SplitMode.equal || SplitMode.parts:
+        return;
+    }
   }
 
   List<ExpenseShareSpec>? get shares {
@@ -404,18 +558,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           basisPointsByMember: nonzero,
         );
       }
-      if (state.mode == SplitMode.exactAmounts &&
-          included.any((id) {
-            final raw = state.exact[id] ?? '';
-            return raw.isNotEmpty &&
-                parseAmount(
-                      raw,
-                      state.pocket,
-                      allowZero: true,
-                      bitcoinUnit: _bitcoinUnit,
-                    ) ==
-                    null;
-          })) {
+      if (state.mode == SplitMode.exactAmounts && !exactInputsValid) {
         return null;
       }
       final legacy = _source?.expense.participants;

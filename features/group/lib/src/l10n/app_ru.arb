@@ -269,5 +269,19 @@
   "debtBetween": "Должник: {debtor}. Кредитор: {creditor}. Долг: {amount}.",
   "repaymentBetween": "Плательщик: {payer}. Получатель: {payee}. Выплата: {amount}.",
   "entryFinishLong": "Завершить ввод",
-  "entryPerPerson": "{amount}/чел."
+  "entryPerPerson": "{amount}/чел.",
+  "splitEqualShort": "Поровну",
+  "splitPartsShort": "Доли",
+  "splitParticipants": "Участники",
+  "splitQuote": "Доля",
+  "splitAmountEntered": "Введённая сумма",
+  "splitPercentColumn": "Процент",
+  "splitAmountFor": "Сумма · {name}",
+  "splitSelectionCount": "Участники: {selected} из {total}",
+  "splitComplete": "Всё распределено",
+  "splitRemainder": "Остаток",
+  "splitExcess": "Превышение",
+  "splitDistributeRemainder": "Распределить остаток",
+  "splitExactRequired": "Суммы должны точно покрывать расход.",
+  "splitPercentRequired": "Укажи положительный процент для каждого участника. В сумме должно быть 100 %."
 }

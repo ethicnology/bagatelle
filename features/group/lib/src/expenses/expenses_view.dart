@@ -493,10 +493,7 @@ extension _ExpensesView on _GroupScreenState {
       l10n: t,
     );
     final sourceRow = data.ops[(editing ?? duplicate)?.effectiveOpId];
-    final mobile =
-        editing == null &&
-        duplicate == null &&
-        MediaQuery.sizeOf(context).width < 600;
+    final mobile = MediaQuery.sizeOf(context).width < 600;
     try {
       final result = await _sheet<SignedLedgerOp>(
         context,
@@ -517,6 +514,7 @@ extension _ExpensesView on _GroupScreenState {
           mobileFiat: mobile
               ? Pocket.fiat(data.created.defaultFiatCurrency)
               : null,
+          startWithKeypad: editing == null && duplicate == null,
           today: () => workspace.clock().toLocal(),
           onDateSelected: _expenseMinute,
           addParticipant: (context) => _textSheet(
@@ -541,7 +539,7 @@ extension _ExpensesView on _GroupScreenState {
       );
       if (result != null && mounted && _group == data.local.groupId) {
         _selectPocket((result.payload as ExpenseRevision).pocket);
-        if (mobile) {
+        if (mobile && editing == null && duplicate == null) {
           _expenseHighlightTimer?.cancel();
           _change(() {
             _tab = KitTab.expenses;
@@ -966,6 +964,7 @@ class _ExpenseForm extends StatefulWidget {
     required this.pickDate,
     required this.addParticipant,
     required this.mobileFiat,
+    required this.startWithKeypad,
     required this.today,
     required this.onDateSelected,
   });
@@ -981,6 +980,7 @@ class _ExpenseForm extends StatefulWidget {
   final Future<int?> Function(BuildContext, int) pickDate;
   final Future<String?> Function(BuildContext) addParticipant;
   final Pocket? mobileFiat;
+  final bool startWithKeypad;
   final DateTime Function() today;
   final int Function(DateTime, int) onDateSelected;
 
@@ -1005,9 +1005,12 @@ class _ExpenseFormState extends State<_ExpenseForm> {
 
   void _updateLabel() => unawaited(widget.cubit.updateLabel(_label.text));
 
-  void _syncExactControllers(ExpenseDraft draft) {
-    for (final MapEntry(key: id, value: controller) in _exact.entries) {
-      final text = draft.exact[id] ?? '';
+  void _syncControllers(
+    Map<MemberId, TextEditingController> fields,
+    Map<MemberId, String> values,
+  ) {
+    for (final MapEntry(key: id, value: controller) in fields.entries) {
+      final text = values[id] ?? '';
       if (controller.text == text) continue;
       final selection = controller.selection;
       controller.value = TextEditingValue(
@@ -1036,8 +1039,13 @@ class _ExpenseFormState extends State<_ExpenseForm> {
     BuildContext context,
   ) => BlocConsumer<ExpensesCubit, ExpenseDraft>(
     bloc: widget.cubit,
-    listenWhen: (before, after) => !identical(before.exact, after.exact),
-    listener: (_, draft) => _syncExactControllers(draft),
+    listenWhen: (before, after) =>
+        !identical(before.exact, after.exact) ||
+        !identical(before.percentages, after.percentages),
+    listener: (_, draft) {
+      _syncControllers(_exact, draft.exact);
+      _syncControllers(_percentages, draft.percentages);
+    },
     builder: (context, draft) {
       final cubit = widget.cubit;
       final keys = cubit.defaults.keys;
@@ -1058,6 +1066,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       final strings = KitTheme.stringsOf(context);
       final showAccountingRate =
           widget.mobileFiat == null ||
+          cubit.editing?.t0Rate?.finality == RateFinality.finalized ||
           cubit.policy == AccountingPolicy.satsStandardAtT0;
       String? perPerson() {
         if (draft.kind != ExpenseKind.expense ||
@@ -1078,6 +1087,23 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       }
 
       final payerName = name(draft.payer).trim();
+      String initials(MemberId id) {
+        final raw = name(id).trim();
+        return raw.isEmpty
+            ? '?'
+            : String.fromCharCode(raw.runes.first).toUpperCase();
+      }
+
+      final selected = cubit.splitParticipants;
+      final exactMode = draft.mode == SplitMode.exactAmounts;
+      final percentageLeft = cubit.percentageRemainder;
+      final splitCanDistribute =
+          selected.isNotEmpty &&
+          (exactMode
+              ? remaining != null &&
+                    remaining > BigInt.zero &&
+                    cubit.exactInputsValid
+              : percentageMode && percentageLeft != null && percentageLeft > 0);
       final amount = parseAmount(
         draft.digits,
         draft.pocket,
@@ -1096,6 +1122,37 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               .length,
         _ => draft.weights.values.where((weight) => weight > 0).length,
       };
+      final hasZeroSelectedPercentage =
+          percentageMode && selected.any((id) => percentages[id] == 0);
+      final splitError = amount == null || amount == BigInt.zero
+          ? strings.enterPositiveAmount
+          : selected.isEmpty
+          ? strings.nobodyShares
+          : switch (draft.mode) {
+              SplitMode.exactAmounts when cubit.shares == null =>
+                t.splitExactRequired,
+              SplitMode.percentages
+                  when cubit.shares == null || hasZeroSelectedPercentage =>
+                t.splitPercentRequired,
+              _ when cubit.shares == null => t.validateAmountSplit,
+              _ => null,
+            };
+      final hasRemainder =
+          exactMode && remaining != null && remaining != BigInt.zero;
+      final hasPercentRemainder =
+          percentageMode && percentageLeft != null && percentageLeft != 0;
+      final splitStatus = switch ((exactMode, percentageMode)) {
+        (true, _) when !cubit.exactInputsValid => t.splitExactRequired,
+        (_, true) when percentageLeft == null => t.splitPercentRequired,
+        (true, _) when remaining == null => strings.enterPositiveAmount,
+        (true, _) when hasRemainder =>
+          remaining.isNegative ? t.splitExcess : t.splitRemainder,
+        (_, true) when hasPercentRemainder =>
+          percentageLeft < 0 ? t.splitExcess : t.splitRemainder,
+        (_, true) when hasZeroSelectedPercentage => t.splitPercentRequired,
+        (true, _) || (_, true) => t.splitComplete,
+        _ => t.splitSelectionCount(selected.length, keys.length),
+      };
       return KitKineticKeypadSheet(
         mobile: switch (widget.mobileFiat) {
           final fiat? => KitMobileEntry(
@@ -1106,12 +1163,48 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             finishLong: t.entryFinishLong,
             provisionalRate: t.provisionalRate,
             title: t.entryTitle,
+            startWithKeypad: widget.startWithKeypad,
             payer: self ? t.youMember : name(draft.payer),
             payerMark: KitParticipantMark(
               id: draft.payer,
               initials: payerName.isEmpty
                   ? '?'
                   : String.fromCharCode(payerName.runes.first).toUpperCase(),
+            ),
+            splitEditor: KitMobileSplit(
+              title: t.splitLabel,
+              modeTitles: [
+                t.splitEqualShort,
+                t.splitPartsShort,
+                strings.splitModeLabel(KitSplitMode.exactAmounts),
+                '%',
+              ],
+              included: selected,
+              participants: t.splitParticipants,
+              share: t.splitQuote,
+              inputColumn: switch (draft.mode) {
+                SplitMode.exactAmounts => t.splitAmountEntered,
+                SplitMode.percentages => t.splitPercentColumn,
+                _ => t.splitPartsShort,
+              },
+              inputLabel: (name) => percentageMode
+                  ? strings.percentageOf(name)
+                  : t.splitAmountFor(name),
+              reason: splitError,
+              status: splitStatus,
+              remainder: hasRemainder && cubit.exactInputsValid
+                  ? kitAmount(remaining.abs(), draft.pocket)
+                  : null,
+              percentageRemainder: hasPercentRemainder
+                  ? '${formatPercentageDigits(percentageLeft.abs(), decimalSeparator: separator, trimZeros: true)}\u00a0%'
+                  : null,
+              remainderLabel: t.splitDistributeRemainder,
+              onDistributeRemainder: splitCanDistribute
+                  ? cubit.distributeRemaining
+                  : null,
+              onOpen: cubit.openSplit,
+              onClose: cubit.closeSplit,
+              onToggleParticipant: cubit.toggleSplitParticipant,
             ),
             payerCaption: switch ((draft.kind, self)) {
               (ExpenseKind.expense, true) => t.paidByYou,
@@ -1199,7 +1292,10 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           for (final id in keys)
             KitSplitParticipant(
               id: id,
-              name: name(id),
+              name: widget.mobileFiat != null && id == widget.viewer
+                  ? t.youMember
+                  : name(id),
+              initials: initials(id),
               weight:
                   (percentageMode ? percentages[id] : draft.weights[id]) ?? 0,
               defaultWeight: cubit.defaults[id]!,
@@ -1207,12 +1303,16 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         ],
         onWeightChanged: cubit.setWeight,
         splitMode: KitSplitMode.values.byName(draft.mode.name),
-        onSplitModeChanged: (value) =>
-            cubit.setMode(SplitMode.values.byName(value.name)),
+        onSplitModeChanged: (value) => cubit.setMode(
+          SplitMode.values.byName(value.name),
+          seedPercentages: widget.mobileFiat != null,
+        ),
         participantShares: {
           for (final id in keys)
             id: kitAmount(
-              preview?.amounts[id] ?? BigInt.zero,
+              preview?.amounts[id] ??
+                  (exactMode ? cubit.exactAmounts[id] : null) ??
+                  BigInt.zero,
               preview?.pocket ?? draft.pocket,
             ),
         },

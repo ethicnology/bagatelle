@@ -926,4 +926,52 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String entryPerPerson(String amount) {
     return '$amount՝ մեկ հոգու համար';
   }
+
+  @override
+  String get splitEqualShort => 'Հավասար';
+
+  @override
+  String get splitPartsShort => 'Մասեր';
+
+  @override
+  String get splitParticipants => 'Մասնակիցներ';
+
+  @override
+  String get splitQuote => 'Բաժին';
+
+  @override
+  String get splitAmountEntered => 'Մուտքագրված գումար';
+
+  @override
+  String get splitPercentColumn => 'Տոկոս';
+
+  @override
+  String splitAmountFor(String name) {
+    return 'Գումար՝ $name';
+  }
+
+  @override
+  String splitSelectionCount(int selected, int total) {
+    return '$selected՝ $total հոգուց';
+  }
+
+  @override
+  String get splitComplete => 'Ամբողջը բաշխված է';
+
+  @override
+  String get splitRemainder => 'Մնացորդ';
+
+  @override
+  String get splitExcess => 'Ավելցուկ';
+
+  @override
+  String get splitDistributeRemainder => 'Բաշխել մնացորդը';
+
+  @override
+  String get splitExactRequired =>
+      'Գումարների հանրագումարը պետք է հավասար լինի ծախսին։';
+
+  @override
+  String get splitPercentRequired =>
+      'Յուրաքանչյուր մասնակցի համար մուտքագրիր դրական տոկոս։ Ընդհանուր գումարը պետք է լինի 100 %։';
 }

@@ -269,5 +269,19 @@
   "debtBetween": "Боржник: {debtor}. Кредитор: {creditor}. Борг: {amount}.",
   "repaymentBetween": "Платник: {payer}. Отримувач: {payee}. Виплата: {amount}.",
   "entryFinishLong": "Завершити введення",
-  "entryPerPerson": "{amount}/особу"
+  "entryPerPerson": "{amount}/особу",
+  "splitEqualShort": "Порівну",
+  "splitPartsShort": "Частки",
+  "splitParticipants": "Учасники",
+  "splitQuote": "Частка",
+  "splitAmountEntered": "Введена сума",
+  "splitPercentColumn": "Відсоток",
+  "splitAmountFor": "Сума · {name}",
+  "splitSelectionCount": "Учасники: {selected} з {total}",
+  "splitComplete": "Усе розподілено",
+  "splitRemainder": "Залишок",
+  "splitExcess": "Перевищення",
+  "splitDistributeRemainder": "Розподілити залишок",
+  "splitExactRequired": "Суми мають точно покривати витрату.",
+  "splitPercentRequired": "Укажи додатний відсоток для кожного учасника. Разом має бути 100 %."
 }

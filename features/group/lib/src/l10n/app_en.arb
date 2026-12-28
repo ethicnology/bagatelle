@@ -1237,5 +1237,36 @@
         "type": "String"
       }
     }
-  }
+  },
+  "splitEqualShort": "Equal",
+  "splitPartsShort": "Parts",
+  "splitParticipants": "Participants",
+  "splitQuote": "Share",
+  "splitAmountEntered": "Entered amount",
+  "splitPercentColumn": "Percentage",
+  "splitAmountFor": "Amount for {name}",
+  "@splitAmountFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "splitSelectionCount": "{selected} of {total} people",
+  "@splitSelectionCount": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "splitComplete": "Fully allocated",
+  "splitRemainder": "Remaining",
+  "splitExcess": "Over",
+  "splitDistributeRemainder": "Split the remainder",
+  "splitExactRequired": "The amounts must add up to the expense.",
+  "splitPercentRequired": "Enter a positive percentage for each selected person. The total must be 100%."
 }

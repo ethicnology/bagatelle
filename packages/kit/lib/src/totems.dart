@@ -585,6 +585,7 @@ final class KitSplitParticipant {
     required this.name,
     required this.weight,
     this.defaultWeight = 1,
+    this.initials = '?',
   }) : assert(weight >= 0),
        assert(defaultWeight > 0);
 
@@ -592,6 +593,7 @@ final class KitSplitParticipant {
   final String name;
   final int weight;
   final int defaultWeight;
+  final String initials;
 }
 
 class KitParticipantTotemChip extends StatelessWidget {

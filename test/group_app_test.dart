@@ -1204,7 +1204,11 @@ void main() {
         () => AppDependencies.open(
           inMemory: true,
           clock: () => DateTime(2026, 12, 26, 15),
-          historicalQuote: (_, _) async => null,
+          historicalQuote: (currency, at) async => demoRate(
+            currency,
+            DateTime.fromMillisecondsSinceEpoch(at * 60000, isUtc: true),
+            spot: false,
+          ),
           spotQuote: (_) async => null,
         ),
       ))!;
@@ -1245,8 +1249,8 @@ void main() {
         await _tap(tester, find.bySemanticsLabel('Date : Aujourd’hui'));
         await _tap(tester, find.text('22'));
         await _tap(tester, find.text('Pour 2'));
-        await _tap(tester, find.text('En parts'));
-        await _tap(tester, find.bySemanticsLabel('Ajouter une part à Camille'));
+        await _tap(tester, find.text('Parts'));
+        await _tap(tester, find.bySemanticsLabel('Ajouter une part à Toi'));
         final keypad = find.byType(KitKineticKeypadSheet);
         final before = tester.widget<KitKineticKeypadSheet>(keypad);
         await _tap(tester, find.text('+ Ajouter un participant'));
@@ -1270,6 +1274,8 @@ void main() {
         await _tap(tester, find.text('Appliquer'));
         await _tap(tester, find.text('Ajouter'), settle: false);
         await _awaitDismissal(tester, keypad);
+        final original = (await deps.workspace.project(group)).expenses.single;
+        expect(original.t0Rate?.finality, RateFinality.finalized);
         await _tap(tester, find.text('Pizzas'));
         await _tap(tester, find.text('Modifier'));
         await _awaitWidget(tester, find.text('Modifier la dépense'));
@@ -1278,9 +1284,14 @@ void main() {
           'Pizzas et boissons',
         );
         await tester.testTextInput.receiveAction(TextInputAction.done);
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('kit-mobile-amount-control')),
+        );
         await _tap(tester, find.text('5'));
-        await _tap(tester, find.textContaining('Pour tous ›'));
-        await _tap(tester, find.text('Équitablement'));
+        await _tap(tester, find.text('Terminer la saisie'));
+        await _tap(tester, find.text('Pour 3'));
+        await _tap(tester, find.text('Égal'));
         await _tap(tester, find.text('Appliquer'));
         await _tap(tester, find.text('Enregistrer'), settle: false);
         await _awaitDismissal(tester, keypad);
@@ -1302,10 +1313,24 @@ void main() {
         await _awaitDismissal(tester, keypad);
         final projection = await deps.workspace.project(group);
         expect(projection.expenses, hasLength(2));
-        expect(
-          projection.expenses.where((item) => item.expense is ExpenseUpdated),
-          hasLength(1),
+        final revised = projection.expenses.singleWhere(
+          (item) => item.expense is ExpenseUpdated,
         );
+        final copied = projection.expenses.singleWhere(
+          (item) => item.expense is ExpenseAdded,
+        );
+        expect(revised.rootOpId, original.rootOpId);
+        expect(revised.effectiveOpId, isNot(original.effectiveOpId));
+        expect(
+          revised.expense.occurredAtUtcMinute,
+          original.expense.occurredAtUtcMinute,
+        );
+        expect(revised.t0Rate?.observedAtUtc, original.t0Rate!.observedAtUtc);
+        expect(revised.t0Rate?.btcToFiat, original.t0Rate!.btcToFiat);
+        expect(copied.rootOpId, isNot(original.rootOpId));
+        expect(copied.expense.occurredAtUtcMinute, deps.workspace.nowMinute);
+        expect(copied.expense.amount, revised.expense.amount);
+        expect(copied.expense.evidence, isNull);
         final filter = find.byType(KitExpenseFilterBar);
         await _tap(tester, find.bySemanticsLabel('Rechercher et filtrer'));
         await _awaitWidget(tester, filter);

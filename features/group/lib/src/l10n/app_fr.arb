@@ -269,5 +269,19 @@
   "debtBetween": "{debtor} doit {amount} à {creditor}.",
   "repaymentBetween": "Remboursement de {payer} à {payee} : {amount}.",
   "entryFinishLong": "Terminer la saisie",
-  "entryPerPerson": "{amount}/pers."
+  "entryPerPerson": "{amount}/pers.",
+  "splitEqualShort": "Égal",
+  "splitPartsShort": "Parts",
+  "splitParticipants": "Participants",
+  "splitQuote": "Quote-part",
+  "splitAmountEntered": "Montant saisi",
+  "splitPercentColumn": "Pourcentage",
+  "splitAmountFor": "Montant · {name}",
+  "splitSelectionCount": "{selected} sur {total} personnes",
+  "splitComplete": "Tout est réparti",
+  "splitRemainder": "Reste",
+  "splitExcess": "En trop",
+  "splitDistributeRemainder": "Répartir le reste",
+  "splitExactRequired": "Les montants doivent couvrir exactement la dépense.",
+  "splitPercentRequired": "Entre une valeur positive par personne ; le total doit faire 100 %."
 }

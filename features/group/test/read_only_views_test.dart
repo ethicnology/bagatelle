@@ -40,14 +40,14 @@ final class _Trip {
   late final GroupWorkspace workspace;
   late final GroupId group;
 
-  Future<void> create() async {
+  Future<void> create({Map<int, int> weights = const {}}) async {
     group = await workspace.create(
       title: 'Séjour Lisbonne',
       members: [
-        (name: 'Camille', weight: 1),
-        (name: 'Jules', weight: 1),
-        (name: 'Nadia', weight: 1),
-        (name: 'Théo', weight: 1),
+        (name: 'Camille', weight: weights[0] ?? 1),
+        (name: 'Jules', weight: weights[1] ?? 1),
+        (name: 'Nadia', weight: weights[2] ?? 1),
+        (name: 'Théo', weight: weights[3] ?? 1),
       ],
       currency: Currency.eur,
       policy: policy,
@@ -309,6 +309,160 @@ void main() {
           ..addFont(rootBundle.load('packages/kit/assets/fonts/GolosText.ttf')))
         .load();
   });
+
+  for (final theme in KitBrightness.values) {
+    testWidgets(
+      '${theme.name} mobile split has four modes, validates and preserves exact shares',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create(weights: {1: 2});
+          await trip.workspace.saveUiPreferences(
+            brightness: theme.name,
+            bitcoinUnit: 'sats',
+          );
+          return trip;
+        }))!;
+        final semantics = tester.ensureSemantics();
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+          for (final digit in ['4', '8', ',', '6', '0']) {
+            await _tap(tester, find.text(digit).hitTestable());
+          }
+          await _tap(tester, find.text('Terminer la saisie'));
+          await _tap(tester, find.text('Pour 4'));
+          expect(
+            find.widgetWithText(KitSheetHeader, 'Répartition'),
+            findsOneWidget,
+          );
+          expect(find.text('Toi'), findsOneWidget);
+          await _tap(tester, find.text('Théo'));
+          expect(find.text('3 sur 4 personnes'), findsOneWidget);
+          await _capture('split-equal-${theme.name}');
+          await _tap(tester, find.text('Théo'));
+          await _tap(tester, find.text('Parts'));
+          final jules = find.byKey(const ValueKey('kit-split-row-m1'));
+          Finder stepper(String label) => find.descendant(
+            of: jules,
+            matching: find.bySemanticsLabel(label),
+          );
+          expect(
+            find.descendant(of: jules, matching: find.text('2×')),
+            findsOneWidget,
+          );
+          await _tap(
+            tester,
+            find.descendant(of: jules, matching: find.text('Jules')),
+          );
+          await _tap(
+            tester,
+            find.descendant(of: jules, matching: find.text('Jules')),
+          );
+          expect(
+            find.descendant(of: jules, matching: find.text('2×')),
+            findsOneWidget,
+          );
+          await _tap(tester, stepper('Ajouter une part à Jules'));
+          expect(
+            find.descendant(of: jules, matching: find.text('3×')),
+            findsOneWidget,
+          );
+          await _tap(tester, find.text('%'));
+          expect(find.text('Tout est réparti'), findsOneWidget);
+          await _capture('split-percent-${theme.name}');
+          final apply = find.widgetWithText(KitTextControl, 'Appliquer');
+          await tester.enterText(find.byType(EditableText).first, '0');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          expect(find.textContaining(RegExp(r'25\s%')), findsOneWidget);
+          expect(tester.widget<KitTextControl>(apply).onTap, isNull);
+          await _tap(tester, find.text('Répartir le reste'));
+          expect(tester.widget<KitTextControl>(apply).onTap, isNotNull);
+          await _tap(tester, find.text('Montants'));
+          expect(tester.widget<KitTextControl>(apply).onTap, isNull);
+          expect(
+            find.text('Les montants doivent couvrir exactement la dépense.'),
+            findsOneWidget,
+          );
+          await _capture('split-exact-invalid-${theme.name}');
+          await _tap(tester, find.text('Répartir le reste'));
+          expect(find.text('Tout est réparti'), findsOneWidget);
+          expect(tester.widget<KitTextControl>(apply).onTap, isNotNull);
+          await _capture('split-exact-valid-${theme.name}');
+          await _tap(tester, apply);
+          await _tap(tester, find.text('Pour 4'));
+          await tester.enterText(find.byType(EditableText).first, '49,00');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          expect(tester.widget<KitTextControl>(apply).onTap, isNull);
+          await _tap(tester, find.bySemanticsLabel('Retour'));
+          await tester.tap(find.text('Ajouter').hitTestable().last);
+          await _awaitWidget(tester, find.text('Dépense ajoutée'));
+          final saved = (await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          )).expenses.single;
+          expect(saved.expense.amount, BigInt.from(4860));
+          expect(
+            saved.expense.participants.map((part) => part.exactShareOverride),
+            everyElement(BigInt.from(1215)),
+          );
+        } finally {
+          semantics.dispose();
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'mobile split scrolls and keeps Apply reachable at 320 dp and 2x',
+    (tester) async {
+      _viewport(tester, const Size(320, 640));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip, scale: 2);
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        await _tap(tester, find.text('4').hitTestable());
+        await _tap(tester, find.text('Terminer la saisie').hitTestable());
+        final split = find.text('Pour 4');
+        await tester.ensureVisible(split);
+        await tester.pumpAndSettle();
+        await _tap(tester, split);
+        final exact = find.text('Montants');
+        await tester.ensureVisible(exact);
+        await tester.pumpAndSettle();
+        await _tap(tester, exact);
+        final apply = find.widgetWithText(KitTextControl, 'Appliquer');
+        expect(apply.hitTestable(), findsOneWidget);
+        expect(tester.widget<KitTextControl>(apply).onTap, isNull);
+        expect(find.byType(RawScrollbar), findsWidgets);
+        final distribute = find.text('Répartir le reste');
+        await tester.scrollUntilVisible(
+          distribute,
+          150,
+          scrollable: find
+              .descendant(
+                of: find.byType(RawScrollbar).last,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await _tap(tester, distribute);
+        expect(tester.widget<KitTextControl>(apply).onTap, isNotNull);
+        expect(apply.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
 
   testWidgets(
     'each satoshi amount has one visible marker in feed, balance, entry, detail and settlement',
