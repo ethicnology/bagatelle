@@ -133,7 +133,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
             preview: preview,
           );
     final unavailable =
-        fresh == null || priorRequest?.op.opId != request?.op.opId;
+        fresh == null ||
+        priorRequest?.op.opId != request?.op.opId ||
+        expected.disputedSource?.matches(projection, transfer) == false;
     final owed = fresh?.amount ?? BigInt.zero;
     if (unavailable == state.unavailable &&
         owed == (state.suggestedAmount ?? expected.owed) &&
@@ -283,6 +285,10 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       if (me != transfer.debtorId && me != transfer.creditorId) {
         throw FormatException(_l10n.onlySettlementParties);
       }
+      final disputedSource = expectation?.disputedSource;
+      if (disputedSource != null && disputedSource.actor != me) {
+        throw const SettlementRequestChanged();
+      }
       final projection = await workspace.project(group);
       final preview = pending && replacing == null
           ? workspace.repaymentPreview(group, projection)
@@ -291,6 +297,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         transfer: transfer,
         owed: suggested,
         withoutRequest: expectation?.withoutRequest ?? false,
+        disputedSource: disputedSource,
         request: expectation == null
             ? workspace.settlementRequest(
                 projection,

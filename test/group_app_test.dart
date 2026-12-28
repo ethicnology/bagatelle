@@ -499,9 +499,14 @@ void main() {
     }
   });
 
-  for (final originalOpen in [true, false]) {
+  for (final (originalOpen, staleAt) in [
+    (true, null),
+    (false, null),
+    (true, 'before opening'),
+    (true, 'during undo'),
+  ]) {
     testWidgets(
-      'settlement history does not offer dead lifecycle actions (original request open: $originalOpen)',
+      'settlement history does not offer dead lifecycle actions (original request open: $originalOpen, dispute changes: $staleAt)',
       (tester) async {
         final deps = (await tester.runAsync(
           () => AppDependencies.open(
@@ -513,7 +518,7 @@ void main() {
           () => AppDependencies.open(inMemory: true),
         ))!;
         try {
-          final group = (await tester.runAsync(() async {
+          final (group, contestedId) = (await tester.runAsync(() async {
             final workspace = deps.workspace;
             final group = await workspace.create(
               title: 'Historique',
@@ -605,8 +610,29 @@ void main() {
               expect(requests.keys, contains('f' * 32));
               expect(requests.keys, isNot(contains(request)));
             }
-            return group;
+            return (group, contested.opId);
           }))!;
+          Future<void> withdrawAtPeer() async {
+            await tester.runAsync(() async {
+              await peer.ledger.merge(
+                (await deps.ledger.readOps(group)).map((row) => row.entry),
+              );
+              await peer.workspace.append(
+                group,
+                SettlementWithdrawn(settlementOpId: contestedId),
+              );
+              await deps.ledger.merge(
+                (await peer.ledger.readOps(group)).map((row) => row.entry),
+              );
+              expect(
+                (await deps.workspace.project(group))
+                    .settlements[contestedId]!
+                    .contestReasonCode,
+                isNull,
+              );
+            });
+          }
+
           await tester.binding.setSurfaceSize(const Size(390, 844));
           addTearDown(() => tester.binding.setSurfaceSize(null));
           await tester.pumpWidget(
@@ -638,6 +664,22 @@ void main() {
             expect(find.text('Contester'), findsNothing);
             expect(find.text('Retirer'), findsNothing);
             if (recreate) {
+              if (staleAt == 'before opening') {
+                await withdrawAtPeer();
+                await _tap(
+                  tester,
+                  find.text('Nouvelle déclaration'),
+                  settle: false,
+                );
+                await _awaitWidget(
+                  tester,
+                  find.text(
+                    'Le règlement a changé ou n’a pas pu être enregistré.',
+                  ),
+                );
+                expect(find.byType(KitSettlementRecordSheet), findsNothing);
+                return;
+              }
               final before = (await deps.ledger.readOps(group)).length;
               await _tap(tester, find.text('Nouvelle déclaration'));
               final form = find.byType(KitSettlementRecordSheet);
@@ -669,6 +711,24 @@ void main() {
               );
               final declaration =
                   deps.workspace.pendingRepayment.active!.record;
+              if (staleAt == 'during undo') {
+                await withdrawAtPeer();
+                expect(
+                  await tester.runAsync(deps.workspace.pendingRepayment.flush),
+                  isFalse,
+                );
+                final projection = (await tester.runAsync(
+                  () => deps.workspace.project(group),
+                ))!;
+                expect(
+                  projection.settlements.values.any(
+                    (item) =>
+                        item.record.settlementId == declaration.settlementId,
+                  ),
+                  isFalse,
+                );
+                return;
+              }
               expect(
                 await tester.runAsync(deps.workspace.pendingRepayment.flush),
                 isTrue,

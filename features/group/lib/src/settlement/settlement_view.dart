@@ -403,7 +403,13 @@ extension _SettlementView on _GroupScreenState {
     final request = pending.expectation.withoutRequest
         ? null
         : workspace.settlementRequest(current.projection, old, id: oldId);
-    if (fresh == null || request?.request.requestId != oldId) {
+    if (fresh == null ||
+        request?.request.requestId != oldId ||
+        pending.expectation.disputedSource?.matches(
+              current.projection,
+              fresh,
+            ) ==
+            false) {
       _feedback(_t.settlementChangedError);
       return;
     }
@@ -415,6 +421,7 @@ extension _SettlementView on _GroupScreenState {
         owed: fresh.amount,
         request: request,
         withoutRequest: pending.expectation.withoutRequest,
+        disputedSource: pending.expectation.disputedSource,
       ),
       replacing: pending,
     );
@@ -693,6 +700,7 @@ extension _SettlementView on _GroupScreenState {
     if (action == 'recreate') {
       final group = data.local.groupId;
       final projection = await workspace.project(group);
+      final actor = await workspace.boundMember(group, projection);
       if (!context.mounted || _group != group || !_canWrite) return;
       final transfer = workspace
           .transfers(projection, item.record.pocket)
@@ -702,7 +710,22 @@ extension _SettlementView on _GroupScreenState {
                 transfer.creditorId == item.record.payeeId,
           )
           .firstOrNull;
-      if (transfer == null) {
+      final reason = item.contestReasonCode;
+      if (transfer == null ||
+          actor == null ||
+          actor != data.me ||
+          me == null ||
+          reason == null) {
+        _feedback(t.settlementChangedError);
+        return;
+      }
+      final source = DisputedRepaymentSource(
+        opId: item.op.opId,
+        actor: actor,
+        authorPublicKey: me,
+        reasonCode: reason,
+      );
+      if (!source.matches(projection, transfer)) {
         _feedback(t.settlementChangedError);
         return;
       }
@@ -722,6 +745,7 @@ extension _SettlementView on _GroupScreenState {
           owed: transfer.amount,
           request: request,
           withoutRequest: request == null,
+          disputedSource: source,
         ),
         initialAmount: item.record.amountDischarged,
       );

@@ -185,6 +185,10 @@ final class GroupWorkspace {
     RepaymentPreview? preview,
   }) {
     final transfer = expected.transfer;
+    if (expected.disputedSource case final source?
+        when !source.matches(projection, transfer)) {
+      throw const SettlementRequestChanged();
+    }
     final owed =
         (preview?.pocket == transfer.pocket
                 ? preview!.transfers
@@ -1459,12 +1463,41 @@ final class SettlementExpectation {
     required this.owed,
     required this.request,
     this.withoutRequest = false,
+    this.disputedSource,
   }) : assert(!withoutRequest || request == null);
 
   final SuggestedTransfer transfer;
   final BigInt owed;
   final OpenSettlementRequest? request;
   final bool withoutRequest;
+  final DisputedRepaymentSource? disputedSource;
+}
+
+final class DisputedRepaymentSource {
+  const DisputedRepaymentSource({
+    required this.opId,
+    required this.actor,
+    required this.authorPublicKey,
+    required this.reasonCode,
+  });
+
+  final OpId opId;
+  final MemberId actor;
+  final String authorPublicKey;
+  final String reasonCode;
+
+  bool matches(GroupProjection projection, SuggestedTransfer transfer) {
+    final item = projection.settlements[opId];
+    return item != null &&
+        !item.isPosted &&
+        item.contestReasonCode == reasonCode &&
+        item.evidence == null &&
+        item.record.payerId == transfer.debtorId &&
+        item.record.payeeId == transfer.creditorId &&
+        item.record.pocket == transfer.pocket &&
+        (item.record.payerId == actor || item.record.payeeId == actor) &&
+        projection.members[actor]?.authorXOnlyPubkeyHex == authorPublicKey;
+  }
 }
 
 Future<String> _publicKey(Uint8List private) {
