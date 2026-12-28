@@ -1119,10 +1119,9 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       );
       final included = switch (draft.mode) {
         SplitMode.exactAmounts =>
-          preview?.amounts.values
-                  .where((share) => share > BigInt.zero)
-                  .length ??
-              0,
+          cubit.exactAmounts.values
+              .where((share) => share > BigInt.zero)
+              .length,
         SplitMode.percentages =>
           percentages.values
               .where((value) => value != null && value > 0)

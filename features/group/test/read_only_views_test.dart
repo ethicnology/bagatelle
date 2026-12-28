@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -506,6 +507,81 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'exact split counts entered shares before fiat-to-sats rounding',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip(policy: AccountingPolicy.satsStandardAtT0);
+        await trip.create();
+        final time = trip.workspace.clock();
+        final opening = FieldOpening.fresh(
+          fieldId: CommitmentFieldId.label,
+          value: 'Deux centimes',
+        );
+        final euroParity = RateSnapshot(
+          btcUsdLeg: RateLeg(
+            pair: 'BTC/USD',
+            rate: Decimal.fromInt(2000000),
+            source: 'test',
+            observedAtUtc: time,
+          ),
+          forexLeg: RateLeg(
+            pair: 'USD/EUR',
+            rate: Decimal.one,
+            source: 'test',
+            observedAtUtc: time,
+          ),
+          observedAtUtc: time,
+          finality: RateFinality.finalized,
+        );
+        await trip.workspace.append(
+          trip.group,
+          ExpenseAdded(
+            kind: ExpenseKind.expense,
+            pocket: _fiat,
+            amount: BigInt.two,
+            payerId: MemberId('m0'),
+            occurredAtUtcMinute: trip.workspace.nowMinute,
+            participants: [
+              ExpenseShareSpec(
+                memberId: MemberId('m0'),
+                exactShareOverride: BigInt.one,
+              ),
+              ExpenseShareSpec(
+                memberId: MemberId('m1'),
+                exactShareOverride: BigInt.one,
+              ),
+            ],
+            t0Rate: euroParity,
+            labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
+              opening,
+            ),
+          ),
+          openings: {CommitmentFieldId.label: opening},
+        );
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Deux centimes'));
+        await _tap(tester, find.text('Modifier'));
+        final form = find.byType(KitKineticKeypadSheet);
+        await _awaitWidget(tester, form);
+        final draft = tester.widget<KitKineticKeypadSheet>(form);
+        expect(
+          draft.participantShares!.values.where(
+            (amount) => amount.exactUnits! > BigInt.zero,
+          ),
+          hasLength(1),
+        );
+        expect(draft.mobile!.split, 'Pour 2');
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
 
   for (final theme in KitBrightness.values) {
     testWidgets(
