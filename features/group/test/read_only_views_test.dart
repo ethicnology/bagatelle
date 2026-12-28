@@ -578,6 +578,21 @@ void main() {
           return trip;
         }))!;
         try {
+          final previewLabel = find.text(
+            'Aperçu · remboursement en cours d’enregistrement',
+          );
+          void expectBalance(int minor, {required bool preview}) {
+            final hero = tester.widget<KitPersonalBalance>(
+              find.byType(KitPersonalBalance),
+            );
+            final row = tester.widget<KitAmountRow>(
+              find.widgetWithText(KitAmountRow, 'Nadia te doit'),
+            );
+            expect(hero.balance!.exactUnits, BigInt.from(minor));
+            expect(row.amount.exactUnits, BigInt.from(minor));
+            expect(previewLabel, preview ? findsOneWidget : findsNothing);
+          }
+
           await _mount(tester, trip, io: io);
           await _tap(tester, find.text('Soldes'));
           if (bitcoin) await _tap(tester, find.text('Bitcoin').first);
@@ -609,6 +624,7 @@ void main() {
           await tester.pump();
           final copy = find.text('Copier le rappel');
           await _awaitWidget(tester, copy);
+          expectBalance(7950, preview: false);
           await _capture('settlement-request-$tag');
           await _tap(tester, copy);
           await _awaitWidget(tester, find.text('Rappel copié.'));
@@ -659,6 +675,7 @@ void main() {
           expect(banner.status, 'En attente');
           expect(banner.remaining, isNotNull);
           expect(banner.action, isNull);
+          expectBalance(5950, preview: true);
           await _capture('existing-reminder-pending-$tag');
           await _tap(tester, copy);
           await _awaitWidget(tester, find.text('Rappel copié.'));
@@ -667,7 +684,7 @@ void main() {
           await _tap(tester, find.text('Partager un rappel'));
           await _awaitWidget(tester, updated);
           expect(io.shared, [partial]);
-          if (!bitcoin) {
+          {
             expect(
               trip.workspace.pendingRepayment.undo(
                 trip.workspace.pendingRepayment.active!,
@@ -676,6 +693,8 @@ void main() {
             );
             await _awaitWidget(tester, find.text(initial));
             expect(find.text('Rappel copié.'), findsNothing);
+            expectBalance(7950, preview: false);
+            expect(find.byType(KitPendingRepaymentBanner), findsNothing);
             expect(
               (await _drive(
                 tester,
@@ -683,7 +702,7 @@ void main() {
               )).settlements,
               isEmpty,
             );
-            await _capture('existing-reminder-after-undo-eur');
+            await _capture('existing-reminder-after-undo-$tag');
             final retry = SettlementCubit(trip.workspace, trip.group);
             addTearDown(retry.close);
             await _drive(
@@ -710,6 +729,16 @@ void main() {
             posted.openSettlementRequests[id]!.remainingAmount,
             BigInt.from(5950),
           );
+          await _awaitWidget(
+            tester,
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is KitPersonalBalance &&
+                  widget.balance?.exactUnits == BigInt.from(5950),
+            ),
+          );
+          expectBalance(5950, preview: false);
+          expect(find.byType(KitPendingRepaymentBanner), findsNothing);
           await _capture('existing-reminder-after-commit-$tag');
           await _tap(tester, find.text('Enregistrer un paiement reçu'));
           expect(
@@ -2390,9 +2419,9 @@ void main() {
           final previewHero = tester.widget<KitPersonalBalance>(
             find.byType(KitPersonalBalance),
           );
-          expect(previewHero.balance!.exactUnits, BigInt.from(7300));
+          expect(previewHero.balance!.exactUnits, BigInt.zero);
           expect(find.text('On est quittes.'), findsNothing);
-          // The displayed proposals use the preview, not the posted hero.
+          // The hero and the proposals use the same preview.
           expect(find.text('Jules te doit'), findsNothing);
           final before = await _drive(
             tester,

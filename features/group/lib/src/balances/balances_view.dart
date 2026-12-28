@@ -15,7 +15,7 @@ extension _BalancesView on _GroupScreenState {
     final transfers = optimistic
         ? preview.transfers
         : workspace.transfers(projection, pocket);
-    final myBalance = posted[data.me] ?? BigInt.zero;
+    final myBalance = balances[data.me] ?? BigInt.zero;
     final maximum = balances.values.fold(
       BigInt.zero,
       (max, value) => value.abs() > max ? value.abs() : max,
