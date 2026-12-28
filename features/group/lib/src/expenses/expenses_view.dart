@@ -3,11 +3,48 @@ part of '../group_screen.dart';
 KitCategoryKind _kitCategory(ExpenseCategory category) =>
     KitCategoryKind.values.byName(category.name);
 
+class _ExpenseFeedPreparation {
+  _ExpenseFeedPreparation(this.data, this.locale, this.provisional);
+
+  final _GroupData data;
+  final String locale;
+  final Set<OpId> provisional;
+  final rows = <Pocket, List<ProjectedExpense>>{};
+  final titles = <OpId, ({String display, String search})>{};
+  final payers = <MemberId, String>{};
+}
+
 extension _ExpensesView on _GroupScreenState {
+  _ExpenseFeedPreparation _prepareExpenseFeed(_GroupData data, String locale) {
+    final cached = _expenseFeedPreparation;
+    if (cached != null && cached.data == data && cached.locale == locale) {
+      return cached;
+    }
+    final preparation = _ExpenseFeedPreparation(
+      data,
+      locale,
+      _awaitingRate(data),
+    );
+    for (final item in workspace.expenses(data.projection)) {
+      (preparation.rows[item.expense.pocket] ??= []).add(item);
+      final title = _expenseLabel(data, item.effectiveOpId);
+      preparation.titles[item.effectiveOpId] = (
+        display: title,
+        search: title.toLowerCase(),
+      );
+      preparation.payers.putIfAbsent(
+        item.expense.payerId,
+        () => _name(item.expense.payerId).toLowerCase(),
+      );
+    }
+    return _expenseFeedPreparation = preparation;
+  }
+
   Widget _expenses(
     BuildContext context,
     _GroupData data, {
     required bool hero,
+    required String query,
   }) {
     final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
     final selected = _expensesPocket ?? fiat;
@@ -18,7 +55,9 @@ extension _ExpensesView on _GroupScreenState {
     final balance = posted[selected]?[data.me] ?? BigInt.zero;
     final other = selected == Pocket.sats ? fiat : Pocket.sats;
     final otherBalance = posted[other]?[data.me];
-    final provisional = _awaitingRate(data);
+    final t = _l10n(context);
+    final feed = _prepareExpenseFeed(data, t.localeName);
+    final provisional = feed.provisional;
     final hasUnposted =
         satsStandard && data.projection.provisionalExpenses.isNotEmpty;
     final waiting = hasUnposted && (fiatBlocked || balance == BigInt.zero);
@@ -27,29 +66,26 @@ extension _ExpensesView on _GroupScreenState {
         .toList();
     final requestPockets = requests.map((item) => item.request.pocket).toSet();
     final type = KitTheme.typeOf(context);
-    final query = _search.text.trim().toLowerCase();
     final filtered =
         query.isNotEmpty || _filterMember != null || _filterCategory != null;
-    final expenses = workspace
-        .expenses(data.projection)
-        .where((item) => !_pendingVoidedExpenses.contains(item.rootOpId));
+    bool notVoided(ProjectedExpense item) =>
+        !_pendingVoidedExpenses.contains(item.rootOpId);
+    final expenses = (feed.rows[selected] ?? const []).where(notVoided);
+    final hasExpenses = _pendingVoidedExpenses.isEmpty
+        ? feed.rows.isNotEmpty
+        : feed.rows.values.any((items) => items.any(notVoided));
     final visible = expenses.where((item) {
       final expense = item.expense;
       final member = _filterMember;
-      return expense.pocket == selected &&
-          (_filterCategory == null ||
+      return (_filterCategory == null ||
               _filterCategory == _kitCategory(item.category)) &&
           (member == null ||
               expense.payerId == member ||
               expense.participants.any((share) => share.memberId == member)) &&
           (query.isEmpty ||
-              _expenseLabel(
-                data,
-                item.effectiveOpId,
-              ).toLowerCase().contains(query) ||
-              _name(expense.payerId).toLowerCase().contains(query));
+              feed.titles[item.effectiveOpId]!.search.contains(query) ||
+              feed.payers[expense.payerId]!.contains(query));
     }).toList();
-    final t = _l10n(context);
     final recent = hero ? _recentExpense : null;
     if (_revealExpense && recent != null) {
       final target = visible.indexWhere((item) => item.rootOpId == recent);
@@ -67,9 +103,7 @@ extension _ExpensesView on _GroupScreenState {
         ? t.balanceWaitingForRate
         : KitTheme.stringsOf(context).provisionalBalances;
     final markProvisional = expenses.any(
-      (item) =>
-          item.expense.pocket == selected &&
-          !provisional.contains(item.effectiveOpId),
+      (item) => !provisional.contains(item.effectiveOpId),
     );
     final shares = workspace.stayShares(data.projection, selected);
     final large = MediaQuery.textScalerOf(context).scale(15) > 19.5;
@@ -91,7 +125,7 @@ extension _ExpensesView on _GroupScreenState {
               hasUnposted =>
         waitingLabel,
       null => t.expenseCount(
-        expenses.where((item) => item.expense.pocket == other).length,
+        (feed.rows[other] ?? const []).where(notVoided).length,
       ),
       final value when value == BigInt.zero => t.atBalance,
       final value when value.isNegative => t.youOwe,
@@ -115,11 +149,10 @@ extension _ExpensesView on _GroupScreenState {
           KitPersonalBalance(
             status: waiting
                 ? waitingLabel
-                : fiatBlocked || (satsStandard && expenses.isEmpty)
+                : fiatBlocked || (satsStandard && !hasExpenses)
                 ? t.bitcoinRepayments
                 : null,
-            eyebrow:
-                waiting || fiatBlocked || (satsStandard && expenses.isEmpty)
+            eyebrow: waiting || fiatBlocked || (satsStandard && !hasExpenses)
                 ? null
                 : balance > BigInt.zero
                 ? t.owedToYou
@@ -129,7 +162,7 @@ extension _ExpensesView on _GroupScreenState {
             balance:
                 waiting ||
                     fiatBlocked ||
-                    (satsStandard && expenses.isEmpty) ||
+                    (satsStandard && !hasExpenses) ||
                     data.me == null
                 ? null
                 : kitAmount(balance.abs(), selected),
@@ -168,7 +201,6 @@ extension _ExpensesView on _GroupScreenState {
         if (_filtersOpen)
           KitExpenseFilterBar(
             searchController: _search,
-            onSearchChanged: (_) => _change(() {}),
             participants: [
               for (final id in data.projection.members.keys)
                 (id: id, name: _memberLabel(data, id)),
@@ -246,7 +278,7 @@ extension _ExpensesView on _GroupScreenState {
                 anchor: recent == item.rootOpId ? _recentExpenseAnchor : null,
                 expense: item.rootOpId,
                 child: KitExpenseListTile(
-                  title: _expenseLabel(data, item.effectiveOpId),
+                  title: feed.titles[item.effectiveOpId]!.display,
                   payer: _name(expense.payerId),
                   payerLabel: expense.payerId == data.me
                       ? expense.kind == ExpenseKind.refund

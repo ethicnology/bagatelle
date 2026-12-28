@@ -310,6 +310,51 @@ void main() {
         .load();
   });
 
+  if (const bool.fromEnvironment('GROUP_SEARCH_BENCHMARK')) {
+    testWidgets('benchmark mobile search over 500 signed expenses', (
+      tester,
+    ) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        for (var i = 0; i < 500; i++) {
+          await trip.expense(
+            'Receipt ${i.toString().padLeft(3, '0')}',
+            100 + i,
+            _fiat,
+            minutesAgo: i,
+          );
+        }
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.bySemanticsLabel('Rechercher et filtrer'));
+        await _tap(tester, find.text('Rechercher'));
+        final input = find.byType(EditableText);
+        final samples = <int>[];
+        for (var i = 0; i < 40; i++) {
+          final query = ['', 'receipt 0', 'receipt 19', 'not found'][i % 4];
+          final watch = Stopwatch()..start();
+          await tester.enterText(input, query);
+          await tester.pump();
+          watch.stop();
+          if (i >= 8) samples.add(watch.elapsedMicroseconds);
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('Aucun résultat'), findsOneWidget);
+        samples.sort();
+        // ignore: avoid_print
+        print(
+          'search-500 n=${samples.length} median_us=${samples[16]} p95_us=${samples[30]}',
+        );
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    }, timeout: const Timeout(Duration(minutes: 5)));
+  }
+
   testWidgets('incoming requests open their own pocket from the feed', (
     tester,
   ) async {

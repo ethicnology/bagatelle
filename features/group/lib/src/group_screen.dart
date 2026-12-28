@@ -273,8 +273,10 @@ class _GroupScreenState extends State<GroupScreen> {
   bool _claimOpen = false;
   Timer? _toast;
   final _search = TextEditingController();
+  final _expenseQuery = ValueNotifier('');
   final _expensesMobileScroll = ScrollController();
   final _expensesDesktopScroll = ScrollController();
+  _ExpenseFeedPreparation? _expenseFeedPreparation;
   final _recentExpenseAnchor = GlobalKey();
   OpId? _recentExpense;
   Timer? _expenseHighlightTimer;
@@ -292,6 +294,7 @@ class _GroupScreenState extends State<GroupScreen> {
   @override
   void initState() {
     super.initState();
+    _search.addListener(_updateExpenseQuery);
     _group = widget.initialGroup;
     _changes = workspace.changes.listen((group) {
       if (group == _group) unawaited(_refresh());
@@ -303,6 +306,10 @@ class _GroupScreenState extends State<GroupScreen> {
         unawaited(_runMaintenance());
       });
     }
+  }
+
+  void _updateExpenseQuery() {
+    _expenseQuery.value = _search.text.trim().toLowerCase();
   }
 
   Future<void> _runMaintenance() async {
@@ -589,6 +596,7 @@ class _GroupScreenState extends State<GroupScreen> {
     _toast?.cancel();
     _flushPendingVoid();
     _search.dispose();
+    _expenseQuery.dispose();
     _expensesMobileScroll.dispose();
     _expensesDesktopScroll.dispose();
     _expenseHighlightTimer?.cancel();
@@ -931,33 +939,42 @@ class _GroupScreenState extends State<GroupScreen> {
   Widget _active(BuildContext context, _GroupData data) =>
       BlocBuilder<BalancesCubit, Pocket>(
         bloc: _balance,
-        builder: (context, balancePocket) => AdaptiveScaffold(
-          groupName: data.local.localTitle,
-          expenses: _expenses(context, data, hero: true),
-          desktopExpenses: _expenses(context, data, hero: false),
-          balances: _balances(context, data, balancePocket),
-          activeTab: _tab,
-          onTabChanged: (tab) => setState(() => _tab = tab),
-          onAddExpense: () {
-            if (_canWrite) {
-              unawaited(_expenseSheet(context, data));
-            } else if (!widget.readOnly) {
-              unawaited(_claimSheet(context, data, addExpenseAfter: true));
-            } else {
-              _feedback(_l10n(context).readOnlyAddExpense);
-            }
-          },
-          onOpenGroups: () => unawaited(_switcher(context)),
-          onOpenMenu: () => unawaited(_settingsSheet(context, data)),
-          onSearch: _toggleExpenseFilters,
-          searchLabel: _l10n(context).searchAndFilter,
-          mobileNotice: _recentExpense == null || _tab != KitTab.expenses
-              ? null
-              : KitCommandNotice(
-                  _l10n(context).expenseAdded,
-                  onDismiss: _dismissExpenseNotice,
-                ),
-          onExitPrototype: widget.onExitPrototype,
+        builder: (context, balancePocket) => LayoutBuilder(
+          builder: (context, constraints) => AdaptiveScaffold(
+            groupName: data.local.localTitle,
+            expenses: ValueListenableBuilder(
+              valueListenable: _expenseQuery,
+              builder: (context, query, _) => _expenses(
+                context,
+                data,
+                query: query,
+                hero: constraints.maxWidth < 840,
+              ),
+            ),
+            balances: _balances(context, data, balancePocket),
+            activeTab: _tab,
+            onTabChanged: (tab) => setState(() => _tab = tab),
+            onAddExpense: () {
+              if (_canWrite) {
+                unawaited(_expenseSheet(context, data));
+              } else if (!widget.readOnly) {
+                unawaited(_claimSheet(context, data, addExpenseAfter: true));
+              } else {
+                _feedback(_l10n(context).readOnlyAddExpense);
+              }
+            },
+            onOpenGroups: () => unawaited(_switcher(context)),
+            onOpenMenu: () => unawaited(_settingsSheet(context, data)),
+            onSearch: _toggleExpenseFilters,
+            searchLabel: _l10n(context).searchAndFilter,
+            mobileNotice: _recentExpense == null || _tab != KitTab.expenses
+                ? null
+                : KitCommandNotice(
+                    _l10n(context).expenseAdded,
+                    onDismiss: _dismissExpenseNotice,
+                  ),
+            onExitPrototype: widget.onExitPrototype,
+          ),
         ),
       );
 }
