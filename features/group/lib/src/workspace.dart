@@ -17,6 +17,7 @@ typedef SpotQuote = Future<RateSnapshot?> Function(Currency);
 enum GroupShareState {
   noUnsharedLocalWrites,
   unsharedLocalWrites,
+  unknown,
   noRelayConfigured,
   temporarySession,
 }
@@ -37,7 +38,11 @@ final class GroupWorkspace {
     this.syncDebounce = const Duration(milliseconds: 500),
     this.deferredSyncRetry = const Duration(seconds: 15),
     this.synchronizeGroup,
-  }) : clock = clock ?? DateTime.now;
+  }) : clock = clock ?? DateTime.now {
+    _shareChanges = syncStore.shareChanges.listen((group) {
+      if (!_closing) _changes.add(group);
+    });
+  }
 
   final GroupLedgerStore ledger;
   final SecretsStore secrets;
@@ -67,6 +72,8 @@ final class GroupWorkspace {
   final _projections = <GroupId, (List<SignedLedgerOp>, GroupProjection)>{};
   final _authorPublicKeys = <(GroupId, MemberId), (Bytes32, String)>{};
   final _changes = StreamController<GroupId>.broadcast();
+  late final StreamSubscription<GroupId> _shareChanges;
+  Future<void>? _shareStartup;
   Stream<GroupId> get changes => _changes.stream;
   Future<void> _tail = Future.value();
   bool _closing = false;
@@ -171,6 +178,7 @@ final class GroupWorkspace {
   }
 
   Future<List<LocalLedgerGroup>> listGroups() async {
+    await _ensureShareStartup();
     final groups = await ledger.listGroups();
     final dated = await Future.wait(
       groups.map(
@@ -234,7 +242,10 @@ final class GroupWorkspace {
 
   Future<T> _serial<T>(Future<T> Function() action) {
     if (_closing) return Future.error(StateError('Closed group workspace'));
-    final result = _tail.then((_) => action());
+    final result = _tail.then((_) async {
+      await _ensureShareStartup();
+      return action();
+    });
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
@@ -390,17 +401,25 @@ final class GroupWorkspace {
       }
       await _write(invite.groupId, 'me', charter.first.id.value);
       if (startInSats) await _write(invite.groupId, 'startInSats', true);
+      await _prepareLocalWrites(invite.groupId);
       await _recordLocalWrite(genesis);
-      await invite.join(ledger, keys);
-      if (defaultRelays.isNotEmpty) {
-        await _write(
-          invite.groupId,
-          'relays',
-          defaultRelays.map((uri) => uri.toString()).toList(),
+      var committed = false;
+      try {
+        await invite.join(
+          ledger,
+          keys,
+          onGenesisCommitted: () => committed = true,
         );
+        if (defaultRelays.isNotEmpty) {
+          await _write(
+            invite.groupId,
+            'relays',
+            defaultRelays.map((uri) => uri.toString()).toList(),
+          );
+        }
+      } finally {
+        if (committed) _localWriteChanged(invite.groupId);
       }
-      scheduleSync(invite.groupId);
-      _changes.add(invite.groupId);
       return invite.groupId;
     } finally {
       for (final identity in [...authors.values, ...claims.values]) {
@@ -426,6 +445,7 @@ final class GroupWorkspace {
     final claimSecret = invite.takeSlotClaimSecret32();
     try {
       await _serial(() async {
+        await _prepareLocalWrites(group);
         await invite.join(ledger, keys);
         if (await _read(group, 'relays') == null) {
           await _write(
@@ -477,31 +497,41 @@ final class GroupWorkspace {
     if (spec.claimXOnlyPubkeyHex != null && !rotate) {
       throw const FormatException('This seat needs its own invitation');
     }
-    if (spec.authorXOnlyPubkeyHex == null || rotate) {
-      await _append(
-        group,
-        MemberUpserted(
-          member: LedgerMemberSpec(
-            id: member,
-            authorXOnlyPubkeyHex: publicKey,
-            defaultWeight: spec.defaultWeight,
+    var changed = false;
+    try {
+      if (spec.authorXOnlyPubkeyHex == null || rotate) {
+        await _append(
+          group,
+          MemberUpserted(
+            member: LedgerMemberSpec(
+              id: member,
+              authorXOnlyPubkeyHex: publicKey,
+              defaultWeight: spec.defaultWeight,
+            ),
           ),
-        ),
-        member: member,
-        projection: projection,
-        signingKey: claimSecret,
-        notify: false,
-      );
-      if (rotate) {
-        await discardClaimKeys(group, await project(group));
+          member: member,
+          projection: projection,
+          signingKey: claimSecret,
+          notify: false,
+        );
+        changed = true;
+        if (rotate) {
+          await discardClaimKeys(group, await project(group));
+        }
+      } else if (spec.authorXOnlyPubkeyHex != publicKey) {
+        throw const FormatException('This slot already has a signing key');
       }
-    } else if (spec.authorXOnlyPubkeyHex != publicKey) {
-      throw const FormatException('This slot already has a signing key');
+      await _write(group, 'me', member.value);
+      if (await pendingMember(group) == member) {
+        await secrets.delete(_entry(group, 'pendingMember'));
+      }
+      changed = true;
+    } finally {
+      if (changed) _localWriteChanged(group);
     }
-    await _write(group, 'me', member.value);
-    if (await pendingMember(group) == member) {
-      await secrets.delete(_entry(group, 'pendingMember'));
-    }
+  }
+
+  void _localWriteChanged(GroupId group) {
     _changes.add(group);
     scheduleSync(group);
   }
@@ -859,10 +889,7 @@ final class GroupWorkspace {
       }
       await _recordLocalWrite(op);
       await ledger.append(op, openings: openings);
-      if (notify) {
-        _changes.add(group);
-        scheduleSync(group);
-      }
+      if (notify) _localWriteChanged(group);
       return op;
     } finally {
       key.fillRange(0, key.length, 0);
@@ -918,24 +945,47 @@ final class GroupWorkspace {
 
   /// Whether this device has local writes not yet accepted by a relay. This
   /// says nothing about peer receipt or whether the group is fully synced.
-  /// Only writes made with local origin tracking are counted; old journal
-  /// rows do not reliably distinguish local authorship from an import.
+  /// Legacy or restored rows without complete publication proof are unknown.
   /// Listen to [changes] for invalidation.
   Future<GroupShareState> shareState(GroupId group) async {
     if (temporary) return GroupShareState.temporarySession;
     if ((await relays(group)).isEmpty) {
       return GroupShareState.noRelayConfigured;
     }
-    final pending = await syncStore.readUnsharedLocalWrites(
+    await _ensureShareStartup();
+    final progress = await syncStore.readLocalShareProgress(
       ledger.instanceUuid,
       group,
     );
-    if (pending.isNotEmpty &&
+    if (progress.pending.isNotEmpty &&
         (await ledger.readOps(group))
-            .any((row) => pending.contains(row.op.opId.toHex()))) {
+            .any((row) => progress.pending.contains(row.op.opId.toHex()))) {
       return GroupShareState.unsharedLocalWrites;
     }
-    return GroupShareState.noUnsharedLocalWrites;
+    return progress.coverageKnown
+        ? GroupShareState.noUnsharedLocalWrites
+        : GroupShareState.unknown;
+  }
+
+  Future<void> _ensureShareStartup() =>
+      _shareStartup ??= _prepareExistingGroups();
+
+  Future<void> _prepareExistingGroups() async {
+    if (temporary || demo) return;
+    for (final group in await ledger.listGroups()) {
+      await _prepareLocalWrites(group.groupId);
+    }
+  }
+
+  Future<void> _prepareLocalWrites(GroupId group) async {
+    if (temporary || demo) return;
+    await syncStore.prepareLocalWrites(
+      ledger.instanceUuid,
+      group,
+      () async => {
+        for (final row in await ledger.readOps(group)) row.op.opId.toHex(),
+      },
+    );
   }
 
   Future<void> _recordLocalWrite(SignedLedgerOp op) async {
@@ -1042,9 +1092,7 @@ final class GroupWorkspace {
     if (_closing || demo) return null;
     if ((await relays(group)).isEmpty) return null;
     final engine = await _serial(() => _engine(group));
-    final result = await engine.refreshRetention();
-    if (!_closing && result == PublishResult.advertised) _changes.add(group);
-    return result;
+    return engine.refreshRetention();
   }
 
   Future<void> synchronizeForClaim(GroupId group) async {
@@ -1199,6 +1247,7 @@ final class GroupWorkspace {
 
   Future<void> dispose() async {
     _closing = true;
+    await _shareChanges.cancel();
     for (final timer in _syncTimers.values) {
       timer.cancel();
     }
@@ -1206,6 +1255,8 @@ final class GroupWorkspace {
     _writeGen.clear();
     _syncedGen.clear();
     await _tail;
+    // A direct state read can have started repair without entering _serial.
+    await _shareStartup?.then<void>((_) {}, onError: (Object _) {});
     for (final group in _channels.keys.toList()) {
       await _closeEngine(group);
     }
