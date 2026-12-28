@@ -64,6 +64,7 @@ final class PendingRepaymentOwner {
 
   static const window = Duration(seconds: 8);
   static const _referenceWriteBudget = Duration(seconds: 1);
+  static const _reconciliationReadBudget = Duration(seconds: 1);
   final GroupWorkspace _workspace;
   final _updates = StreamController<PendingRepayment>.broadcast();
   Stream<PendingRepayment> get changes => _updates.stream;
@@ -310,7 +311,11 @@ final class PendingRepaymentOwner {
     try {
       // A persisted core can be absent from the effective projection. Use
       // the exact authored declaration in the journal to settle ambiguity.
-      final rows = await _workspace.ledger.readOps(draft.group);
+      // The timeout discards late results; only a fresh read can
+      // resolve an uncertain draft. No write or Undo can race this lookup.
+      final rows = await _workspace.ledger
+          .readOps(draft.group)
+          .timeout(_reconciliationReadBudget);
       written = _findWritten(rows.map((row) => row.op), draft);
     } on Object {
       _emit(draft, PendingRepaymentStatus.uncertain);

@@ -988,7 +988,12 @@ void main() {
     );
   }
 
-  for (final scenario in ['delayed lookup', 'failed lookup', 'shutdown']) {
+  for (final scenario in [
+    'delayed lookup',
+    'failed lookup',
+    'stalled lookup',
+    'shutdown',
+  ]) {
     test(
       'lost repayment result keeps one signed write and its private reference: $scenario',
       () async {
@@ -1052,6 +1057,27 @@ void main() {
             expect(owner.undo(draft), isFalse);
             store.reconciliationRead = null;
             expect(await owner.flush(), isTrue);
+          case 'stalled lookup':
+            final release = Completer<void>();
+            final returned = Completer<void>();
+            store.reconciliationRead = () async {
+              await release.future;
+              returned.complete();
+            };
+            try {
+              expect(
+                await owner.flush().timeout(const Duration(seconds: 3)),
+                isFalse,
+              );
+              expect(draft.status, PendingRepaymentStatus.uncertain);
+              expect(owner.undo(draft), isFalse);
+              store.reconciliationRead = null;
+              expect(await owner.flush(), isTrue);
+            } finally {
+              release.complete();
+            }
+            await returned.future;
+            expect(draft.status, PendingRepaymentStatus.posted);
           case 'shutdown':
             await trip.workspace.dispose();
             closed = true;
