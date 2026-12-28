@@ -166,6 +166,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     WirePaymentEvidence? evidence,
     bool clearEvidence = false,
     RateSnapshot? quote,
+    bool restoreQuote = false,
     bool? checkedQuote,
     String? message,
     bool? saving,
@@ -193,7 +194,11 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           : Set.unmodifiable(excludedFromPercentage),
       time: time ?? state.time,
       evidence: clearEvidence ? null : evidence ?? state.evidence,
-      quote: invalidateRate ? null : quote ?? state.quote,
+      quote: restoreQuote
+          ? quote
+          : invalidateRate
+          ? null
+          : quote ?? state.quote,
       checkedQuote: checkedQuote ?? !invalidateRate && state.checkedQuote,
       message: message,
       saving: saving ?? state.saving,
@@ -235,29 +240,85 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   void setBeneficiary(MemberId id) => _update(beneficiary: id);
   void participantError() => _update(message: _l10n.participantAddError);
 
-  ExpenseDraft? _splitBefore;
+  ({
+    ExpenseDraft draft,
+    BitcoinUnit unit,
+    Map<Pocket, String> digits,
+    Map<Pocket, Map<MemberId, String>> exact,
+  })?
+  _splitBefore;
+  int _splitRevision = 0;
 
   void openSplit() {
+    _splitRevision++;
     _splitAddedMembers.clear();
-    _splitBefore = state;
+    _splitBefore = (
+      draft: state,
+      unit: _bitcoinUnit,
+      digits: Map.of(_digitsByPocket),
+      exact: Map.of(_exactByPocket),
+    );
   }
 
   void closeSplit(bool applied) {
-    final before = _splitBefore;
+    final snapshot = _splitBefore;
+    _splitRevision++;
     _splitBefore = null;
     final added = _splitAddedMembers.toList();
     _splitAddedMembers.clear();
-    if (before == null || applied) return;
+    if (snapshot == null || applied) return;
+    final before = snapshot.draft;
+    String restoreSats(String text) => snapshot.unit == _bitcoinUnit
+        ? text
+        : convertBitcoinDraft(
+            text,
+            from: snapshot.unit,
+            to: _bitcoinUnit,
+            decimalSeparator: _decimalSeparator(_l10n),
+          );
+    Map<MemberId, String> restoreExact(
+      Pocket pocket,
+      Map<MemberId, String> shares,
+    ) => pocket == Pocket.sats
+        ? shares.map((id, text) => MapEntry(id, restoreSats(text)))
+        : shares;
+    _digitsByPocket
+      ..clear()
+      ..addEntries(
+        snapshot.digits.entries.map(
+          (entry) => MapEntry(
+            entry.key,
+            entry.key == Pocket.sats ? restoreSats(entry.value) : entry.value,
+          ),
+        ),
+      );
+    _exactByPocket
+      ..clear()
+      ..addEntries(
+        snapshot.exact.entries.map(
+          (entry) => MapEntry(entry.key, restoreExact(entry.key, entry.value)),
+        ),
+      );
     _update(
+      pocket: before.pocket,
+      digits: before.pocket == Pocket.sats
+          ? restoreSats(before.digits)
+          : before.digits,
+      time: before.time,
+      evidence: before.evidence,
+      clearEvidence: before.evidence == null,
+      quote: before.quote,
+      checkedQuote: before.checkedQuote,
+      restoreQuote: true,
       mode: before.mode,
       weights: {
         ...before.weights,
         for (final id in added) id: _members[id]!.defaultWeight,
       },
-      exact: before.exact,
+      exact: restoreExact(before.pocket, before.exact),
       percentages: before.percentages,
       excludedFromPercentage: before.excludedFromPercentage,
-      message: state.message,
+      message: before.message,
     );
   }
 
@@ -370,7 +431,9 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   }
 
   Future<String?> pasteInvoice(String text) async {
+    final revision = _splitRevision;
     final journal = await workspace.ledger.readOps(group);
+    if (isClosed || revision != _splitRevision) return null;
     final hashes = {
       for (final row in journal)
         if (row.op.payload case ExpenseRevision(

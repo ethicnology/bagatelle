@@ -990,6 +990,8 @@ class _ExpenseForm extends StatefulWidget {
 
 class _ExpenseFormState extends State<_ExpenseForm> {
   late final _label = TextEditingController(text: widget.initialLabel);
+  String? _labelBeforeSplit;
+  int _splitRevision = 0;
   final _exact = <MemberId, TextEditingController>{};
   final _percentages = <MemberId, TextEditingController>{};
   bool _adding = false;
@@ -1202,8 +1204,19 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               onDistributeRemainder: splitCanDistribute
                   ? cubit.distributeRemaining
                   : null,
-              onOpen: cubit.openSplit,
-              onClose: cubit.closeSplit,
+              onOpen: () {
+                _splitRevision++;
+                _labelBeforeSplit = _label.text;
+                cubit.openSplit();
+              },
+              onClose: (applied) {
+                _splitRevision++;
+                cubit.closeSplit(applied);
+                if (_labelBeforeSplit case final before? when !applied) {
+                  _label.text = before;
+                }
+                _labelBeforeSplit = null;
+              },
               onToggleParticipant: cubit.toggleSplitParticipant,
             ),
             payerCaption: switch ((draft.kind, self)) {
@@ -1267,10 +1280,14 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         },
         onToggleBitcoinUnit: widget.onToggleBitcoinUnit,
         onPasteBolt11: () async {
+          final revision = _splitRevision;
           final text = await widget.paste();
-          if (!mounted || text == null) return;
+          if (!mounted || text == null || revision != _splitRevision) return;
           final memo = await cubit.pasteInvoice(text);
-          if (mounted && memo != null && _label.text.isEmpty) {
+          if (mounted &&
+              memo != null &&
+              revision == _splitRevision &&
+              _label.text.isEmpty) {
             _label.text = memo;
           }
         },

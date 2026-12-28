@@ -8,6 +8,13 @@ import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
+// Public BOLT #11 coffee receipt (CC BY 4.0, lightning/bolts #11 examples).
+const _invoice =
+    'lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs'
+    'pp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7e'
+    'nxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0l'
+    'p53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh';
+
 final class _PausedSyncSecrets extends SecretsStore {
   final _store = InMemorySecretsStore();
   final started = Completer<void>();
@@ -234,6 +241,30 @@ void main() {
       bob: BigInt.from(200),
     });
   });
+
+  test(
+    'cancelling split after pasting a Lightning invoice restores the expense',
+    () async {
+      cubit.setDigits('100,00');
+      cubit.setMode(SplitMode.exactAmounts);
+      cubit.setExact(MemberId('m0'), '60,00');
+      cubit.setExact(MemberId('m1'), '40,00');
+      final before = cubit.state;
+      cubit.openSplit();
+      await cubit.pasteInvoice(_invoice);
+      expect(cubit.state.pocket, Pocket.sats);
+      expect(cubit.state.evidence is WireLightningEvidence, isTrue);
+      expect(cubit.state.time, isNot(before.time));
+      cubit.setMode(SplitMode.equal);
+      cubit.closeSplit(false);
+      expect(cubit.state.pocket, before.pocket);
+      expect(cubit.state.digits, before.digits);
+      expect(cubit.state.time, before.time);
+      expect(cubit.state.evidence, before.evidence);
+      expect(cubit.state.mode, before.mode);
+      expect(cubit.state.exact, before.exact);
+    },
+  );
 
   test('saving does not wait for a five-second historical lookup', () async {
     var lookups = 0;
