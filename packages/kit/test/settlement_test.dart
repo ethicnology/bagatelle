@@ -43,7 +43,7 @@ void main() {
     );
     await tester.tap(find.text("J'ai réglé").last);
     await tester.pump();
-    expect(find.text('Saisis un montant supérieur à 0'), findsOneWidget);
+    expect(find.text('Saisis un montant supérieur à zéro.'), findsOneWidget);
     expect(records, isEmpty);
   });
 
