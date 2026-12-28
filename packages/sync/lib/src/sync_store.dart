@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -69,7 +70,10 @@ final class SyncStore {
   Map<String, String> _memory;
   final Future<void> Function(Map<String, String>)? _persist;
   final _claimed = <String>{};
+  final _shareChanges = StreamController<GroupId>.broadcast();
   Future<void> _tail = Future.value();
+
+  Stream<GroupId> get shareChanges => _shareChanges.stream;
 
   void claim(GroupId group) {
     if (!_claimed.add(group.toHex())) {
@@ -116,28 +120,68 @@ final class SyncStore {
 
   String _localWritesKey(GroupId group) => 'local-writes/${group.toHex()}';
 
-  Future<Set<String>> _readLocalWrites(String key, String ledgerUuid) async {
+  Future<_LocalWrites> _readLocalWrites(String key, String ledgerUuid) async {
     final data = await _get(key);
     return data['ledgerUuid'] == ledgerUuid
-        ? (data['ids'] as List<Object?>).cast<String>().toSet()
-        : {};
+        ? _LocalWrites(
+            (data['ids'] as List<Object?>).cast<String>().toSet(),
+            (data['unverified'] as List<Object?>?)?.cast<String>().toSet(),
+          )
+        : _LocalWrites({}, null);
   }
 
   /// Includes reservations that may not yet have committed to the ledger.
   Future<Set<String>> readUnsharedLocalWrites(
     String ledgerUuid,
     GroupId group,
-  ) => _run(() => _readLocalWrites(_localWritesKey(group), ledgerUuid));
+  ) => _run(
+    () async =>
+        (await _readLocalWrites(_localWritesKey(group), ledgerUuid)).pending,
+  );
+
+  Future<({Set<String> pending, bool coverageKnown})> readLocalShareProgress(
+    String ledgerUuid,
+    GroupId group,
+  ) => _run(() async {
+    final local = await _readLocalWrites(_localWritesKey(group), ledgerUuid);
+    return (pending: local.pending, coverageKnown: local.coverageKnown);
+  });
+
+  /// Run before any local write or sync for the group in this workspace.
+  /// An absent baseline means these existing ops have uncertain provenance.
+  /// A new group supplies an empty journal before creation or joining.
+  Future<void> prepareLocalWrites(
+    String ledgerUuid,
+    GroupId group,
+    Future<Set<String>> Function() journalIds,
+  ) => _run(() async {
+    final key = _localWritesKey(group);
+    final local = await _readLocalWrites(key, ledgerUuid);
+    if (local.unverified != null && local.pending.isEmpty) return;
+    final journal = await journalIds();
+    final pending = local.pending.intersection(journal);
+    if (local.unverified == null || pending.length != local.pending.length) {
+      await _durably(
+        () => _putLocalWrites(
+          key,
+          ledgerUuid,
+          _LocalWrites(pending, local.unverified ?? journal),
+        ),
+      );
+    }
+  });
 
   /// Reserve the origin before committing the operation to the ledger. A
   /// reader must also check journal membership to ignore interrupted writes.
   Future<void> recordLocalWrite(String ledgerUuid, SignedLedgerOp op) =>
       _run(() async {
         final key = _localWritesKey(op.groupId);
-        final ids = await _readLocalWrites(key, ledgerUuid);
-        if (ids.add(op.opId.toHex())) {
-          await _durably(() => _putLocalWrites(key, ledgerUuid, ids));
-        }
+        await _durably(() async {
+          final local = await _readLocalWrites(key, ledgerUuid);
+          if (local.pending.add(op.opId.toHex())) {
+            await _putLocalWrites(key, ledgerUuid, local);
+          }
+        });
       });
 
   /// Retire only writes included in a manifest accepted by a relay. Store
@@ -148,20 +192,39 @@ final class SyncStore {
     Iterable<String> coveredIds,
   ) => _run(() async {
     final key = _localWritesKey(group);
-    final ids = await _readLocalWrites(key, ledgerUuid);
-    if (ids.isEmpty) return;
-    final before = ids.length;
-    ids.removeAll(coveredIds);
-    if (ids.length != before) {
-      await _durably(() => _putLocalWrites(key, ledgerUuid, ids));
+    final changed = await _durably(() async {
+      final local = await _readLocalWrites(key, ledgerUuid);
+      final pending = local.pending.length;
+      final uncertain = local.unverified?.length;
+      if (pending == 0 && (uncertain ?? 0) == 0) return false;
+      for (final id in coveredIds) {
+        local.pending.remove(id);
+        local.unverified?.remove(id);
+      }
+      if (pending == local.pending.length &&
+          uncertain == local.unverified?.length) {
+        return false;
+      }
+      await _putLocalWrites(key, ledgerUuid, local);
+      return pending != local.pending.length || local.coverageKnown;
+    });
+    if (changed) {
+      _shareChanges.add(group);
     }
   });
 
   Future<void> _putLocalWrites(
     String key,
     String ledgerUuid,
-    Set<String> ids,
-  ) => _put(key, jsonEncode({'ledgerUuid': ledgerUuid, 'ids': ids.toList()}));
+    _LocalWrites local,
+  ) => _put(
+    key,
+    jsonEncode({
+      'ledgerUuid': ledgerUuid,
+      'ids': local.pending.toList(),
+      'unverified': local.unverified?.toList(),
+    }),
+  );
 
   Future<void> writeCursor(GroupId group, JsonObject cursor) =>
       _run(() => _put('cursor/${group.toHex()}', jsonEncode(cursor)));
@@ -247,7 +310,16 @@ final class SyncStore {
     if (_claimed.isNotEmpty) throw StateError('Close group sync engines first');
     _memory.clear();
     await _sql?.close();
+    unawaited(_shareChanges.close());
   });
+}
+
+final class _LocalWrites {
+  const _LocalWrites(this.pending, this.unverified);
+
+  final Set<String> pending;
+  final Set<String>? unverified;
+  bool get coverageKnown => unverified?.isEmpty ?? false;
 }
 
 final class _SyncSql extends GeneratedDatabase {

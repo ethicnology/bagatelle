@@ -446,6 +446,11 @@ final class GroupSyncEngine {
         continue;
       }
       await _mergeRemote(cursor, chunk, knownOps);
+      await store.recordSharedWrites(
+        ledger.instanceUuid,
+        groupId,
+        chunk.map((entry) => entry.op.opId.toHex()),
+      );
       cursor.ingestedChunks.add(key);
       if (cursor.ingestedChunks.length > _maxIngestedChunks) {
         cursor.ingestedChunks.remove(cursor.ingestedChunks.first);
@@ -803,25 +808,51 @@ final class GroupSyncEngine {
     final currentId = (writer.pending ?? writer.advertised)?.event.id;
     final advertisedId = writer.advertised?.event.id;
     var sawKnown = false;
+    var conflict = false;
     for (final event in {
       for (final candidate in views.expand((view) => view.events))
         if (candidate.pubkey == pubkey) candidate.id: candidate,
     }.values) {
       final revealed = await _readManifest(event);
       if (revealed == null) continue;
+      final bundle = event.id == writer.pending?.event.id
+          ? writer.pending
+          : event.id == advertisedId
+          ? writer.advertised
+          : null;
+      if (bundle != null) {
+        sawKnown = true;
+        // The authenticated event matches our exact saved manifest. Recover
+        // the receipt even if the process stopped before saving the first ACK.
+        await _recordBundleReceipt(bundle);
+      }
       if (revealed.seq > writer.seq ||
           event.createdAt > writer.time ||
           (revealed.seq == writer.seq && event.id != currentId)) {
-        return _WriterStatus.unreconciled;
+        conflict = true;
       }
-      if (event.id == currentId || event.id == advertisedId) sawKnown = true;
     }
     // If previous publication was recorded but cannot be reconciled with a
     // relay, retire the writer. An unadvertised reservation may be retried
     // verbatim: it has never been used for a different payload locally.
-    return !sawKnown && (advertisedId != null || !canRetryUnadvertised)
+    return conflict ||
+            (!sawKnown && (advertisedId != null || !canRetryUnadvertised))
         ? _WriterStatus.unreconciled
         : _WriterStatus.reconciled;
+  }
+
+  Future<void> _recordBundleReceipt(_Bundle bundle) async {
+    final batches = bundle.batches.isNotEmpty
+        ? bundle.batches
+        : [
+            for (var i = 0; i < bundle.chunks.length; i++)
+              await _readLegacyBatch(bundle, i),
+          ];
+    await store.recordSharedWrites(
+      ledger.instanceUuid,
+      groupId,
+      batches.expand((batch) => batch.ids),
+    );
   }
 
   void _prepareRetiredDeletions(
@@ -891,11 +922,7 @@ final class GroupSyncEngine {
         if (!await _sendTo(relay, pending.event)) return null;
         // The first manifest ACK covers exactly this bundle, not later local
         // writes. Chunk ACKs and ephemeral live delivery do not count.
-        await (recordReceipt ??= store.recordSharedWrites(
-          ledger.instanceUuid,
-          groupId,
-          pending.batches.expand((batch) => batch.ids),
-        ));
+        await (recordReceipt ??= _recordBundleReceipt(pending));
         return relay;
       }),
     );
