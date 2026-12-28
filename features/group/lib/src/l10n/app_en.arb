@@ -1014,5 +1014,177 @@
   "languageEnglish": "English",
   "@languageEnglish": {
     "description": "User-facing message: languageEnglish."
+  },
+  "euros": "Euros",
+  "@euros": {
+    "description": "User-facing message: euros."
+  },
+  "bitcoin": "Bitcoin",
+  "@bitcoin": {
+    "description": "User-facing message: bitcoin."
+  },
+  "showFiatExpenses": "View expenses in euros",
+  "@showFiatExpenses": {
+    "description": "User-facing message: showFiatExpenses."
+  },
+  "showFiatBalances": "View balances in euros",
+  "@showFiatBalances": {
+    "description": "User-facing message: showFiatBalances."
+  },
+  "showCurrencyExpenses": "View expenses in {currency}",
+  "@showCurrencyExpenses": {
+    "description": "User-facing message: showCurrencyExpenses.",
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "showCurrencyBalances": "View balances in {currency}",
+  "@showCurrencyBalances": {
+    "description": "User-facing message: showCurrencyBalances.",
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "showBitcoinExpenses": "View expenses in bitcoin",
+  "@showBitcoinExpenses": {
+    "description": "User-facing message: showBitcoinExpenses."
+  },
+  "showBitcoinBalances": "View balances in bitcoin",
+  "@showBitcoinBalances": {
+    "description": "User-facing message: showBitcoinBalances."
+  },
+  "openBitcoinBalances": "View Bitcoin balances",
+  "@openBitcoinBalances": {
+    "description": "User-facing message: openBitcoinBalances."
+  },
+  "bitcoinRepayments": "Bitcoin settlements",
+  "@bitcoinRepayments": {
+    "description": "User-facing message: bitcoinRepayments."
+  },
+  "bitcoinOnlyRepayments": "This group settles debts in bitcoin.",
+  "@bitcoinOnlyRepayments": {
+    "description": "User-facing message: bitcoinOnlyRepayments."
+  },
+  "rateUnavailable": "Bitcoin rate unavailable",
+  "@rateUnavailable": {
+    "description": "User-facing message: rateUnavailable."
+  },
+  "balanceWaitingForRate": "Balance awaiting exchange rate",
+  "@balanceWaitingForRate": {
+    "description": "User-facing message: balanceWaitingForRate."
+  },
+  "pendingRateExplanation": "Pending expenses will count once their exchange rate is confirmed.",
+  "@pendingRateExplanation": {
+    "description": "User-facing message: pendingRateExplanation."
+  },
+  "provisionalRate": "Provisional rate",
+  "@provisionalRate": {
+    "description": "User-facing message: provisionalRate."
+  },
+  "atBalance": "Settled",
+  "@atBalance": {
+    "description": "User-facing message: atBalance."
+  },
+  "shortGroup": "Group",
+  "@shortGroup": {
+    "description": "User-facing message: shortGroup."
+  },
+  "shortShare": "Your share",
+  "@shortShare": {
+    "description": "User-facing message: shortShare."
+  },
+  "youMember": "You",
+  "@youMember": {
+    "description": "User-facing message: youMember."
+  },
+  "paidByYou": "Paid by you",
+  "@paidByYou": {
+    "description": "User-facing message: paidByYou."
+  },
+  "receivedByYou": "Received by you",
+  "@receivedByYou": {
+    "description": "User-facing message: receivedByYou."
+  },
+  "editedByYou": "Edited by you",
+  "@editedByYou": {
+    "description": "Labels an expense revision made by the active member."
+  },
+  "searchAndFilter": "Search and filter",
+  "@searchAndFilter": {
+    "description": "User-facing message: searchAndFilter."
+  },
+  "expenseDetail": "Expense details",
+  "@expenseDetail": {
+    "description": "User-facing message: expenseDetail."
+  },
+  "moreOptions": "More options",
+  "@moreOptions": {
+    "description": "User-facing message: moreOptions."
+  },
+  "repayments": "Repayments",
+  "@repayments": {
+    "description": "User-facing message: repayments."
+  },
+  "oweToMember": "You owe {name}",
+  "@oweToMember": {
+    "description": "User-facing message: oweToMember.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "memberOwesYou": "{name} owes you",
+  "@memberOwesYou": {
+    "description": "User-facing message: memberOwesYou.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "showSettlementHistory": "View history ({count})",
+  "@showSettlementHistory": {
+    "description": "User-facing message: showSettlementHistory.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hideSettlementHistory": "Hide history ({count})",
+  "@hideSettlementHistory": {
+    "description": "User-facing message: hideSettlementHistory.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "recordingBalancePreview": "Preview · repayment is being recorded",
+  "@recordingBalancePreview": {
+    "description": "User-facing message: recordingBalancePreview."
+  },
+  "expenseCount": "{count, plural, one{{count} expense} other{{count} expenses}}",
+  "@expenseCount": {
+    "description": "User-facing message: expenseCount.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "otherSettlements": "{count, plural, one{{count} settlement between friends} other{{count} settlements between friends}}",
+  "@otherSettlements": {
+    "description": "User-facing message: otherSettlements.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }
