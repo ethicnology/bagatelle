@@ -37,7 +37,14 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
          busy: false,
          recorded: false,
          overpaymentConfirmed: false,
-         needsDebtConsent: false,
+         needsDebtConsent:
+             replacing != null &&
+             expectation != null &&
+             (replacing.expectation.owed != expectation.owed ||
+                 replacing.expectation.request?.op.opId !=
+                     expectation.request?.op.opId ||
+                 replacing.expectation.request?.remainingAmount !=
+                     expectation.request?.remainingAmount),
          unavailable: false,
          suggestedAmount: null,
          status: null,

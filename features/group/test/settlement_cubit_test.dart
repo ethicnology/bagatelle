@@ -451,8 +451,14 @@ void main() {
         expect(projection.settlements, hasLength(1));
         final fresh = workspace.transfers(projection, pocket).single;
         expect(fresh.amount, BigInt.from(5950));
-        final review = SettlementCubit(workspace, group, replacing: draft);
+        final review = SettlementCubit(
+          workspace,
+          group,
+          replacing: draft,
+          expectation: (transfer: fresh, owed: fresh.amount, request: null),
+        );
         addTearDown(review.close);
+        expect(review.state.needsDebtConsent, isTrue);
         expect(
           await review.record(
             fresh,
@@ -464,6 +470,18 @@ void main() {
           isFalse,
         );
         review.setOverpaymentConfirmed(true);
+        expect(
+          await review.record(
+            fresh,
+            entered,
+            null,
+            pending: true,
+            replacing: draft,
+          ),
+          isFalse,
+          reason: 'Overpayment approval alone does not renew the debt consent.',
+        );
+        review.confirmUpdatedDebt();
         expect(
           await review.record(
             fresh,
