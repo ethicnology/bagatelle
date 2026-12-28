@@ -734,6 +734,58 @@ void main() {
     },
   );
 
+  test('replacing an unsigned repayment adds non-Lightning proof to its only declaration', () async {
+    var fail = false;
+    final workspace = _openWorkspace(
+      ledger: MemoryLedgerStore(
+        persist: (_) async {
+          if (fail) throw StateError('Disk unavailable');
+        },
+      ),
+    );
+    final group = await _newGroup(workspace);
+    final amount = BigInt.from(2000);
+    final transfer = await _owe(workspace, group, Pocket.sats, amount);
+    final cubit = SettlementCubit(workspace, group);
+    addTearDown(cubit.close);
+    expect(await cubit.record(transfer, amount, null, pending: true), isTrue);
+    final draft = workspace.pendingRepayment.active!;
+    fail = true;
+    expect(await workspace.pendingRepayment.flush(), isFalse);
+    expect(draft.status, PendingRepaymentStatus.failed);
+    expect((await workspace.project(group)).settlements, isEmpty);
+    fail = false;
+    final review = SettlementCubit(workspace, group, replacing: draft);
+    addTearDown(review.close);
+    expect(
+      await review.record(
+        transfer,
+        amount,
+        const KitEvidenceInput(
+          kind: KitEvidenceKind.externalReference,
+          text: 'Synthetic receipt',
+        ),
+        pending: true,
+        replacing: draft,
+      ),
+      isTrue,
+    );
+    expect(
+      workspace.pendingRepayment.active!.record.settlementId,
+      draft.record.settlementId,
+    );
+    expect(await workspace.pendingRepayment.flush(), isTrue);
+    final signed =
+        (await workspace.ledger.readOps(group))
+                .where((row) => row.op.payload is SettlementRecorded)
+                .single
+                .op
+                .payload
+            as SettlementRecorded;
+    expect(signed.evidence, isA<CommittedRefEvidence>());
+    expect((await workspace.project(group)).settlements, hasLength(1));
+  });
+
   test(
     'a write failure keeps the unsigned draft and retry writes once',
     () async {

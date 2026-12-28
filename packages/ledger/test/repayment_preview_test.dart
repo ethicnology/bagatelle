@@ -9,6 +9,39 @@ import 'fixtures.dart';
 import 'repayment_projection_corpus.dart';
 
 void main() {
+  test('a noncanonical receipt on a same-ID declaration is not inherited', () {
+    final root = genesis();
+    final bill = sign(root, expense(amount: BigInt.from(100)));
+    final canonical = sign(
+      root,
+      settlement(27, amount: 30),
+      author: 4,
+      minute: 102,
+      parents: [bill],
+    );
+    final alias = sign(
+      root,
+      settlement(
+        27,
+        amount: 30,
+        evidence: CommittedRefEvidence(
+          fieldId: CommitmentFieldId.externalRef,
+          commitmentHex: 'ab' * 32,
+        ),
+      ),
+      author: 4,
+      minute: 103,
+      parents: [bill],
+    );
+    expect(canonical.opId.compareTo(alias.opId), lessThan(0));
+    final projection = GroupProjector.project([root, bill, canonical, alias]);
+    final item = projection.settlements.values.single;
+    expect(item.op.opId, canonical.opId);
+    expect(item.evidence, isNull);
+    expect(item.evidenceSourceOpId, isNull);
+    expect(item.isPosted, isTrue);
+  });
+
   test('public projections match the 846b6e6 corpus', () async {
     final file = File('test/fixtures/repayment_projection_846b6e6.json');
     final fixture =
