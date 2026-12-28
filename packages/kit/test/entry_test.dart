@@ -25,7 +25,7 @@ void main() {
     );
     await tester.tap(find.text('Ajouter'));
     await tester.pump();
-    expect(find.text('Saisis un montant supérieur à 0'), findsOneWidget);
+    expect(find.text('Saisis un montant supérieur à zéro.'), findsOneWidget);
     expect(submissions, 0);
   });
 
