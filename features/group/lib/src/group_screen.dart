@@ -608,12 +608,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _backgrounding =
-        state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused;
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached;
     if (_backgrounding && !widget.readOnly) {
-      // Inactive is the first Android pause/focus-loss notification. Do not
-      // wait for hidden, another frame, or a late detached notification.
+      // Losing focus is not backgrounding: system overlays can be dismissed
+      // while the user is still within the repayment undo window.
       unawaited(workspace.pendingRepayment.flush());
     }
   }

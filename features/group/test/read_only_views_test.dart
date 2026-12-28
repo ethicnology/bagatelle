@@ -2276,9 +2276,29 @@ void main() {
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.inactive,
           );
-          await _awaitWidget(
-            tester,
-            find.textContaining('Enregistrement du remboursement…'),
+          await tester.pump(const Duration(seconds: 1));
+          expect(
+            trip.workspace.pendingRepayment.active?.status,
+            PendingRepaymentStatus.waiting,
+          );
+          expect(writeEntered.isCompleted, isFalse);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          await tester.pump();
+          expect(
+            trip.workspace.pendingRepayment.active?.status,
+            PendingRepaymentStatus.waiting,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          expect(
+            trip.workspace.pendingRepayment.active?.status,
+            PendingRepaymentStatus.writing,
           );
           await _drive(tester, writeEntered.future);
           expect(
@@ -2288,12 +2308,12 @@ void main() {
             )).settlements,
             isEmpty,
           );
-          // Android can report hidden/paused after the first write has begun.
-          tester.binding.handleAppLifecycleStateChanged(
-            AppLifecycleState.hidden,
-          );
+          // Paused/detached must not start another write after hidden.
           tester.binding.handleAppLifecycleStateChanged(
             AppLifecycleState.paused,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.detached,
           );
           writeGate.complete();
           tester.binding.handleAppLifecycleStateChanged(

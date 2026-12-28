@@ -1435,13 +1435,11 @@ void main() {
         await _tap(tester, find.text('Marquer comme payé'), settle: false);
         await _awaitWidget(tester, find.textContaining('Pas encore compté'));
         expect((await peer.workspace.project(group)).settlements, isEmpty);
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.inactive,
-        );
-        await _awaitWidget(tester, find.text('Remboursement enregistré'));
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
+        await _awaitWidget(tester, find.text('Remboursement enregistré'));
         expect(find.byType(KitSettlementRecordSheet), findsNothing);
         expect((await peer.workspace.project(group)).settlements, hasLength(1));
         final rows = await peer.ledger.readOps(group);
@@ -1649,9 +1647,9 @@ void main() {
       await _awaitDismissal(tester, recordSheet);
       await _awaitWidget(tester, find.textContaining('Pas encore compté'));
       expect((await counterparty.ledger.project(group)).settlements, isEmpty);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await _awaitWidget(tester, find.text('Remboursement enregistré'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _awaitWidget(tester, find.text('Remboursement enregistré'));
       final after = await counterparty.ledger.project(group);
       expect(
         after.settlements.values.single.verificationStatus,
