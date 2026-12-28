@@ -134,6 +134,7 @@
   "repaymentHistoryRecorded": "Записано",
   "repaymentHistoryContested": "Оскаржено",
   "repaymentHistoryDisputeWithProof": "Платіж більше не враховується. Інша сторона може підтвердити його за доказом.",
+  "repaymentHistoryDisputeWithProofForViewer": "Платіж більше не враховується. Ти можеш підтвердити його за доказом.",
   "repaymentHistoryDisputeWithoutProof": "Платіж більше не враховується. Без доказу потрібен новий запис.",
   "repaymentWithdrawMine": "Відкликати мій запис",
   "repaymentWithdrawPrompt": "Відкликати цей запис?",

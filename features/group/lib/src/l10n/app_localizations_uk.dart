@@ -460,6 +460,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Платіж більше не враховується. Інша сторона може підтвердити його за доказом.';
 
   @override
+  String get repaymentHistoryDisputeWithProofForViewer =>
+      'Платіж більше не враховується. Ти можеш підтвердити його за доказом.';
+
+  @override
   String get repaymentHistoryDisputeWithoutProof =>
       'Платіж більше не враховується. Без доказу потрібен новий запис.';
 

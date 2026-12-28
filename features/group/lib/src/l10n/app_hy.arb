@@ -134,6 +134,7 @@
   "repaymentHistoryRecorded": "Գրանցված",
   "repaymentHistoryContested": "Վիճարկված",
   "repaymentHistoryDisputeWithProof": "Մարումն այլևս չի հաշվառվում։ Մյուս կողմը կարող է հաստատել այն ապացույցով։",
+  "repaymentHistoryDisputeWithProofForViewer": "Մարումն այլևս չի հաշվառվում։ Դու կարող ես հաստատել այն ապացույցով։",
   "repaymentHistoryDisputeWithoutProof": "Մարումն այլևս չի հաշվառվում։ Առանց ապացույցի նոր հայտարարություն է պետք։",
   "repaymentWithdrawMine": "Հետ կանչել իմ հայտարարությունը",
   "repaymentWithdrawPrompt": "Հե՞տ կանչել այս հայտարարությունը։",

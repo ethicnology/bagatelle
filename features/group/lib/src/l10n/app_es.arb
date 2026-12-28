@@ -134,6 +134,7 @@
   "repaymentHistoryRecorded": "Registrado",
   "repaymentHistoryContested": "En disputa",
   "repaymentHistoryDisputeWithProof": "Este reembolso ya no cuenta. La otra parte puede confirmarlo con el justificante.",
+  "repaymentHistoryDisputeWithProofForViewer": "Este reembolso ya no cuenta. Puedes confirmarlo con el justificante.",
   "repaymentHistoryDisputeWithoutProof": "Este reembolso ya no cuenta. Sin justificante, hace falta una nueva declaración.",
   "repaymentWithdrawMine": "Retirar mi declaración",
   "repaymentWithdrawPrompt": "¿Retirar esta declaración?",

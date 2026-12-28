@@ -455,6 +455,10 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
       'This repayment no longer counts. The other party can confirm it using the proof.';
 
   @override
+  String get repaymentHistoryDisputeWithProofForViewer =>
+      'This repayment no longer counts. You can confirm it using the proof.';
+
+  @override
   String get repaymentHistoryDisputeWithoutProof =>
       'This repayment no longer counts. Without proof, a new declaration is needed.';
 

@@ -457,6 +457,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
       'Este reembolso ya no cuenta. La otra parte puede confirmarlo con el justificante.';
 
   @override
+  String get repaymentHistoryDisputeWithProofForViewer =>
+      'Este reembolso ya no cuenta. Puedes confirmarlo con el justificante.';
+
+  @override
   String get repaymentHistoryDisputeWithoutProof =>
       'Este reembolso ya no cuenta. Sin justificante, hace falta una nueva declaración.';
 

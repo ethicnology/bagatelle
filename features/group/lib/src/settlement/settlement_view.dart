@@ -578,7 +578,9 @@ extension _SettlementView on _GroupScreenState {
                       const SizedBox(height: 8),
                       Text(
                         hasProof
-                            ? t.repaymentHistoryDisputeWithProof
+                            ? (counterparty
+                                  ? t.repaymentHistoryDisputeWithProofForViewer
+                                  : t.repaymentHistoryDisputeWithProof)
                             : t.repaymentHistoryDisputeWithoutProof,
                         style: type.caption,
                       ),

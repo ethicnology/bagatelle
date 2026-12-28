@@ -1572,6 +1572,16 @@ void main() {
           await _tap(tester, row);
           await _awaitWidget(tester, find.text('Détail du remboursement'));
           expect(find.text('Contesté'), findsOneWidget);
+          if (proof) {
+            expect(
+              find.text(
+                incoming
+                    ? 'Le remboursement n’est plus compté. Tu peux confirmer avec le justificatif.'
+                    : 'Le remboursement n’est plus compté. L’autre partie peut confirmer avec le justificatif.',
+              ),
+              findsOneWidget,
+            );
+          }
           expect(
             find.text(proof ? 'Référence non vérifiée' : 'Sans preuve'),
             findsOneWidget,

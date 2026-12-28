@@ -134,6 +134,7 @@
   "repaymentHistoryRecorded": "Noté",
   "repaymentHistoryContested": "Contesté",
   "repaymentHistoryDisputeWithProof": "Le remboursement n’est plus compté. L’autre partie peut confirmer avec le justificatif.",
+  "repaymentHistoryDisputeWithProofForViewer": "Le remboursement n’est plus compté. Tu peux confirmer avec le justificatif.",
   "repaymentHistoryDisputeWithoutProof": "Le remboursement n’est plus compté. Sans preuve, il faut une nouvelle déclaration.",
   "repaymentWithdrawMine": "Retirer ma déclaration",
   "repaymentWithdrawPrompt": "Retirer cette déclaration ?",

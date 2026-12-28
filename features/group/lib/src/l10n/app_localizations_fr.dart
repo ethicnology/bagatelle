@@ -463,6 +463,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Le remboursement n’est plus compté. L’autre partie peut confirmer avec le justificatif.';
 
   @override
+  String get repaymentHistoryDisputeWithProofForViewer =>
+      'Le remboursement n’est plus compté. Tu peux confirmer avec le justificatif.';
+
+  @override
   String get repaymentHistoryDisputeWithoutProof =>
       'Le remboursement n’est plus compté. Sans preuve, il faut une nouvelle déclaration.';
 

@@ -910,6 +910,12 @@ abstract class BagatelleLocalizations {
   /// **'This repayment no longer counts. The other party can confirm it using the proof.'**
   String get repaymentHistoryDisputeWithProof;
 
+  /// No description provided for @repaymentHistoryDisputeWithProofForViewer.
+  ///
+  /// In en, this message translates to:
+  /// **'This repayment no longer counts. You can confirm it using the proof.'**
+  String get repaymentHistoryDisputeWithProofForViewer;
+
   /// No description provided for @repaymentHistoryDisputeWithoutProof.
   ///
   /// In en, this message translates to:

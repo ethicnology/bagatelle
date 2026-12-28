@@ -134,6 +134,7 @@
   "repaymentHistoryRecorded": "Записано",
   "repaymentHistoryContested": "Оспорено",
   "repaymentHistoryDisputeWithProof": "Платёж больше не учитывается. Другая сторона может подтвердить его по доказательству.",
+  "repaymentHistoryDisputeWithProofForViewer": "Платёж больше не учитывается. Ты можешь подтвердить его по доказательству.",
   "repaymentHistoryDisputeWithoutProof": "Платёж больше не учитывается. Без доказательства нужна новая запись.",
   "repaymentWithdrawMine": "Отозвать мою запись",
   "repaymentWithdrawPrompt": "Отозвать эту запись?",

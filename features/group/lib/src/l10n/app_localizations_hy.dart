@@ -458,6 +458,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Մարումն այլևս չի հաշվառվում։ Մյուս կողմը կարող է հաստատել այն ապացույցով։';
 
   @override
+  String get repaymentHistoryDisputeWithProofForViewer =>
+      'Մարումն այլևս չի հաշվառվում։ Դու կարող ես հաստատել այն ապացույցով։';
+
+  @override
   String get repaymentHistoryDisputeWithoutProof =>
       'Մարումն այլևս չի հաշվառվում։ Առանց ապացույցի նոր հայտարարություն է պետք։';
 

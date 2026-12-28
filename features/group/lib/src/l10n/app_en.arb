@@ -586,6 +586,7 @@
   "repaymentHistoryRecorded": "Recorded",
   "repaymentHistoryContested": "Disputed",
   "repaymentHistoryDisputeWithProof": "This repayment no longer counts. The other party can confirm it using the proof.",
+  "repaymentHistoryDisputeWithProofForViewer": "This repayment no longer counts. You can confirm it using the proof.",
   "repaymentHistoryDisputeWithoutProof": "This repayment no longer counts. Without proof, a new declaration is needed.",
   "repaymentWithdrawMine": "Withdraw my declaration",
   "repaymentWithdrawPrompt": "Withdraw this declaration?",
