@@ -669,7 +669,7 @@ void main() {
             expect(find.text(message).hitTestable(), findsOneWidget);
             expect(find.text('Confirmer réception'), findsNothing);
             expect(find.text('Contester'), findsNothing);
-            expect(find.text('Retirer'), findsNothing);
+            expect(find.text('Retirer ma déclaration'), findsNothing);
             if (recreate) {
               if (staleAt == 'before opening') {
                 await withdrawAtPeer();
@@ -1574,6 +1574,8 @@ void main() {
         await _awaitDismissal(tester, keypad);
         final original = (await deps.workspace.project(group)).expenses.single;
         expect(original.t0Rate?.finality, RateFinality.finalized);
+        // 65,332.50 EUR/BTC on December 22 in this fixture.
+        expect(original.t0Rate?.btcToFiat.toString(), '130665/2');
         await tester.runAsync(() async {
           final expense = original.expense;
           final stored = (await deps.ledger.readOps(group))
@@ -1668,15 +1670,8 @@ void main() {
           revised.t0Rate?.observedAtUtc,
           original.t0Rate!.observedAtUtc.add(const Duration(days: 1)),
         );
-        expect(revised.t0Rate?.btcToFiat, isNot(original.t0Rate!.btcToFiat));
-        expect(
-          revised.t0Rate?.btcToFiat,
-          demoRate(
-            Currency.eur,
-            revised.t0Rate!.observedAtUtc,
-            spot: true,
-          ).btcToFiat,
-        );
+        // 91,000.50 EUR/BTC on December 23 in this fixture.
+        expect(revised.t0Rate?.btcToFiat.toString(), '182001/2');
         expect(revised.expense.evidence is WireLightningEvidence, isTrue);
         expect(copied.rootOpId, isNot(original.rootOpId));
         expect(copied.expense.occurredAtUtcMinute, deps.workspace.nowMinute);
