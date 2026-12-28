@@ -57,6 +57,7 @@ final class _Trip {
     int minutesAgo = 0,
     int payer = 0,
     List<int> shares = const [0, 1, 2, 3],
+    Map<int, int> weights = const {},
     ExpenseCategory category = ExpenseCategory.food,
     RateSnapshot? rate,
   }) async {
@@ -73,7 +74,10 @@ final class _Trip {
         payerId: MemberId('m$payer'),
         participants: [
           for (final share in shares)
-            ExpenseShareSpec(memberId: MemberId('m$share')),
+            ExpenseShareSpec(
+              memberId: MemberId('m$share'),
+              weight: weights[share] ?? 1,
+            ),
         ],
         occurredAtUtcMinute: workspace.nowMinute - minutesAgo,
         category: category,
@@ -92,13 +96,28 @@ final class _Trip {
       brightness: theme.name,
       bitcoinUnit: BitcoinUnit.sats.name,
     );
-    await expense('Pastéis de Belém', 2400, _fiat, minutesAgo: 5);
-    await expense('Dîner à la terrasse', 8600, _fiat, minutesAgo: 10, payer: 1);
+    const weights = {1: 2};
+    await expense(
+      'Pastéis de Belém',
+      2400,
+      _fiat,
+      minutesAgo: 5,
+      weights: weights,
+    );
+    await expense(
+      'Dîner à la terrasse',
+      8600,
+      _fiat,
+      minutesAgo: 10,
+      payer: 1,
+      weights: weights,
+    );
     await expense(
       'Marché de Campo',
       3250,
       _fiat,
       minutesAgo: 15,
+      weights: weights,
       category: ExpenseCategory.groceries,
     );
     await expense(
@@ -106,6 +125,7 @@ final class _Trip {
       1875,
       _fiat,
       minutesAgo: 1450,
+      weights: weights,
       category: ExpenseCategory.transport,
     );
     await expense(
@@ -113,6 +133,7 @@ final class _Trip {
       4250,
       _fiat,
       minutesAgo: 1470,
+      weights: weights,
       category: ExpenseCategory.activity,
     );
     await expense(
@@ -120,6 +141,7 @@ final class _Trip {
       19375,
       _fiat,
       minutesAgo: 1490,
+      weights: weights,
       category: ExpenseCategory.lodging,
     );
     await expense('Café du port', 2300, Pocket.sats, payer: 1, shares: [0]);
