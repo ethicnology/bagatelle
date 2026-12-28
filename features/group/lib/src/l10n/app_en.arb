@@ -743,6 +743,7 @@
   "@preparingInvitation": {
     "description": "User-facing message: preparingInvitation."
   },
+  "inviteReadAccess": "Anyone with the link can read the group’s expenses.",
   "invitePreparationError": "Unable to prepare this invitation.",
   "@invitePreparationError": {
     "description": "User-facing message: invitePreparationError."

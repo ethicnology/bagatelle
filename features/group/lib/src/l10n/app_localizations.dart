@@ -1191,6 +1191,12 @@ abstract class BagatelleLocalizations {
   /// **'Preparing invitation…'**
   String get preparingInvitation;
 
+  /// No description provided for @inviteReadAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with the link can read the group’s expenses.'**
+  String get inviteReadAccess;
+
   /// User-facing message: invitePreparationError.
   ///
   /// In en, this message translates to:

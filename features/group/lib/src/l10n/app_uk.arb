@@ -180,6 +180,7 @@
   "verificationPreimage": "Прообраз відповідає рахунку",
   "verificationContested": "Платіж оскаржено",
   "preparingInvitation": "Підготовка запрошення…",
+  "inviteReadAccess": "Кожен, хто має посилання, може читати витрати групи.",
   "invitePreparationError": "Не вдалося підготувати це запрошення.",
   "invitePreparationRetry": "Не вдалося підготувати запрошення. Повторіть спробу.",
   "advanced": "Додатково",

@@ -616,6 +616,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get preparingInvitation => 'Հրավերը պատրաստվում է…';
 
   @override
+  String get inviteReadAccess =>
+      'Հղումն ունեցող յուրաքանչյուր ոք կարող է կարդալ խմբի ծախսերը։';
+
+  @override
   String get invitePreparationError => 'Հնարավոր չէ պատրաստել այս հրավերը։';
 
   @override

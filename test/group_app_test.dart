@@ -1190,8 +1190,8 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('Menu'));
       await _tap(tester, find.text('Inviter des amis').last);
       await _awaitWidget(tester, find.byType(KitInvitePass));
-      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
-      expect(find.bySemanticsLabel('Retour'), findsNothing);
+      expect(find.bySemanticsLabel('Fermer'), findsNothing);
+      expect(find.bySemanticsLabel('Retour'), findsOneWidget);
 
       GroupInvite shown() => InviteFragmentCodec.decode(
         tester

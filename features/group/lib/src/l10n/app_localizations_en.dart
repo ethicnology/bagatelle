@@ -620,6 +620,10 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get preparingInvitation => 'Preparing invitation…';
 
   @override
+  String get inviteReadAccess =>
+      'Anyone with the link can read the group’s expenses.';
+
+  @override
   String get invitePreparationError => 'Unable to prepare this invitation.';
 
   @override

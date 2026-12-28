@@ -630,6 +630,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get preparingInvitation => 'Préparation de l’invitation…';
 
   @override
+  String get inviteReadAccess =>
+      'Toute personne qui a le lien peut lire les dépenses du groupe.';
+
+  @override
   String get invitePreparationError =>
       'Impossible de préparer cette invitation.';
 

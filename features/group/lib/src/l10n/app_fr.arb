@@ -180,6 +180,7 @@
   "verificationPreimage": "Préimage conforme à la facture",
   "verificationContested": "Paiement contesté",
   "preparingInvitation": "Préparation de l’invitation…",
+  "inviteReadAccess": "Toute personne qui a le lien peut lire les dépenses du groupe.",
   "invitePreparationError": "Impossible de préparer cette invitation.",
   "invitePreparationRetry": "Impossible de préparer cette invitation. Réessaie.",
   "advanced": "Avancé",

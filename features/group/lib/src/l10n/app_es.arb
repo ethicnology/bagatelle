@@ -180,6 +180,7 @@
   "verificationPreimage": "La preimagen coincide con la factura",
   "verificationContested": "Pago impugnado",
   "preparingInvitation": "Preparando invitación…",
+  "inviteReadAccess": "Cualquiera que tenga el enlace puede leer los gastos del grupo.",
   "invitePreparationError": "No se puede preparar esta invitación.",
   "invitePreparationRetry": "No se puede preparar esta invitación. Inténtalo de nuevo.",
   "advanced": "Avanzado",

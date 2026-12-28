@@ -58,6 +58,7 @@ class KitInvitePass extends StatelessWidget {
     required this.onCopyLink,
     required this.summary,
     this.onShareSummary,
+    this.compact = false,
   });
 
   final String group;
@@ -67,6 +68,7 @@ class KitInvitePass extends StatelessWidget {
   /// Plain-text, capability-free message prepared by the feature.
   final String summary;
   final ValueChanged<String>? onShareSummary;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -92,12 +94,14 @@ class KitInvitePass extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
-                    Text(
-                      group,
-                      style: ticket.style(19, weight: 700),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
+                    if (!compact) ...[
+                      Text(
+                        group,
+                        style: ticket.style(19, weight: 700),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     KitQrCode._(invite: invite, group: group),
                     const SizedBox(height: 8),
                     Text(strings.groupInvitation, style: ticket.caption),
@@ -117,33 +121,37 @@ class KitInvitePass extends StatelessWidget {
         KitTextControl(
           strings.copyLink,
           onTap: () => onCopyLink(invite.link),
-          primary: true,
+          primary: !compact,
+          secondary: compact,
         ),
         if (!containsInvite) ...[
           const SizedBox(height: 16),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: type.colors.hairline),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    strings.textSummaryTitle,
-                    style: type.style(15, weight: 700),
-                  ),
-                  Text(summary, style: type.body),
-                  if (onShareSummary case final share?)
-                    KitTextControl(
-                      strings.shareSummary,
-                      onTap: () => share(summary),
+          if (compact)
+            KitStatusLine(strings.textSummaryTitle, detail: summary)
+          else
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(color: type.colors.hairline),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.textSummaryTitle,
+                      style: type.style(15, weight: 700),
                     ),
-                ],
+                    Text(summary, style: type.body),
+                    if (onShareSummary case final share?)
+                      KitTextControl(
+                        strings.shareSummary,
+                        onTap: () => share(summary),
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ],
     );

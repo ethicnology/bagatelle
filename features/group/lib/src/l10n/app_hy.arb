@@ -180,6 +180,7 @@
   "verificationPreimage": "Նախապատկերը համապատասխանում է հաշվին",
   "verificationContested": "Վճարումը վիճարկված է",
   "preparingInvitation": "Հրավերը պատրաստվում է…",
+  "inviteReadAccess": "Հղումն ունեցող յուրաքանչյուր ոք կարող է կարդալ խմբի ծախսերը։",
   "invitePreparationError": "Հնարավոր չէ պատրաստել այս հրավերը։",
   "invitePreparationRetry": "Հնարավոր չէ պատրաստել հրավերը։ Կրկին փորձեք։",
   "advanced": "Ընդլայնված",

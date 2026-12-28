@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PictureRecorder;
 
 import 'package:decimal/decimal.dart';
 import 'package:flutter/rendering.dart';
@@ -386,7 +387,7 @@ Future<void> _awaitWidget(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _capture(String name) async {
+Future<void> _capture(String name, {Rect? redact}) async {
   const root = String.fromEnvironment('UX_CAPTURE_ROOT');
   if (root.isEmpty) return;
   final boundary = find.byKey(const ValueKey('real-group-capture'));
@@ -396,7 +397,25 @@ Future<void> _capture(String name) async {
     return render.toImageSync(pixelRatio: 3);
   }));
   try {
-    await expectLater(image, matchesGoldenFile('$root/$name.png'));
+    if (redact == null) {
+      await expectLater(image, matchesGoldenFile('$root/$name.png'));
+    } else {
+      final recorder = PictureRecorder();
+      Canvas(recorder)
+        ..drawImage(image, Offset.zero, Paint())
+        ..scale(3)
+        ..drawRect(redact.inflate(2), Paint()..color = const Color(0xFF8E897D));
+      // The real group capability exists only in the disposable test journal.
+      // The exported comparison never contains its encoded QR.
+      final picture = recorder.endRecording();
+      final pixelSafe = picture.toImageSync(image.width, image.height);
+      try {
+        await expectLater(pixelSafe, matchesGoldenFile('$root/$name.png'));
+      } finally {
+        pixelSafe.dispose();
+        picture.dispose();
+      }
+    }
   } finally {
     image.dispose();
   }
@@ -3073,6 +3092,62 @@ void main() {
       }
     },
   );
+
+  for (final (theme, size, scale) in [
+    (KitBrightness.paper, const Size(390, 844), 1.0),
+    (KitBrightness.oled, const Size(320, 640), 2.0),
+  ]) {
+    testWidgets(
+      '${theme.name} invite keeps Share fixed while the QR and copy scroll',
+      (tester) async {
+        _viewport(tester, size);
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.seedLisbon(theme);
+          return trip;
+        }))!;
+        final io = _ReminderIo();
+        try {
+          await _mount(tester, trip, scale: scale, io: io);
+          await _tap(tester, find.bySemanticsLabel('Menu'));
+          final invite = find.text('Inviter des amis');
+          await tester.scrollUntilVisible(
+            invite,
+            100,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await _tap(tester, invite);
+          final pass = find.byType(KitInvitePass);
+          await _awaitWidget(tester, pass);
+          final share = find.widgetWithText(
+            KitTextControl,
+            'Partager le lien du groupe',
+          );
+          final initial = tester.getRect(share);
+          expect(initial.height, greaterThanOrEqualTo(48));
+          expect(share.hitTestable(), findsOneWidget);
+          final qr = find.byType(KitQrCode);
+          await Scrollable.ensureVisible(tester.element(qr), alignment: 0.2);
+          await tester.pumpAndSettle();
+          expect(tester.getRect(share), initial);
+          expect(qr.hitTestable(), findsOneWidget);
+          await _capture(
+            scale == 2 ? 'invite-320-oled-2-qr-scrolled' : 'invite-share',
+            redact: tester.getRect(qr),
+          );
+          await _tap(tester, share);
+          expect(
+            io.reminders.single ==
+                tester.widget<KitInvitePass>(pass).invite.link.toString(),
+            isTrue,
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
 
   testWidgets(
     'Bitcoin hero, row Totem and third-party repayment speak their intent',

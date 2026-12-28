@@ -629,6 +629,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get preparingInvitation => 'Підготовка запрошення…';
 
   @override
+  String get inviteReadAccess =>
+      'Кожен, хто має посилання, може читати витрати групи.';
+
+  @override
   String get invitePreparationError => 'Не вдалося підготувати це запрошення.';
 
   @override

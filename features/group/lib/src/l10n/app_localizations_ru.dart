@@ -629,6 +629,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get preparingInvitation => 'Подготовка приглашения…';
 
   @override
+  String get inviteReadAccess =>
+      'Любой, у кого есть ссылка, может читать расходы группы.';
+
+  @override
   String get invitePreparationError =>
       'Не удалось подготовить это приглашение.';
 

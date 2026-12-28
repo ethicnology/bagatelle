@@ -180,6 +180,7 @@
   "verificationPreimage": "Прообраз соответствует счёту",
   "verificationContested": "Платёж оспорен",
   "preparingInvitation": "Подготовка приглашения…",
+  "inviteReadAccess": "Любой, у кого есть ссылка, может читать расходы группы.",
   "invitePreparationError": "Не удалось подготовить это приглашение.",
   "invitePreparationRetry": "Не удалось подготовить приглашение. Повторите попытку.",
   "advanced": "Дополнительно",
