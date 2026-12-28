@@ -15,6 +15,81 @@ import 'tricount_cases.dart' show edit, lucas;
 
 void main() {
   test(
+    'a SQLite metadata failure after journal insertion rolls back both',
+    () async {
+      final scratch = await Directory.systemTemp.createTemp('ledger-atomic-');
+      addTearDown(() => scratch.delete(recursive: true));
+      final path = '${scratch.path}/ledger.sqlite';
+      final root = genesis();
+      final bill = sign(root, expense(amount: BigInt.from(100)));
+
+      final connection = sqlite3.open(path);
+      final destination = LedgerRepository(
+        await LedgerDatabase.open(NativeDatabase.opened(connection)),
+      );
+      LocalLedgerGroup metadata(String title, String charter, String refs) =>
+          LocalLedgerGroup(
+            groupId: root.groupId,
+            localTitle: title,
+            charterJson: charter,
+            localPrivateRefsJson: refs,
+            createdAtUtcMinute: root.hlc.physicalUtcMinute,
+          );
+      final before = metadata('Local', '{"version":1}', '{"local":"ref"}');
+      final incoming = metadata(
+        'Incoming',
+        '{"version":2}',
+        '{"incoming":"ref"}',
+      );
+      try {
+        await destination.merge([LedgerOpEntry(root)]);
+        await destination.saveLocalGroup(before);
+        connection.execute('''
+        CREATE TRIGGER reject_metadata_after_insert
+        BEFORE UPDATE ON groups
+        WHEN EXISTS (SELECT 1 FROM ops WHERE op_id = '${bill.opId.toHex()}')
+        BEGIN
+          SELECT RAISE(ABORT, 'metadata write failed after journal insert');
+        END
+      ''');
+        await expectLater(
+          destination.mergeWithLocalGroup(
+            [LedgerOpEntry(bill)],
+            root.groupId,
+            (_) => incoming,
+          ),
+          throwsA(
+            isA<SqliteException>().having(
+              (error) => error.toString(),
+              'cause',
+              contains('metadata write failed after journal insert'),
+            ),
+          ),
+        );
+      } finally {
+        await destination.close();
+      }
+
+      final reopened = LedgerRepository(
+        await LedgerDatabase.open(NativeDatabase.opened(sqlite3.open(path))),
+      );
+      try {
+        expect(
+          (await reopened.readOps(root.groupId)).map((row) => row.op.opId),
+          [root.opId],
+        );
+        final local = (await reopened.readLocalGroup(root.groupId))!;
+        expect(local.localTitle, before.localTitle);
+        expect(local.charterJson, before.charterJson);
+        expect(local.localPrivateRefsJson, before.localPrivateRefsJson);
+        expect(local.createdAtUtcMinute, before.createdAtUtcMinute);
+      } finally {
+        await reopened.close();
+      }
+    },
+  );
+
+  test(
     'a rejected repayment append leaves the SQLite journal unchanged',
     () async {
       final repo = LedgerRepository(

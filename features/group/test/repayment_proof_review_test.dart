@@ -201,6 +201,8 @@ void main() {
             isFalse,
             reason: 'No explicit decision was made about the existing proof.',
           );
+          expect(result, isFalse);
+          expect(active, same(draft));
         },
       );
     }
