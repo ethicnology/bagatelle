@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart';
+import 'package:primitives/primitives.dart';
 
 import 'fixtures.dart';
 
@@ -41,7 +42,10 @@ void main() {
       final scrollableWidget = tester.widget<Scrollable>(verticalScrollable);
       expect(scrollableWidget.physics, isA<NeverScrollableScrollPhysics>());
       expect(
-        tester.state<ScrollableState>(verticalScrollable).position.maxScrollExtent,
+        tester
+            .state<ScrollableState>(verticalScrollable)
+            .position
+            .maxScrollExtent,
         0,
       );
       for (final chunk in ['navigation', 'amount', 'keypad']) {
@@ -225,6 +229,69 @@ void main() {
     }
   });
 
+  testWidgets(
+    'A settled participant keeps a neutral axis marker in columns and rows',
+    (tester) async {
+      final items = [
+        KitTotemBalance(
+          id: MemberId('m0'),
+          name: 'Toi',
+          initials: 'C',
+          amount: euro(100, signed: true),
+          extent: 1,
+        ),
+        KitTotemBalance(
+          id: MemberId('m1'),
+          name: 'Jules',
+          initials: 'J',
+          amount: euro(0),
+          extent: 0,
+        ),
+        KitTotemBalance(
+          id: MemberId('m2'),
+          name: 'Nadia',
+          initials: 'N',
+          amount: euro(-100, signed: true),
+          extent: -1,
+        ),
+        KitTotemBalance(
+          id: MemberId('m3'),
+          name: 'Théo',
+          initials: 'T',
+          amount: euro(0),
+          extent: 0,
+        ),
+      ];
+      for (final scale in [1.0, 2.0]) {
+        await pumpKit(
+          tester,
+          Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: Center(
+                child: KitTotemSculpture(
+                  balances: items,
+                  compact: true,
+                  onExplain: (_) {},
+                ),
+              ),
+            ),
+          ),
+          size: const Size(390, 844),
+        );
+        expect(
+          find.byKey(const ValueKey('kit-zero-horizon')),
+          scale == 1 ? findsOneWidget : findsNothing,
+        );
+        expect(find.byKey(const ValueKey('kit-totem-zero-m1')), findsOneWidget);
+        expect(find.byKey(const ValueKey('kit-totem-bar-m1')), findsNothing);
+        expect(find.text('Jules'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   for (final (width, height, contentWidth, wide) in [
     (390.0, 844.0, 390.0, false),
     (599.0, 844.0, 599.0, false),
@@ -256,7 +323,7 @@ void main() {
         size: Size(width, height),
       );
       expect(find.text('Lisbonne'), findsOneWidget);
-      expect(find.text('···'), findsOneWidget);
+      expect(find.byType(KitMoreIcon), findsOneWidget);
       expect(find.byKey(expensesKey).hitTestable(), findsOneWidget);
       expect(
         find.byKey(balancesKey).hitTestable(),

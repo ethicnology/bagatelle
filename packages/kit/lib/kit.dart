@@ -6,8 +6,10 @@ export 'src/calendar.dart';
 export 'src/controls.dart'
     show
         KitActivity,
+        KitDisclosureControl,
         KitFloatingToast,
         KitSheetHeader,
+        KitStatusLine,
         KitTextControl,
         KitTextInput;
 export 'src/entry.dart';

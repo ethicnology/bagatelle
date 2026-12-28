@@ -143,6 +143,7 @@ class KitFormattedAmount extends StatelessWidget {
     this.prefix,
     this.semanticPrefix,
     this.suffix,
+    this.keepWhole = false,
   });
 
   final KitAmount amount;
@@ -150,6 +151,7 @@ class KitFormattedAmount extends StatelessWidget {
   final String? prefix;
   final String? semanticPrefix;
   final String? suffix;
+  final bool keepWhole;
 
   static const _textFloor = 11.5;
 
@@ -206,7 +208,7 @@ class KitFormattedAmount extends StatelessWidget {
             if ((width <= constraints.maxWidth &&
                     height <= constraints.maxHeight) ||
                 size == _textFloor) {
-              return Text.rich(
+              final text = Text.rich(
                 TextSpan(
                   children: [
                     TextSpan(text: leading),
@@ -233,6 +235,13 @@ class KitFormattedAmount extends StatelessWidget {
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
               );
+              return keepWhole && width > constraints.maxWidth
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: text,
+                    )
+                  : text;
             }
             size = (size - 1).clamp(_textFloor, nominal);
           }

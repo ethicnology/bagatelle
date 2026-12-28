@@ -23,6 +23,8 @@ class AdaptiveScaffold extends StatelessWidget {
     this.onOpenGroups,
     this.onOpenMenu,
     this.onExitPrototype,
+    this.onSearch,
+    this.searchLabel,
   });
 
   final String groupName;
@@ -37,6 +39,8 @@ class AdaptiveScaffold extends StatelessWidget {
   final VoidCallback? onOpenGroups;
   final VoidCallback? onOpenMenu;
   final VoidCallback? onExitPrototype;
+  final VoidCallback? onSearch;
+  final String? searchLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +69,7 @@ class AdaptiveScaffold extends StatelessWidget {
                     SafeArea(
                       bottom: false,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        padding: const EdgeInsets.only(left: 16, right: 8),
                         child: Row(
                           children: [
                             Expanded(
@@ -73,18 +77,37 @@ class AdaptiveScaffold extends StatelessWidget {
                                 groupName,
                                 label: strings.groupSwitcherLabel(groupName),
                                 alignment: Alignment.centerLeft,
-                                size: 19,
+                                size:
+                                    MediaQuery.textScalerOf(context).scale(15) >
+                                        19.5
+                                    ? 16
+                                    : 22,
+                                padding: EdgeInsets.zero,
+                                fitSingleLine: true,
+                                weight: 800,
                                 onTap: onOpenGroups,
                                 trailing: const KitChevronIcon(),
                               ),
                             ),
                             if (onExitPrototype case final exit?)
-                              KitTextControl(strings.exitDemo, onTap: exit),
-                            KitTextControl(
-                              '···',
+                              Flexible(
+                                child: KitTextControl(
+                                  strings.exitDemo,
+                                  onTap: exit,
+                                  fitSingleLine: true,
+                                ),
+                              ),
+                            if ((activeTab == KitTab.expenses || wide) &&
+                                (onSearch != null && searchLabel != null))
+                              KitControl(
+                                label: searchLabel!,
+                                onTap: onSearch,
+                                child: const KitSearchIcon(),
+                              ),
+                            KitControl(
                               label: strings.menu,
-                              size: 24,
                               onTap: onOpenMenu,
+                              child: const KitMoreIcon(),
                             ),
                           ],
                         ),
@@ -223,7 +246,7 @@ class KitBottomCommandBar extends StatelessWidget {
         child: SizedBox(
           height: 56,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
                 Expanded(
@@ -234,20 +257,26 @@ class KitBottomCommandBar extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        Flexible(child: _tab(KitTab.expenses, strings.expensesTab)),
-                        Flexible(child: _tab(KitTab.balances, strings.balancesTab)),
+                        Expanded(
+                          child: _tab(KitTab.expenses, strings.expensesTab),
+                        ),
+                        Expanded(
+                          child: _tab(KitTab.balances, strings.balancesTab),
+                        ),
                       ],
                     ),
                   ),
                 ),
-                SizedBox.square(
-                  dimension: 48,
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 48,
+                  width: 56,
                   child: KitControl(
                     label: strings.addExpenseLabel,
                     primary: true,
                     onTap: onAddExpense,
                     child: CustomPaint(
-                      size: const Size.square(22),
+                      size: const Size.square(16),
                       painter: _PlusPainter(colors.field),
                     ),
                   ),
@@ -263,6 +292,9 @@ class KitBottomCommandBar extends StatelessWidget {
   Widget _tab(KitTab tab, String label) => KitTextControl(
     label,
     onTap: () => onTabChanged(tab),
+    size: 13,
+    padding: EdgeInsets.zero,
+    fitSingleLine: true,
     selected: activeTab == tab,
     role: SemanticsRole.tab,
   );
@@ -276,7 +308,7 @@ class _PlusPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 3;
+      ..strokeWidth = 4;
     canvas
       ..drawLine(
         Offset(size.width / 2, 1),
@@ -301,21 +333,77 @@ class KitPocketSelector extends StatelessWidget {
     required this.active,
     required this.onChanged,
     this.onToggleBitcoinUnit,
-    this.durability,
-    this.onToggleTheme,
+    this.segmentLabels,
   });
 
   final List<KitPocket> pockets;
   final KitPocket active;
   final ValueChanged<KitPocket> onChanged;
   final VoidCallback? onToggleBitcoinUnit;
-  final DurabilityState? durability;
-  final VoidCallback? onToggleTheme;
+
+  /// Optional localized visual and destination labels for equal-width segments.
+  final ({String title, String destination}) Function(KitPocket)? segmentLabels;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
+    if (segmentLabels case final labels? when pockets.length > 1) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: type.colors.hairline)),
+        ),
+        child: Row(
+          children: [
+            for (final pocket in pockets)
+              Expanded(
+                child: KitControl(
+                  selected: pocket.code == active.code,
+                  label: labels(pocket).destination,
+                  onTap: () => onChanged(pocket),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          width: 3,
+                          color: pocket.code == active.code
+                              ? type.colors.ink
+                              : const Color(0x00000000),
+                        ),
+                      ),
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          child: Center(
+                            child: Text(
+                              labels(pocket).title,
+                              textAlign: TextAlign.center,
+                              style: type.style(
+                                13,
+                                weight: pocket.code == active.code ? 800 : 500,
+                                color: pocket.code == active.code
+                                    ? type.colors.ink
+                                    : type.colors.secondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -355,18 +443,43 @@ class KitPocketSelector extends StatelessWidget {
                 ),
               ),
             ),
-        if (durability case final state?) KitDurabilityPill(state: state),
-        if (onToggleTheme case final toggle?)
-          KitTextControl(
-            type.colors.isOled ? 'OLED' : 'Paper',
-            label: type.colors.isOled
-                ? KitTheme.stringsOf(context).switchToPaperTheme
-                : KitTheme.stringsOf(context).switchToOledTheme,
-            onTap: toggle,
-          ),
       ],
     );
   }
+}
+
+/// A short, non-interactive fade at the scroll viewport's bottom edge.
+class KitEdgeFade extends StatelessWidget {
+  const KitEdgeFade({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      child,
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: 6,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  KitTheme.colorsOf(context).field.withValues(alpha: 0),
+                  KitTheme.colorsOf(context).field,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class KitDurabilityPill extends StatelessWidget {

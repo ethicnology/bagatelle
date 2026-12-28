@@ -80,11 +80,13 @@ Widget sampleExpenses() => ListView(
     KitPersonalBalance(
       eyebrow: 'On te doit',
       balance: euro(11350, signed: true),
-      otherPocketLabel: 'Tu dois aussi',
-      otherPocket: sats(7000),
-      onOpenOtherPocket: () {},
       pendingLabel: '1 élément à confirmer ›',
       onReview: () {},
+    ),
+    KitOtherPocketRow(
+      summary: 'Bitcoin · Tu dois',
+      amount: sats(7000),
+      onTap: () {},
     ),
     KitStaySummaryStrip(share: euro(4400), onOpenBreakdown: () {}),
     const Text('Aujourd’hui'),

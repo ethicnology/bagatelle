@@ -6,6 +6,7 @@ import 'package:primitives/primitives.dart';
 
 import 'amount.dart';
 import 'controls.dart';
+import 'expenses.dart';
 import 'icons.dart';
 import 'theme.dart';
 
@@ -37,8 +38,8 @@ class KitTotemSculpture extends StatefulWidget {
     this.provisional = false,
     this.awaitingConfirmation = false,
     this.viewerId,
-    this.personalHeadline,
-    this.personalAmount,
+    this.compact = false,
+    this.preview = false,
   });
 
   static const stageHeight = 228.0;
@@ -59,9 +60,8 @@ class KitTotemSculpture extends StatefulWidget {
   final bool awaitingConfirmation;
   final MemberId? viewerId;
 
-  /// Optional personal balance headline shown above the sculpture.
-  final String? personalHeadline;
-  final KitAmount? personalAmount;
+  final bool compact;
+  final bool preview;
 
   @override
   State<KitTotemSculpture> createState() => _KitTotemSculptureState();
@@ -82,8 +82,10 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
       ..sort((a, b) {
         final left = candidates[a];
         final right = candidates[b];
-        if (left.id == widget.viewerId) return a == b ? 0 : -1;
-        if (right.id == widget.viewerId) return 1;
+        if (left.id == widget.viewerId && left.extent != 0) {
+          return a == b ? 0 : -1;
+        }
+        if (right.id == widget.viewerId && right.extent != 0) return 1;
         final magnitude = right.extent.abs().compareTo(left.extent.abs());
         return magnitude == 0 ? a.compareTo(b) : magnitude;
       });
@@ -103,6 +105,7 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
       if (flat &&
           !widget.emptyGroup &&
           !widget.provisional &&
+          !widget.preview &&
           !widget.awaitingConfirmation)
         strings.allSettled,
     ];
@@ -121,11 +124,37 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                 natural / items.length,
               );
         final nominal = type.style(items.length == 4 ? 13 : 16, weight: 700);
+        final unit = KitTheme.bitcoinUnitOf(context);
+        final rowFallback =
+            widget.compact &&
+            !widget.emptyGroup &&
+            (MediaQuery.textScalerOf(context).scale(15) > 19.5 ||
+                slot * items.length > width + .01 ||
+                items.any(
+                  (item) =>
+                      !_fits(
+                        context,
+                        item.name,
+                        type.style(13, weight: 700),
+                        slot - 4,
+                      ) ||
+                      (items.length <= 4 &&
+                          !_fits(
+                            context,
+                            item.amount.plainTextFor(unit),
+                            nominal,
+                            slot - 4,
+                          )),
+                ));
         final showAmounts =
             items.length <= 4 &&
             items.every(
-              (item) =>
-                  _fits(context, item.amount.plainText, nominal, slot - 4),
+              (item) => _fits(
+                context,
+                item.amount.plainTextFor(unit),
+                nominal,
+                slot - 4,
+              ),
             );
         final activeIndex = items.indexWhere((item) => item.id == _active);
         final index = activeIndex < 0 ? 0 : activeIndex;
@@ -134,86 +163,78 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (widget.personalHeadline case final headline?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Semantics(
-                    header: true,
-                    child: widget.personalAmount != null
-                        ? KitFormattedAmount(
-                            amount: widget.personalAmount!,
-                            prefix: '$headline ',
-                            style: type.style(18, weight: 700),
-                          )
-                        : Text(
-                            headline,
-                            style: type.style(18, weight: 700),
-                            textAlign: TextAlign.center,
+              if (rowFallback)
+                for (final item in items)
+                  _TotemRow(item: item, onTap: () => widget.onExplain(item.id))
+              else
+                SizedBox(
+                  width: width,
+                  height: KitTotemSculpture.stageHeight,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: KitTotemSculpture.stageHeight / 2,
+                        child: SizedBox(
+                          key: const ValueKey('kit-zero-horizon'),
+                          height: KitTotemSculpture._horizonThickness,
+                          child: ColoredBox(color: type.colors.ink),
+                        ),
+                      ),
+                      if (flat && (!widget.compact || widget.emptyGroup))
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: KitTotemSculpture.stageHeight / 2 + 16,
+                          child: Column(
+                            children: [
+                              for (final status in statuses)
+                                Text(
+                                  status,
+                                  style: type.style(18, weight: 700),
+                                  textAlign: TextAlign.center,
+                                ),
+                            ],
                           ),
+                        )
+                      else
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          primary: false,
+                          physics: slot * items.length > width
+                              ? null
+                              : const NeverScrollableScrollPhysics(),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final item in items)
+                                SizedBox(
+                                  width: slot,
+                                  height: KitTotemSculpture.stageHeight,
+                                  child: _TotemColumn(
+                                    key: ValueKey(item.id),
+                                    item: item,
+                                    barWidth: barWidth,
+                                    showAmount: showAmounts,
+                                    amountStyle: nominal,
+                                    onTap: () {
+                                      setState(() => _active = item.id);
+                                      widget.onExplain(item.id);
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              SizedBox(
-                width: width,
-                height: KitTotemSculpture.stageHeight,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: KitTotemSculpture.stageHeight / 2,
-                      child: SizedBox(
-                        key: const ValueKey('kit-zero-horizon'),
-                        height: KitTotemSculpture._horizonThickness,
-                        child: ColoredBox(color: type.colors.ink),
-                      ),
-                    ),
-                    if (flat)
-                      Positioned(
-                        bottom: KitTotemSculpture.stageHeight / 2 + 16,
-                        child: Column(
-                          children: [
-                            for (final status in statuses)
-                              Text(status, style: type.style(18, weight: 700)),
-                          ],
-                        ),
-                      )
-                    else
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        primary: false,
-                        physics: slot * items.length > width
-                            ? null
-                            : const NeverScrollableScrollPhysics(),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final item in items)
-                              SizedBox(
-                                width: slot,
-                                height: KitTotemSculpture.stageHeight,
-                                child: _TotemColumn(
-                                  key: ValueKey(item.id),
-                                  item: item,
-                                  barWidth: barWidth,
-                                  showAmount: showAmounts,
-                                  amountStyle: nominal,
-                                  onTap: () {
-                                    setState(() => _active = item.id);
-                                    widget.onExplain(item.id);
-                                  },
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (!flat)
+              if (!flat || (widget.compact && !widget.emptyGroup))
                 for (final status in statuses)
                   Text(status, style: type.caption),
-              if (!flat && !showAmounts)
+              if (!rowFallback && !flat && !showAmounts)
                 Row(
                   children: [
                     KitTextControl(
@@ -249,7 +270,8 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                     ),
                   ],
                 ),
-              if (!flat && others.isNotEmpty) ...[
+              if ((!flat || (widget.compact && !widget.emptyGroup)) &&
+                  others.isNotEmpty) ...[
                 KitTextControl(
                   strings.moreOthers(others.length),
                   trailing: KitChevronIcon(up: _showOthers),
@@ -300,6 +322,111 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
   }
 }
 
+/// An identity chip uses the same hue and edge pattern as its totem.
+class KitParticipantMark extends StatelessWidget {
+  const KitParticipantMark({
+    super.key,
+    required this.id,
+    required this.initials,
+    this.neutral = false,
+  });
+
+  final MemberId id;
+  final String initials;
+  final bool neutral;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return SizedBox.square(
+      dimension: 24,
+      child: ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: const BorderRadius.all(Radius.circular(4)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (neutral)
+                CustomPaint(
+                  painter: _IdentityPainter(
+                    hue: type.colors.field,
+                    pattern: type.colors.participantPattern(id),
+                    keyline: true,
+                    ink: type.colors.secondary,
+                  ),
+                )
+              else
+                _identityFace(type.colors, id, ValueKey(id)),
+              Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    initials,
+                    style: type.style(
+                      12,
+                      weight: 800,
+                      color: neutral ? type.colors.ink : KitColors.onCoral,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TotemRow extends StatelessWidget {
+  const _TotemRow({required this.item, required this.onTap});
+
+  final KitTotemBalance item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final zero = item.extent == 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitAmountRow(
+          title: item.name,
+          amount: item.amount,
+          leading: KitParticipantMark(
+            id: item.id,
+            initials: item.initials,
+            neutral: zero,
+          ),
+          onTap: onTap,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 0, 4),
+          child: zero
+              ? SizedBox(
+                  key: ValueKey('kit-totem-zero-${item.id}'),
+                  height: 1,
+                  child: ColoredBox(color: type.colors.secondary),
+                )
+              : FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: item.extent.abs(),
+                  child: SizedBox(
+                    height: 5,
+                    child: _identityFace(
+                      type.colors,
+                      item.id,
+                      ValueKey('kit-totem-bar-${item.id}'),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
 class _TotemColumn extends StatelessWidget {
   const _TotemColumn({
     super.key,
@@ -332,7 +459,7 @@ class _TotemColumn extends StatelessWidget {
         value: item.extent,
         builder: (value) {
           final rise = value > 0;
-          final isZero = value == 0;
+          final isZero = item.extent == 0;
           final height = isZero ? 0.0 : math.max(4.0, value.abs() * 64);
           return Stack(
             fit: StackFit.expand,
@@ -340,13 +467,12 @@ class _TotemColumn extends StatelessWidget {
             children: [
               if (isZero)
                 Positioned(
-                  top: horizon - 2,
-                  height: 6,
-                  width: barWidth,
-                  child: _identityFace(
-                    type.colors,
-                    item.id,
-                    Key('kit-totem-bar-${item.id}'),
+                  top: horizon - 26,
+                  child: KitParticipantMark(
+                    key: ValueKey('kit-totem-zero-${item.id}'),
+                    id: item.id,
+                    initials: item.initials,
+                    neutral: true,
                   ),
                 )
               else
@@ -522,11 +648,13 @@ class _IdentityPainter extends CustomPainter {
     required this.hue,
     required this.pattern,
     required this.keyline,
+    this.ink = KitColors.onCoral,
   });
 
   final Color hue;
   final KitEdgePattern pattern;
   final bool keyline;
+  final Color ink;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -536,7 +664,7 @@ class _IdentityPainter extends CustomPainter {
       ..color = hue
       ..isAntiAlias = false;
     canvas.drawRect(rect, paint);
-    paint.color = KitColors.onCoral;
+    paint.color = ink;
     final edge = math.min(6.0, size.width);
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, edge, size.height));
@@ -588,7 +716,7 @@ class _IdentityPainter extends CustomPainter {
       canvas.drawRect(
         rect.deflate(.75),
         paint
-          ..color = const Color(0xFF121210)
+          ..color = ink
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );

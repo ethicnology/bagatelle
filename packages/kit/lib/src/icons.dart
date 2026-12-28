@@ -13,6 +13,30 @@ class KitChevronIcon extends StatelessWidget {
       _icon(context, up ? _Mark.chevronUp : _Mark.chevronDown);
 }
 
+class KitNextIcon extends StatelessWidget {
+  const KitNextIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) => RotatedBox(
+    quarterTurns: Directionality.of(context) == TextDirection.ltr ? 3 : 1,
+    child: const KitChevronIcon(),
+  );
+}
+
+class KitSearchIcon extends StatelessWidget {
+  const KitSearchIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) => _icon(context, _Mark.search, 20);
+}
+
+class KitMoreIcon extends StatelessWidget {
+  const KitMoreIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) => _icon(context, _Mark.more, 20);
+}
+
 class KitBackspaceIcon extends StatelessWidget {
   const KitBackspaceIcon({super.key});
 
@@ -41,7 +65,16 @@ class KitCheckIcon extends StatelessWidget {
   );
 }
 
-enum _Mark { chevronUp, chevronDown, backspace, check, box, boxChecked }
+enum _Mark {
+  chevronUp,
+  chevronDown,
+  backspace,
+  check,
+  box,
+  boxChecked,
+  search,
+  more,
+}
 
 Widget _icon(
   BuildContext context,
@@ -63,8 +96,22 @@ class _MarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.width / 2;
+    if (mark == _Mark.more) {
+      final paint = Paint()..color = color;
+      for (final offset in [-6.0, 0.0, 6.0]) {
+        canvas.drawCircle(Offset(c + offset, c), 1.5, paint);
+      }
+      return;
+    }
     final path = Path();
     switch (mark) {
+      case _Mark.more:
+        return;
+      case _Mark.search:
+        path
+          ..addOval(Rect.fromCircle(center: Offset(c - 2, c - 2), radius: 5.5))
+          ..moveTo(c + 2, c + 2)
+          ..lineTo(c + 8, c + 8);
       case _Mark.chevronUp:
       case _Mark.chevronDown:
         final d = mark == _Mark.chevronUp ? -1 : 1;

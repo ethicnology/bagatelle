@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' as material;
 
 import 'amount.dart';
+import 'icons.dart';
 import 'theme.dart';
 
 /// Shared minimum hit area, keyboard activation, and physical press joint.
@@ -277,6 +278,10 @@ class KitTextControl extends StatelessWidget {
     this.pocket,
     this.amount,
     this.amountSuffix,
+    this.padding,
+    this.secondary = false,
+    this.fitSingleLine = false,
+    this.weight,
   });
 
   final String text;
@@ -293,6 +298,10 @@ class KitTextControl extends StatelessWidget {
   final KitPocket? pocket;
   final KitAmount? amount;
   final String? amountSuffix;
+  final EdgeInsets? padding;
+  final bool secondary;
+  final bool fitSingleLine;
+  final double? weight;
 
   @override
   Widget build(BuildContext context) {
@@ -300,7 +309,7 @@ class KitTextControl extends StatelessWidget {
     final style = type
         .style(
           size,
-          weight: selected == true || primary ? 700 : 500,
+          weight: weight ?? (selected == true || primary ? 700 : 500),
           color: switch ((primary, onTap != null, selected)) {
             (true, true, _) => type.colors.field,
             (_, false, _) || (_, _, false) => type.colors.secondary,
@@ -318,6 +327,11 @@ class KitTextControl extends StatelessWidget {
         suffix: amountSuffix,
         style: style,
       ),
+      _ when fitSingleLine => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: alignment,
+        child: Text(text, maxLines: 1, softWrap: false, style: style),
+      ),
       _ => Text(
         text,
         style: style,
@@ -326,7 +340,7 @@ class KitTextControl extends StatelessWidget {
             : TextAlign.start,
       ),
     };
-    return KitControl(
+    final control = KitControl(
       label:
           label ??
           '$text${pocket?.displayLabel ?? ''}${amount?.spokenIn(context) ?? ''}${amountSuffix ?? ''}',
@@ -337,7 +351,12 @@ class KitTextControl extends StatelessWidget {
       toggled: toggled,
       role: role,
       alignment: alignment,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding:
+          padding ??
+          EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: primary || secondary ? 12 : 0,
+          ),
       child: trailing == null
           ? title
           : Row(
@@ -349,7 +368,69 @@ class KitTextControl extends StatelessWidget {
               ],
             ),
     );
+    return secondary
+        ? ColoredBox(
+            color: type.colors.ink.withValues(alpha: .09),
+            child: control,
+          )
+        : control;
   }
+}
+
+/// A compact, wrapping disclosure for a status with optional context.
+class KitStatusLine extends StatefulWidget {
+  const KitStatusLine(this.label, {super.key, required this.detail});
+
+  final String label;
+  final String detail;
+
+  @override
+  State<KitStatusLine> createState() => _KitStatusLineState();
+}
+
+class KitDisclosureControl extends StatelessWidget {
+  const KitDisclosureControl(
+    this.label, {
+    super.key,
+    required this.expanded,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool expanded;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => KitTextControl(
+    label,
+    onTap: onTap,
+    toggled: expanded,
+    size: 13,
+    alignment: Alignment.centerLeft,
+    padding: EdgeInsets.zero,
+    trailing: KitChevronIcon(up: expanded),
+  );
+}
+
+class _KitStatusLineState extends State<KitStatusLine> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      KitDisclosureControl(
+        widget.label,
+        expanded: _expanded,
+        onTap: () => setState(() => _expanded = !_expanded),
+      ),
+      if (_expanded)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(widget.detail, style: KitTheme.typeOf(context).caption),
+        ),
+    ],
+  );
 }
 
 class KitSheetHeader extends StatefulWidget {
@@ -639,7 +720,8 @@ class KitFloatingToast extends StatelessWidget {
                       if (onDismiss != null)
                         KitTextControl(
                           '×',
-                          label: KitTheme.stringsOf(context).dismissNotification,
+                          label: KitTheme.stringsOf(context)
+                              .dismissNotification,
                           size: 18,
                           onTap: onDismiss,
                         ),
