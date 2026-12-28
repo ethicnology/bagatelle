@@ -7,6 +7,139 @@ import 'package:test/test.dart';
 import 'doubles.dart';
 
 void main() {
+  test('restart recovers an authenticated manifest after receipt persistence failed', () async {
+    final root = genesis();
+    final group = root.groupId;
+    final secrets = PersistentTestSecrets();
+    final relay = TestRelay('receipt-loss');
+    final connection = relay.connect();
+    final ledger = MemoryLedgerStore();
+    await ledger.append(root);
+    Map<String, String> persisted = {};
+    var failReceipt = false;
+    final failure = StateError('interrupted receipt commit');
+    SyncStore makeStore() => SyncStore.memory(
+      initial: persisted,
+      persist: (next) async {
+        final key = 'local-writes/${group.toHex()}';
+        if (failReceipt && persisted[key] != next[key]) throw failure;
+        persisted = next;
+      },
+    );
+    var store = makeStore();
+    GroupSyncEngine makeEngine() => GroupSyncEngine(
+      groupId: group,
+      groupSecret32: seed,
+      ledger: RepositorySyncLedger(ledger),
+      store: store,
+      secretsStore: secrets,
+      relays: [connection],
+      nowSec: () => 100000,
+      maxJitterSec: 0,
+    );
+    var engine = makeEngine();
+    addTearDown(() async {
+      await engine.close();
+      connection.close();
+      await store.close();
+      await ledger.close();
+      secrets.close();
+    });
+    await store.recordLocalWrite(ledger.instanceUuid, root);
+    failReceipt = true;
+    await expectLater(engine.publish(), throwsA(same(failure)));
+    expect(
+      relay.accepted.where((e) => e.tag('d') == manifestDTag),
+      hasLength(1),
+    );
+    await engine.close();
+    await store.close();
+    failReceipt = false;
+    relay.accept = (_) => false;
+    store = makeStore();
+    engine = makeEngine();
+    expect(await store.readUnsharedLocalWrites(ledger.instanceUuid, group), {
+      root.opId.toHex(),
+    });
+    await engine.publish();
+    expect(
+      await store.readUnsharedLocalWrites(ledger.instanceUuid, group),
+      isEmpty,
+    );
+  });
+
+  test(
+    'an authenticated peer bundle retires only the operations it contains',
+    () async {
+      final root = genesis();
+      final later = sign(root, expense());
+      final otherLocal = sign(root, expense(amount: 2));
+      final group = root.groupId;
+      final relay = TestRelay('peer-proof');
+      final peerLedger = MemoryLedgerStore();
+      final localLedger = MemoryLedgerStore();
+      final peerStore = SyncStore.memory();
+      final localStore = SyncStore.memory();
+      final peerSecrets = PersistentTestSecrets();
+      final localSecrets = PersistentTestSecrets();
+      final peerConnection = relay.connect();
+      final localConnection = relay.connect();
+      GroupSyncEngine engine(
+        MemoryLedgerStore ledger,
+        SyncStore store,
+        PersistentTestSecrets secrets,
+        RelayConnection connection,
+      ) => GroupSyncEngine(
+        groupId: group,
+        groupSecret32: seed,
+        ledger: RepositorySyncLedger(ledger),
+        store: store,
+        secretsStore: secrets,
+        relays: [connection],
+        nowSec: () => 100000,
+      );
+      final peer = engine(peerLedger, peerStore, peerSecrets, peerConnection);
+      final local = engine(
+        localLedger,
+        localStore,
+        localSecrets,
+        localConnection,
+      );
+      addTearDown(() async {
+        await Future.wait([peer.close(), local.close()]);
+        peerConnection.close();
+        localConnection.close();
+        await Future.wait([
+          peerStore.close(),
+          localStore.close(),
+          peerLedger.close(),
+          localLedger.close(),
+        ]);
+        peerSecrets.close();
+        localSecrets.close();
+      });
+      await peerLedger.merge([LedgerOpEntry(root), LedgerOpEntry(later)]);
+      await localLedger.merge([
+        LedgerOpEntry(root),
+        LedgerOpEntry(later),
+        LedgerOpEntry(otherLocal),
+      ]);
+      for (final op in [later, otherLocal]) {
+        await localStore.recordLocalWrite(localLedger.instanceUuid, op);
+      }
+      expect(await peer.publish(), PublishResult.advertised);
+      relay.accept = (_) => false;
+      await local.pull();
+      expect(
+        await localStore.readUnsharedLocalWrites(
+          localLedger.instanceUuid,
+          group,
+        ),
+        {otherLocal.opId.toHex()},
+      );
+    },
+  );
+
   test(
     'only an accepted manifest clears its locally written operations',
     () async {
@@ -76,6 +209,9 @@ void main() {
       expect(await pending(), {root.opId.toHex()});
       expect(await engine.synchronize(), PublishResult.deferred);
       expect(await pending(), {root.opId.toHex()});
+      now += 30;
+      expect(await engine.synchronize(), PublishResult.noRelayAccepted);
+      expect(await pending(), {root.opId.toHex()});
 
       // Reopen both stores with the original ledger UUID and outstanding write.
       await engine.close();
@@ -93,18 +229,35 @@ void main() {
       final publication = engine.publish();
       await acceptStarted.future;
       final later = sign(root, expense());
-      await write(later);
-      expect(await pending(), {root.opId.toHex(), later.opId.toHex()});
+      final concurrent = sign(root, expense(amount: 200));
+      await Future.wait([write(later), write(concurrent)]);
+      final voided = sign(
+        root,
+        OpVoided(targetOpId: later.opId),
+        minute: 102,
+        parents: [later],
+      );
+      await write(voided);
+      final laterIds = {
+        for (final op in [later, concurrent, voided]) op.opId.toHex(),
+      };
+      expect(await pending(), {root.opId.toHex(), ...laterIds});
+      final queuedPublication = engine.publish();
       allowAcceptance.complete();
       expect(await publication, PublishResult.advertised);
-      expect(await pending(), {later.opId.toHex()});
+      expect(await pending(), laterIds);
 
-      expect(await engine.publish(), PublishResult.deferred);
-      expect(await pending(), {later.opId.toHex()});
+      expect(await queuedPublication, PublishResult.deferred);
+      expect(await pending(), laterIds);
       now++;
       first.accept = (_) => true;
       expect(await engine.publish(), PublishResult.advertised);
       expect(await pending(), isEmpty);
+      final advertised = first.accepted
+          .where((event) => event.tag('d') == manifestDTag)
+          .toList();
+      expect(advertised, hasLength(2));
+      expect(advertised.last.id, isNot(advertised.first.id));
 
       await engine.close();
       await store.close();

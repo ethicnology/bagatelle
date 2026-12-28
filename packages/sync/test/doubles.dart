@@ -107,11 +107,12 @@ final class TestRelay {
   bool ignoreTagFilter = false;
   bool discoveryLimitFilled = false;
 
-  RelayConnection connect() => RelayConnection(
-    uri,
-    wsFactory: (_) => _TestChannel(this),
-    timeout: const Duration(seconds: 1),
-  );
+  RelayConnection connect({Duration timeout = const Duration(seconds: 1)}) =>
+      RelayConnection(
+        uri,
+        wsFactory: (_) => _TestChannel(this),
+        timeout: timeout,
+      );
 
   Future<void> _receive(_TestChannel channel, String wire) async {
     switch (jsonDecode(wire)) {
