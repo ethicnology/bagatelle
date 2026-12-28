@@ -1427,6 +1427,8 @@ void main() {
           actual.netBalancesByPocket[_fiat]![MemberId('m2')],
           BigInt.from(1550),
         );
+        expect(find.text('Réception à confirmer'), findsNothing);
+        expect(find.text('Nadia → Toi'), findsNothing);
         final history = find.text('Voir l’historique (3)');
         await tester.scrollUntilVisible(
           history,
@@ -1439,6 +1441,10 @@ void main() {
               .first,
         );
         await _capture('balances-recomputed-after-payment');
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
+        expect(history.hitTestable(), findsOneWidget);
+        await _capture('balances-recomputed-history-visible');
       } finally {
         await _tearDownTrip(tester, trip);
       }

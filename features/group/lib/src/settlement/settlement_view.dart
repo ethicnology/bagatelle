@@ -420,6 +420,15 @@ extension _SettlementView on _GroupScreenState {
     );
   }
 
+  bool _canQuickConfirm(_GroupData data, ProjectedSettlement item) =>
+      _canWrite &&
+      data.me == item.record.payeeId &&
+      data.projection.members[data.me]?.authorXOnlyPubkeyHex !=
+          item.op.authorXOnlyPubkeyHex &&
+      item.isPosted &&
+      item.contestReasonCode == null &&
+      item.verificationStatus != VerificationStatus.payeeConfirmed;
+
   Widget _settlementTile(
     BuildContext context,
     _GroupData data,
@@ -427,15 +436,7 @@ extension _SettlementView on _GroupScreenState {
     bool quickActions = true,
   }) {
     final key = (data.local.groupId, item.op.opId);
-    final canConfirm =
-        quickActions &&
-        _canWrite &&
-        data.me == item.record.payeeId &&
-        data.projection.members[data.me]?.authorXOnlyPubkeyHex !=
-            item.op.authorXOnlyPubkeyHex &&
-        item.isPosted &&
-        item.contestReasonCode == null &&
-        item.verificationStatus != VerificationStatus.payeeConfirmed;
+    final canConfirm = quickActions && _canQuickConfirm(data, item);
     final t = _l10n(context);
     final state = _settlementStatus(item, t);
     final date = _repaymentDate(context, item);

@@ -43,16 +43,14 @@ extension _BalancesView on _GroupScreenState {
     final settlements = projection.settlements.values
         .where((item) => item.record.pocket == pocket)
         .toList();
-    final pendingReceipts = settlements
-        .where(
-          (item) =>
-              _isSettlementPending(item) &&
-              (item.record.payerId == data.me ||
-                  item.record.payeeId == data.me),
-        )
-        .toSet();
+    final pendingReceipts = settlements.where(
+      (item) => _canQuickConfirm(data, item),
+    );
     final history = settlements.reversed;
-    final awaitingConfirmation = settlements.any(_isSettlementPending);
+    // At zero the receipt status replaces the settled-up message. With active
+    // debts it belongs in the individual receipt, not under the Totem.
+    final awaitingConfirmation =
+        maximum == BigInt.zero && settlements.any(_isSettlementPending);
     final hasActivity =
         settlements.isNotEmpty ||
         projection.expenses.any(
@@ -69,7 +67,7 @@ extension _BalancesView on _GroupScreenState {
     final own = transfers.where(personal);
     final others = transfers.where((transfer) => !personal(transfer)).toList();
     final repayments = [
-      if (own.isNotEmpty)
+      if (own.isNotEmpty || pendingReceipts.isNotEmpty)
         Text(
           t.repayments,
           style: type.style(12, weight: 700, color: type.colors.secondary),
