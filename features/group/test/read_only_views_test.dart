@@ -991,6 +991,13 @@ void main() {
           final paste = find.text('Coller une facture Lightning');
           expect(paste, findsOneWidget);
           expect(tester.getTopLeft(paste).dx, closeTo(16, 0.5));
+          final all = find.text('Tous');
+          expect(tester.getTopLeft(all).dx, closeTo(16, 0.5));
+          final allTarget = tester.getSize(
+            find.widgetWithText(KitTextControl, 'Tous'),
+          );
+          expect(allTarget.width, greaterThanOrEqualTo(48));
+          expect(allTarget.height, greaterThanOrEqualTo(48));
           final tab = find.text('Parts');
           expect(
             tester.widget<Text>(tab).style?.color,

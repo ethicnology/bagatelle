@@ -1280,18 +1280,21 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                     if (widget.onResetWeights case final reset?)
                       KitTextControl(
                         strings.allParticipants,
+                        alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         onTap: reset,
                       ),
                     if (widget.onClearWeights case final clear?)
                       KitTextControl(
                         strings.noneParticipants,
+                        alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         onTap: clear,
                       ),
                     if (widget.onAddParticipant case final add?)
                       KitTextControl(
                         strings.addParticipant,
+                        alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         onTap: add,
                       ),
