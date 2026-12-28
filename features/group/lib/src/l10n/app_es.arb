@@ -288,5 +288,20 @@
   "pendingRepaymentUndo": "Deshacer el registro",
   "pendingRepaymentFinishFirst": "Revisa o deshaz primero el reembolso anterior.",
   "pendingRepaymentReview": "Revisar el reembolso",
-  "pendingRepaymentWriting": "Registrando el reembolso…"
+  "pendingRepaymentWriting": "Registrando el reembolso…",
+  "repaymentTitle": "Reembolso",
+  "repaymentPaidTo": "He pagado {amount} a {name}",
+  "repaymentReceivedFrom": "He recibido {amount} de {name}",
+  "repaymentAmountPaid": "Importe pagado",
+  "repaymentAmountReceived": "Importe recibido",
+  "repaymentCurrentDebt": "Deuda actual: {amount}",
+  "repaymentNoMoneySent": "Bagatelle registra el reembolso, no envía dinero.",
+  "repaymentRemainingBeforeRecalculation": "Quedan {amount} antes de recalcular las deudas del grupo.",
+  "repaymentExcessBeforeRecalculation": "El importe supera este reembolso en {amount}, antes de recalcular las deudas del grupo.",
+  "repaymentConfirmExcess": "Confirmar {amount} de más",
+  "repaymentConfirmChangedDebt": "Confirmar la deuda actualizada de {amount}",
+  "repaymentConfirmExcessFirst": "Confirma el exceso para continuar.",
+  "repaymentEvidence": "Justificante de pago",
+  "repaymentRecordAction": "Registrar el reembolso",
+  "repaymentNewDeclaration": "Nueva declaración"
 }

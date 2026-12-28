@@ -288,5 +288,20 @@
   "pendingRepaymentUndo": "Скасувати запис",
   "pendingRepaymentFinishFirst": "Спершу перевір або скасуй попередній платіж.",
   "pendingRepaymentReview": "Перевірити платіж",
-  "pendingRepaymentWriting": "Записуємо платіж…"
+  "pendingRepaymentWriting": "Записуємо платіж…",
+  "repaymentTitle": "Погашення боргу",
+  "repaymentPaidTo": "Сплачено мною: {amount} · отримувач: {name}",
+  "repaymentReceivedFrom": "Отримано мною: {amount} · платник: {name}",
+  "repaymentAmountPaid": "Сплачена сума",
+  "repaymentAmountReceived": "Отримана сума",
+  "repaymentCurrentDebt": "Поточний борг: {amount}",
+  "repaymentNoMoneySent": "Bagatelle записує платіж, але не переказує гроші.",
+  "repaymentRemainingBeforeRecalculation": "Залишок до перерахунку боргів групи: {amount}.",
+  "repaymentExcessBeforeRecalculation": "Сума перевищує цей платіж на {amount} до перерахунку боргів групи.",
+  "repaymentConfirmExcess": "Підтвердити переплату {amount}",
+  "repaymentConfirmChangedDebt": "Підтвердити оновлений борг {amount}",
+  "repaymentConfirmExcessFirst": "Підтвердь переплату, щоб продовжити.",
+  "repaymentEvidence": "Підтвердження платежу",
+  "repaymentRecordAction": "Записати платіж",
+  "repaymentNewDeclaration": "Нова заява"
 }

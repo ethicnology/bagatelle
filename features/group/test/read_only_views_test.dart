@@ -311,6 +311,152 @@ void main() {
         .load();
   });
 
+  for (final theme in KitBrightness.values) {
+    testWidgets(
+      '${theme.name} repayment confirms the exact excess before group recalculation',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          await trip.workspace.saveUiPreferences(
+            brightness: theme.name,
+            bitcoinUnit: 'sats',
+          );
+          await trip.expense('Train', 7950, _fiat, shares: [2]);
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.text('Soldes'));
+          await _tap(tester, find.text('Nadia te doit'));
+          await _tap(tester, find.text('Détails / Bitcoin'));
+          final sheet = find.byType(KitSettlementRecordSheet);
+          await _awaitWidget(tester, sheet);
+          await _capture('settlement-confirm-${theme.name}');
+          await tester.enterText(
+            find
+                .descendant(of: sheet, matching: find.byType(EditableText))
+                .first,
+            '95,00',
+          );
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          final submit = find.widgetWithText(
+            KitTextControl,
+            'Enregistrer le remboursement',
+          );
+          expect(tester.widget<KitTextControl>(submit).onTap, isNull);
+          expect(
+            find.textContaining(
+              '15,50\u00a0€, avant recalcul des dettes du groupe',
+            ),
+            findsOneWidget,
+          );
+          await _capture('settlement-overpayment-${theme.name}');
+          final consent = find.textContaining(
+            RegExp(r'Confirmer 15,50\s€ de trop'),
+          );
+          await tester.ensureVisible(consent);
+          await tester.pumpAndSettle();
+          await _tap(tester, consent);
+          expect(tester.widget<KitTextControl>(submit).onTap, isNotNull);
+          await _tap(tester, submit);
+          await _awaitWidget(tester, find.textContaining('Pas encore compté'));
+          expect(
+            (await _drive(
+              tester,
+              trip.workspace.project(trip.group),
+            )).settlements,
+            isEmpty,
+          );
+          expect(
+            trip.workspace.pendingRepayment.active!.record.amountDischarged,
+            BigInt.from(9500),
+          );
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'undoing a prior repayment preserves the amount and resets numeric consent',
+    (tester) async {
+      _viewport(tester, const Size(320, 640));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip, scale: 2);
+        await _tap(tester, find.text('Soldes'));
+        final transfer = trip.workspace
+            .transfers(
+              await _drive(tester, trip.workspace.project(trip.group)),
+              _fiat,
+            )
+            .single;
+        final cubit = SettlementCubit(trip.workspace, trip.group);
+        addTearDown(cubit.close);
+        await _drive(
+          tester,
+          cubit.record(transfer, BigInt.from(2200), null, pending: true),
+        );
+        final previous = trip.workspace.pendingRepayment.active!;
+        final row = find.text('Nadia te doit');
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await _tap(tester, row);
+        await _tap(tester, find.text('Détails / Bitcoin'));
+        final input = find
+            .descendant(
+              of: find.byType(KitSettlementRecordSheet),
+              matching: find.byType(EditableText),
+            )
+            .first;
+        final controller = tester.widget<EditableText>(input).controller;
+        await tester.enterText(input, '70,00');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        final excess = find.textContaining(
+          RegExp(r'Confirmer 12,50\s€ de trop'),
+        );
+        final scrollable = find
+            .descendant(
+              of: find.byType(KitSettlementRecordSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(excess, 140, scrollable: scrollable);
+        await tester.pumpAndSettle();
+        await _tap(tester, excess);
+        expect(trip.workspace.pendingRepayment.undo(previous), isTrue);
+        final revised = find.textContaining(
+          RegExp(r'Confirmer la dette actualisée de 79,50\s€'),
+        );
+        await _awaitWidget(tester, revised);
+        expect(controller.text, '70,00');
+        final submit = find.widgetWithText(
+          KitTextControl,
+          'Enregistrer le remboursement',
+        );
+        expect(tester.widget<KitTextControl>(submit).onTap, isNull);
+        await tester.ensureVisible(revised);
+        await tester.pumpAndSettle();
+        await _tap(tester, revised);
+        expect(tester.widget<KitTextControl>(submit).onTap, isNotNull);
+        expect(tester.takeException(), isNull);
+        await _capture('repayment-updated-320-oled');
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   for (final dispose in [false, true]) {
     testWidgets(
       'mark paid leaves the signed journal unchanged until ${dispose ? 'normal disposal' : 'the window ends'}',
@@ -599,9 +745,15 @@ void main() {
             await _tap(tester, find.text(t.settlementDetailsBitcoin));
             await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));
             final label = viewerPays ? paid : received;
-            expect(find.widgetWithText(KitSheetHeader, label), findsOneWidget);
+            expect(find.textContaining('$label:'), findsOneWidget);
             expect(
-              find.widgetWithText(KitTextControl, label).hitTestable(),
+              find.widgetWithText(KitSheetHeader, t.repaymentTitle),
+              findsOneWidget,
+            );
+            expect(
+              find
+                  .widgetWithText(KitTextControl, t.repaymentRecordAction)
+                  .hitTestable(),
               findsOneWidget,
             );
             expect(tester.takeException(), isNull);
@@ -740,7 +892,18 @@ void main() {
         await _tap(tester, find.text('Jules te doit'));
         checkVectorAmounts(find.byType(KitSettlementActionCard));
         await _tap(tester, find.text('Détails / Bitcoin'));
-        checkVectorAmounts(find.byType(KitSettlementRecordSheet));
+        final record = find.byType(KitSettlementRecordSheet);
+        expect(
+          find.descendant(
+            of: record,
+            matching: find.textContaining(RegExp(r'2\s300\ssats')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: record, matching: find.byType(KitSatoshiGlyph)),
+          findsNothing,
+        );
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
@@ -1221,10 +1384,27 @@ void main() {
               final button = switch (action) {
                 'request' => 'Demander',
                 'copy/share' => 'Copier / partager un rappel',
-                'record' => "J'ai reçu",
+                'record' => 'Enregistrer le remboursement',
                 _ => 'Marquer comme payé',
               };
-              await tester.tap(find.text(button).hitTestable().last);
+              if (action == 'record') {
+                await _awaitWidget(
+                  tester,
+                  find.text(
+                    'Le règlement a changé ou n’a pas pu être enregistré.',
+                  ),
+                );
+                expect(
+                  tester
+                      .widget<KitTextControl>(
+                        find.widgetWithText(KitTextControl, button),
+                      )
+                      .onTap,
+                  isNull,
+                );
+              } else {
+                await tester.tap(find.text(button).hitTestable().last);
+              }
               await _awaitWidget(
                 tester,
                 find.text(

@@ -15,6 +15,8 @@ typedef SettlementDraft = ({
   bool busy,
   bool recorded,
   bool overpaymentConfirmed,
+  bool needsDebtConsent,
+  bool unavailable,
   BigInt? suggestedAmount,
   String? status,
   String? warning,
@@ -35,6 +37,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
          busy: false,
          recorded: false,
          overpaymentConfirmed: false,
+         needsDebtConsent: false,
+         unavailable: false,
          suggestedAmount: null,
          status: null,
          warning: null,
@@ -45,6 +49,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   final GroupId group;
   final SettlementExpectation? expectation;
   final BagatelleLocalizations _l10n;
+  OpenSettlementRequest? _reviewedRequest;
 
   void _update({
     RateSnapshot? rate,
@@ -52,6 +57,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     bool? busy,
     bool? recorded,
     bool? overpaymentConfirmed,
+    bool? needsDebtConsent,
+    bool? unavailable,
     BigInt? suggestedAmount,
     String? status,
     String? warning,
@@ -66,6 +73,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         recorded: recorded ?? state.recorded,
         overpaymentConfirmed:
             overpaymentConfirmed ?? state.overpaymentConfirmed,
+        needsDebtConsent: needsDebtConsent ?? state.needsDebtConsent,
+        unavailable: unavailable ?? state.unavailable,
         suggestedAmount: suggestedAmount ?? state.suggestedAmount,
         status: status,
         warning: warning ?? state.warning,
@@ -83,6 +92,52 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     if (state.overpaymentConfirmed) {
       _update(overpaymentConfirmed: false, status: state.status);
     }
+  }
+
+  void confirmUpdatedDebt() =>
+      _update(needsDebtConsent: false, status: state.status);
+
+  Future<void> refreshOffer({required bool replacing}) async {
+    final expected = expectation;
+    if (expected == null || state.busy || state.recorded) return;
+    final projection = await workspace.project(group);
+    if (isClosed || state.busy || state.recorded) return;
+    final transfer = expected.transfer;
+    final preview = replacing
+        ? null
+        : workspace.repaymentPreview(group, projection);
+    final offered = replacing
+        ? workspace.transfers(projection, transfer.pocket)
+        : workspace.offeredTransfers(group, projection, transfer.pocket);
+    final fresh = offered
+        .where(
+          (item) =>
+              item.debtorId == transfer.debtorId &&
+              item.creditorId == transfer.creditorId,
+        )
+        .firstOrNull;
+    final priorRequest = _reviewedRequest ?? expected.request;
+    final request = workspace.settlementRequest(
+      projection,
+      transfer,
+      id: priorRequest?.request.requestId,
+      preview: preview,
+    );
+    final unavailable =
+        fresh == null || priorRequest?.op.opId != request?.op.opId;
+    final owed = fresh?.amount ?? BigInt.zero;
+    if (unavailable == state.unavailable &&
+        owed == (state.suggestedAmount ?? expected.owed) &&
+        request?.remainingAmount == priorRequest?.remainingAmount)
+      return;
+    if (!unavailable) _reviewedRequest = request;
+    _update(
+      suggestedAmount: owed,
+      overpaymentConfirmed: false,
+      needsDebtConsent: true,
+      unavailable: unavailable,
+      status: _l10n.settlementChangedError,
+    );
   }
 
   Future<void> convert(bool enabled, Pocket pocket) async {
@@ -159,7 +214,11 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   }) async {
     final useBitcoin = state.bitcoin;
     final quote = state.rate;
-    if (state.busy || state.recorded || (useBitcoin && quote == null)) {
+    if (state.busy ||
+        state.recorded ||
+        state.unavailable ||
+        state.needsDebtConsent ||
+        (useBitcoin && quote == null)) {
       return false;
     }
     final suggested = state.suggestedAmount ?? transfer.amount;
@@ -189,7 +248,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
                 transfer,
                 preview: preview,
               )
-            : expectation!.request,
+            : _reviewedRequest ?? expectation!.request,
       );
       final request = workspace
           .checkSettlement(projection, reviewed, preview: preview)
@@ -289,6 +348,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         busy: false,
         suggestedAmount: e.owed,
         overpaymentConfirmed: false,
+        needsDebtConsent: pending,
+        unavailable: pending && e.owed == BigInt.zero,
         status: _l10n.settlementChangedError,
       );
       return false;
@@ -296,6 +357,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       _update(
         busy: false,
         overpaymentConfirmed: false,
+        unavailable: pending,
         status: _l10n.settlementChangedError,
       );
       return false;

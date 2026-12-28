@@ -997,4 +997,65 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWriting => 'Registrando el reembolso…';
+
+  @override
+  String get repaymentTitle => 'Reembolso';
+
+  @override
+  String repaymentPaidTo(String amount, String name) {
+    return 'He pagado $amount a $name';
+  }
+
+  @override
+  String repaymentReceivedFrom(String amount, String name) {
+    return 'He recibido $amount de $name';
+  }
+
+  @override
+  String get repaymentAmountPaid => 'Importe pagado';
+
+  @override
+  String get repaymentAmountReceived => 'Importe recibido';
+
+  @override
+  String repaymentCurrentDebt(String amount) {
+    return 'Deuda actual: $amount';
+  }
+
+  @override
+  String get repaymentNoMoneySent =>
+      'Bagatelle registra el reembolso, no envía dinero.';
+
+  @override
+  String repaymentRemainingBeforeRecalculation(String amount) {
+    return 'Quedan $amount antes de recalcular las deudas del grupo.';
+  }
+
+  @override
+  String repaymentExcessBeforeRecalculation(String amount) {
+    return 'El importe supera este reembolso en $amount, antes de recalcular las deudas del grupo.';
+  }
+
+  @override
+  String repaymentConfirmExcess(String amount) {
+    return 'Confirmar $amount de más';
+  }
+
+  @override
+  String repaymentConfirmChangedDebt(String amount) {
+    return 'Confirmar la deuda actualizada de $amount';
+  }
+
+  @override
+  String get repaymentConfirmExcessFirst =>
+      'Confirma el exceso para continuar.';
+
+  @override
+  String get repaymentEvidence => 'Justificante de pago';
+
+  @override
+  String get repaymentRecordAction => 'Registrar el reembolso';
+
+  @override
+  String get repaymentNewDeclaration => 'Nueva declaración';
 }

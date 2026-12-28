@@ -991,4 +991,64 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWriting => 'Recording repayment…';
+
+  @override
+  String get repaymentTitle => 'Repayment';
+
+  @override
+  String repaymentPaidTo(String amount, String name) {
+    return 'I paid $amount to $name';
+  }
+
+  @override
+  String repaymentReceivedFrom(String amount, String name) {
+    return 'I received $amount from $name';
+  }
+
+  @override
+  String get repaymentAmountPaid => 'Amount paid';
+
+  @override
+  String get repaymentAmountReceived => 'Amount received';
+
+  @override
+  String repaymentCurrentDebt(String amount) {
+    return 'Current debt: $amount';
+  }
+
+  @override
+  String get repaymentNoMoneySent =>
+      'Bagatelle records repayments. It does not send money.';
+
+  @override
+  String repaymentRemainingBeforeRecalculation(String amount) {
+    return '$amount remains before the group debts are recalculated.';
+  }
+
+  @override
+  String repaymentExcessBeforeRecalculation(String amount) {
+    return 'The amount entered exceeds this repayment by $amount, before the group debts are recalculated.';
+  }
+
+  @override
+  String repaymentConfirmExcess(String amount) {
+    return 'Confirm $amount extra';
+  }
+
+  @override
+  String repaymentConfirmChangedDebt(String amount) {
+    return 'Confirm the updated debt of $amount';
+  }
+
+  @override
+  String get repaymentConfirmExcessFirst => 'Confirm the excess to continue.';
+
+  @override
+  String get repaymentEvidence => 'Payment evidence';
+
+  @override
+  String get repaymentRecordAction => 'Record repayment';
+
+  @override
+  String get repaymentNewDeclaration => 'New declaration';
 }

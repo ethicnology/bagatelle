@@ -990,4 +990,65 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWriting => 'Մարումը գրանցվում է…';
+
+  @override
+  String get repaymentTitle => 'Պարտքի մարում';
+
+  @override
+  String repaymentPaidTo(String amount, String name) {
+    return 'Ես վճարեցի $amount · ստացող՝ $name';
+  }
+
+  @override
+  String repaymentReceivedFrom(String amount, String name) {
+    return 'Ես ստացա $amount · վճարող՝ $name';
+  }
+
+  @override
+  String get repaymentAmountPaid => 'Վճարված գումար';
+
+  @override
+  String get repaymentAmountReceived => 'Ստացված գումար';
+
+  @override
+  String repaymentCurrentDebt(String amount) {
+    return 'Ընթացիկ պարտք՝ $amount';
+  }
+
+  @override
+  String get repaymentNoMoneySent =>
+      'Bagatelle-ը գրանցում է մարումը, բայց գումար չի ուղարկում։';
+
+  @override
+  String repaymentRemainingBeforeRecalculation(String amount) {
+    return 'Մինչ խմբի պարտքերի վերահաշվարկը մնում է $amount։';
+  }
+
+  @override
+  String repaymentExcessBeforeRecalculation(String amount) {
+    return 'Մուտքագրված գումարը $amount-ով գերազանցում է մարումը՝ մինչև խմբի պարտքերի վերահաշվարկը։';
+  }
+
+  @override
+  String repaymentConfirmExcess(String amount) {
+    return 'Հաստատել $amount ավել վճարումը';
+  }
+
+  @override
+  String repaymentConfirmChangedDebt(String amount) {
+    return 'Հաստատել թարմացված $amount պարտքը';
+  }
+
+  @override
+  String get repaymentConfirmExcessFirst =>
+      'Շարունակելու համար հաստատիր ավել վճարումը։';
+
+  @override
+  String get repaymentEvidence => 'Վճարման ապացույց';
+
+  @override
+  String get repaymentRecordAction => 'Գրանցել մարումը';
+
+  @override
+  String get repaymentNewDeclaration => 'Նոր հայտարարություն';
 }

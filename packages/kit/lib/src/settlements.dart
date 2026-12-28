@@ -217,6 +217,20 @@ final class KitEvidenceInput {
   final bool shareTxid;
 }
 
+typedef KitRepaymentPresentation = ({
+  String title,
+  String headline,
+  String? debt,
+  String amountLabel,
+  String help,
+  String? adjustment,
+  String? numericConsent,
+  bool consentGiven,
+  VoidCallback? confirmConsent,
+  String evidence,
+  Widget? secondaryAction,
+});
+
 class KitSettlementRecordSheet extends StatefulWidget {
   const KitSettlementRecordSheet({
     super.key,
@@ -242,6 +256,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.overpayment,
     this.overpaymentConfirmed = false,
     this.onOverpaymentConfirmedChanged,
+    this.presentation,
     String? recordLabel,
   }) : _customRecordLabel = recordLabel;
 
@@ -271,6 +286,7 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final KitAmount? overpayment;
   final bool overpaymentConfirmed;
   final ValueChanged<bool>? onOverpaymentConfirmedChanged;
+  final KitRepaymentPresentation? presentation;
   final String? _customRecordLabel;
   String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
 
@@ -297,6 +313,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
   );
 
   final _evidence = TextEditingController();
+  final _scroll = ScrollController();
   late bool _showBitcoinOptions =
       widget.amount.pocket.isSats || widget.useBitcoin;
   bool _showEvidence = false;
@@ -307,6 +324,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
   @override
   void dispose() {
     _evidence.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -371,10 +389,15 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final matchingHash = _matchingHash(_text);
     final input = _input(matchingHash);
+    final presentation = widget.presentation;
+    final unit = KitTheme.bitcoinUnitOf(context);
+    final size = MediaQuery.textScalerOf(context);
     final validation = !widget.amount.hasPositiveAmount
         ? strings.enterPositiveAmount
         : widget.overpayment != null && !widget.overpaymentConfirmed
-        ? strings.confirmOverpaymentBeforeRecording
+        ? (presentation == null
+              ? strings.confirmOverpaymentBeforeRecording
+              : widget.recordError)
         : _text.isNotEmpty && input == null
         ? strings.chooseValidEvidenceType
         : !widget.canRecord
@@ -389,269 +412,397 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               KitSheetHeader(
-                title: effectiveRecordLabel,
+                title: presentation?.title ?? effectiveRecordLabel,
                 onDismiss: widget.onDismiss,
                 onBack: widget.onBack,
               ),
+              if (presentation != null)
+                ColoredBox(
+                  color: type.colors.hairline,
+                  child: const SizedBox(height: 1),
+                ),
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(20),
-                  children: [
-                    Text(
-                      widget.transfer,
-                      style: type.style(18, weight: 700),
-                      textAlign: TextAlign.center,
-                    ),
-                    Center(
-                      child:
-                          widget.amount.pocket.isSats &&
-                              widget.onToggleBitcoinUnit != null
-                          ? KitControl(
-                              label:
-                                  KitTheme.bitcoinUnitOf(context) ==
-                                      BitcoinUnit.sats
-                                  ? strings.switchToBtc
-                                  : strings.switchToSats,
-                              onTap: widget.onToggleBitcoinUnit,
-                              child: KitFormattedAmount(
-                                amount: widget.amount,
-                                style: type.amountLarge,
-                              ),
-                            )
-                          : KitFormattedAmount(
-                              amount: widget.amount,
-                              style: type.amountLarge,
-                            ),
-                    ),
-                    if (widget.amount.pocket.isSats &&
-                        widget.onToggleBitcoinUnit != null)
-                      Center(
-                        child: KitTextControl(
-                          KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
-                              ? strings.showInBtc
-                              : strings.showInSats,
-                          size: 13,
-                          onTap: widget.onToggleBitcoinUnit,
+                child: RawScrollbar(
+                  controller: _scroll,
+                  thumbVisibility: presentation != null && size.scale(15) >= 22,
+                  thumbColor: type.colors.secondary,
+                  child: ListView(
+                    controller: _scroll,
+                    padding: EdgeInsets.all(presentation == null ? 20 : 16),
+                    children: [
+                      if (presentation case final layout?) ...[
+                        Text(
+                          layout.headline,
+                          style: type.style(21, weight: 800),
                         ),
-                      ),
-                    if (widget.amountController case final controller?)
-                      KitTextInput(
-                        controller: controller,
-                        label: strings.amountAlreadySettled,
-                        keyboardType: TextInputType.numberWithOptions(
-                          decimal:
-                              widget.amount.pocket.decimals > 0 ||
-                              (widget.amount.pocket.isSats &&
-                                  KitTheme.bitcoinUnitOf(context) ==
-                                      BitcoinUnit.btc),
-                        ),
-                        onChanged: widget.onAmountChanged,
-                      ),
-                    if (widget.remainingDue case final remaining?)
-                      Semantics(
-                        liveRegion: true,
-                        child: KitFormattedAmount(
-                          amount: remaining,
-                          prefix: strings.remainingDuePrefix,
-                          style: type.caption,
-                        ),
-                      ),
-                    if (widget.overpayment case final overpayment?) ...[
-                      const SizedBox(height: 8),
-                      Semantics(
-                        liveRegion: true,
-                        child: KitFormattedAmount(
-                          amount: overpayment,
-                          prefix: strings.overpaymentPrefix,
-                          suffix: strings.overpaymentSuffix,
+                        if (layout.debt case final debt?) ...[
+                          const SizedBox(height: 8),
+                          Text(debt, style: type.caption),
+                        ],
+                        const SizedBox(height: 14),
+                        Text(
+                          layout.amountLabel,
                           style: type.style(
-                            14,
-                            weight: 600,
-                            color: KitColors.coral,
+                            13,
+                            weight: 700,
+                            color: type.colors.secondary,
                           ),
                         ),
-                      ),
-                      KitControl(
-                        label: strings.confirmOverpayment,
-                        role: SemanticsRole.none,
-                        toggled: widget.overpaymentConfirmed,
-                        onTap:
-                            widget.busy ||
-                                widget.onOverpaymentConfirmedChanged == null
-                            ? null
-                            : () => widget.onOverpaymentConfirmedChanged!(
-                                !widget.overpaymentConfirmed,
-                              ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            KitCheckIcon(
-                              boxed: true,
-                              checked: widget.overpaymentConfirmed,
-                              color: KitColors.coral,
+                        const SizedBox(height: 6),
+                        if (widget.amountController case final controller?)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border.all(color: type.colors.hairline),
                             ),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                strings.confirmOverpayment,
-                                style: type.body,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (widget.recordStatus case final status?)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(status, style: type.body),
-                      ),
-                    KitTextControl(
-                      strings.bitcoinAndEvidenceOptions,
-                      trailing: KitChevronIcon(up: _showBitcoinOptions),
-                      toggled: _showBitcoinOptions,
-                      size: 14,
-                      onTap: () => setState(
-                        () => _showBitcoinOptions = !_showBitcoinOptions,
-                      ),
-                    ),
-                    if (_showBitcoinOptions) ...[
-                      if (widget.onUseBitcoin case final choose?)
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          children: [
-                            KitTextControl(
-                              strings.inCurrency(widget.amount.pocket.code),
-                              onTap: widget.busy ? null : () => choose(false),
-                              selected: !widget.useBitcoin,
-                            ),
-                            KitTextControl(
-                              strings.inSatsAtCurrentRate,
-                              onTap: widget.busy ? null : () => choose(true),
-                              selected: widget.useBitcoin,
-                            ),
-                          ],
-                        ),
-                      if (widget.useBitcoin)
-                        Center(
-                          child: switch (widget.nowQuote) {
-                            final quote? => KitFormattedAmount(
-                              amount: quote,
-                              suffix: ' · T_now',
-                              style: type.caption,
-                            ),
-                            null => Text(
-                              strings.fetchingCurrentRate,
-                              style: type.caption,
-                              textAlign: TextAlign.center,
-                            ),
-                          },
-                        ),
-                      KitTextControl(
-                        !_showEvidence && _text.isNotEmpty && input == null
-                            ? strings.evidenceToSpecify
-                            : strings.attachEvidence,
-                        trailing: KitChevronIcon(up: _showEvidence),
-                        toggled: _showEvidence,
-                        onTap: () =>
-                            setState(() => _showEvidence = !_showEvidence),
-                      ),
-                      if (_showEvidence) ...[
-                        KitTextInput(
-                          controller: _evidence,
-                          label: strings.evidenceOptional,
-                          onChanged: (_) {
-                            setState(() {
-                              _hexChoice = null;
-                              _shareTxid = false;
-                            });
-                            _changed();
-                          },
-                        ),
-                        if (matchingHash != null)
-                          Semantics(
-                            liveRegion: true,
                             child: Row(
-                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    strings.preimageVerified,
-                                    style: type.caption.copyWith(
-                                      color: type.colors.proven,
-                                    ),
+                                Expanded(
+                                  child: KitTextInput(
+                                    controller: controller,
+                                    label: layout.amountLabel,
+                                    height: size.scale(22) > 33 ? 68 : 56,
+                                    textStyle: type.style(23, weight: 800),
+                                    keyboardType:
+                                        TextInputType.numberWithOptions(
+                                          decimal:
+                                              widget.amount.pocket.decimals >
+                                                  0 ||
+                                              (widget.amount.pocket.isSats &&
+                                                  unit == BitcoinUnit.btc),
+                                        ),
+                                    onChanged: widget.onAmountChanged,
                                   ),
                                 ),
-                                const SizedBox(width: 4),
-                                KitCheckIcon(color: type.colors.proven),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  child: Text(
+                                    widget.amount.displayUnitFor(unit),
+                                    style: type.style(14, weight: 800),
+                                  ),
+                                ),
                               ],
                             ),
-                          )
-                        else if (_hex.hasMatch(_text)) ...[
-                          Wrap(
-                            spacing: 12,
-                            children: [
-                              _choice(_HexEvidence.preimage, strings.preimage),
-                              _choice(
-                                _HexEvidence.paymentHash,
-                                strings.paymentHash,
-                              ),
-                              _choice(_HexEvidence.txid, strings.txid),
-                            ],
                           ),
-                          if (_hexChoice == _HexEvidence.preimage)
-                            Text(
-                              strings.enterInvoiceOrHashThenPreimage,
+                        const SizedBox(height: 12),
+                        Text(layout.help, style: type.caption),
+                        if (layout.adjustment case final adjustment?) ...[
+                          const SizedBox(height: 12),
+                          Text(adjustment, style: type.style(15, weight: 700)),
+                        ],
+                        if (layout.numericConsent case final consent?) ...[
+                          const SizedBox(height: 12),
+                          KitTextControl(
+                            consent,
+                            secondary: true,
+                            toggled: layout.consentGiven,
+                            onTap: widget.busy ? null : layout.confirmConsent,
+                          ),
+                        ],
+                      ] else ...[
+                        Text(
+                          widget.transfer,
+                          style: type.style(18, weight: 700),
+                          textAlign: TextAlign.center,
+                        ),
+                        Center(
+                          child:
+                              widget.amount.pocket.isSats &&
+                                  widget.onToggleBitcoinUnit != null
+                              ? KitControl(
+                                  label:
+                                      KitTheme.bitcoinUnitOf(context) ==
+                                          BitcoinUnit.sats
+                                      ? strings.switchToBtc
+                                      : strings.switchToSats,
+                                  onTap: widget.onToggleBitcoinUnit,
+                                  child: KitFormattedAmount(
+                                    amount: widget.amount,
+                                    style: type.amountLarge,
+                                  ),
+                                )
+                              : KitFormattedAmount(
+                                  amount: widget.amount,
+                                  style: type.amountLarge,
+                                ),
+                        ),
+                        if (widget.amount.pocket.isSats &&
+                            widget.onToggleBitcoinUnit != null)
+                          Center(
+                            child: KitTextControl(
+                              KitTheme.bitcoinUnitOf(context) ==
+                                      BitcoinUnit.sats
+                                  ? strings.showInBtc
+                                  : strings.showInSats,
+                              size: 13,
+                              onTap: widget.onToggleBitcoinUnit,
+                            ),
+                          ),
+                        if (widget.amountController case final controller?)
+                          KitTextInput(
+                            controller: controller,
+                            label: strings.amountAlreadySettled,
+                            keyboardType: TextInputType.numberWithOptions(
+                              decimal:
+                                  widget.amount.pocket.decimals > 0 ||
+                                  (widget.amount.pocket.isSats &&
+                                      KitTheme.bitcoinUnitOf(context) ==
+                                          BitcoinUnit.btc),
+                            ),
+                            onChanged: widget.onAmountChanged,
+                          ),
+                        if (widget.remainingDue case final remaining?)
+                          Semantics(
+                            liveRegion: true,
+                            child: KitFormattedAmount(
+                              amount: remaining,
+                              prefix: strings.remainingDuePrefix,
                               style: type.caption,
                             ),
-                        ],
-                        if (input?.kind == KitEvidenceKind.onChainReference)
+                          ),
+                        if (widget.overpayment case final overpayment?) ...[
+                          const SizedBox(height: 8),
+                          Semantics(
+                            liveRegion: true,
+                            child: KitFormattedAmount(
+                              amount: overpayment,
+                              prefix: strings.overpaymentPrefix,
+                              suffix: strings.overpaymentSuffix,
+                              style: type.style(
+                                14,
+                                weight: 600,
+                                color: KitColors.coral,
+                              ),
+                            ),
+                          ),
                           KitControl(
-                            label: strings.shareTxidWithGroup,
+                            label: strings.confirmOverpayment,
                             role: SemanticsRole.none,
-                            toggled: _shareTxid,
-                            onTap: () {
-                              setState(() => _shareTxid = !_shareTxid);
-                              _changed();
-                            },
+                            toggled: widget.overpaymentConfirmed,
+                            onTap:
+                                widget.busy ||
+                                    widget.onOverpaymentConfirmedChanged == null
+                                ? null
+                                : () => widget.onOverpaymentConfirmedChanged!(
+                                    !widget.overpaymentConfirmed,
+                                  ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                KitCheckIcon(boxed: true, checked: _shareTxid),
+                                KitCheckIcon(
+                                  boxed: true,
+                                  checked: widget.overpaymentConfirmed,
+                                  color: KitColors.coral,
+                                ),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    strings.shareTxidWithGroup,
+                                    strings.confirmOverpayment,
                                     style: type.body,
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                        ],
+                      ],
+                      if (widget.onToggleBitcoinUnit case final toggle?
+                          when presentation != null)
+                        KitTextControl(
+                          unit == BitcoinUnit.sats
+                              ? strings.showInBtc
+                              : strings.showInSats,
+                          onTap: toggle,
+                        ),
+                      if (widget.recordStatus case final status?)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(status, style: type.body),
+                        ),
+                      if (presentation != null) const SizedBox(height: 12),
+                      KitTextControl(
+                        presentation?.evidence ??
+                            strings.bitcoinAndEvidenceOptions,
+                        trailing: KitChevronIcon(up: _showBitcoinOptions),
+                        toggled: _showBitcoinOptions,
+                        size: 14,
+                        alignment: presentation == null
+                            ? Alignment.center
+                            : Alignment.centerLeft,
+                        trailingAtEnd: presentation != null,
+                        onTap: () => setState(
+                          () => _showBitcoinOptions = !_showBitcoinOptions,
+                        ),
+                      ),
+                      if (_showBitcoinOptions) ...[
+                        if (widget.onUseBitcoin case final choose?)
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              KitTextControl(
+                                strings.inCurrency(widget.amount.pocket.code),
+                                onTap: widget.busy ? null : () => choose(false),
+                                selected: !widget.useBitcoin,
+                              ),
+                              KitTextControl(
+                                strings.inSatsAtCurrentRate,
+                                onTap: widget.busy ? null : () => choose(true),
+                                selected: widget.useBitcoin,
+                              ),
+                            ],
+                          ),
+                        if (widget.useBitcoin)
+                          Center(
+                            child: switch (widget.nowQuote) {
+                              final quote? => KitFormattedAmount(
+                                amount: quote,
+                                suffix: ' · T_now',
+                                style: type.caption,
+                              ),
+                              null => Text(
+                                strings.fetchingCurrentRate,
+                                style: type.caption,
+                                textAlign: TextAlign.center,
+                              ),
+                            },
+                          ),
+                        KitTextControl(
+                          !_showEvidence && _text.isNotEmpty && input == null
+                              ? strings.evidenceToSpecify
+                              : strings.attachEvidence,
+                          trailing: KitChevronIcon(up: _showEvidence),
+                          toggled: _showEvidence,
+                          onTap: () =>
+                              setState(() => _showEvidence = !_showEvidence),
+                        ),
+                        if (_showEvidence) ...[
+                          KitTextInput(
+                            controller: _evidence,
+                            label: strings.evidenceOptional,
+                            onChanged: (_) {
+                              setState(() {
+                                _hexChoice = null;
+                                _shareTxid = false;
+                              });
+                              _changed();
+                            },
+                          ),
+                          if (matchingHash != null)
+                            Semantics(
+                              liveRegion: true,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      strings.preimageVerified,
+                                      style: type.caption.copyWith(
+                                        color: type.colors.proven,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  KitCheckIcon(color: type.colors.proven),
+                                ],
+                              ),
+                            )
+                          else if (_hex.hasMatch(_text)) ...[
+                            Wrap(
+                              spacing: 12,
+                              children: [
+                                _choice(
+                                  _HexEvidence.preimage,
+                                  strings.preimage,
+                                ),
+                                _choice(
+                                  _HexEvidence.paymentHash,
+                                  strings.paymentHash,
+                                ),
+                                _choice(_HexEvidence.txid, strings.txid),
+                              ],
+                            ),
+                            if (_hexChoice == _HexEvidence.preimage)
+                              Text(
+                                strings.enterInvoiceOrHashThenPreimage,
+                                style: type.caption,
+                              ),
+                          ],
+                          if (input?.kind == KitEvidenceKind.onChainReference)
+                            KitControl(
+                              label: strings.shareTxidWithGroup,
+                              role: SemanticsRole.none,
+                              toggled: _shareTxid,
+                              onTap: () {
+                                setState(() => _shareTxid = !_shareTxid);
+                                _changed();
+                              },
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  KitCheckIcon(
+                                    boxed: true,
+                                    checked: _shareTxid,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      strings.shareTxidWithGroup,
+                                      style: type.body,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ],
+                      if (presentation?.secondaryAction case final action?) ...[
+                        const SizedBox(height: 12),
+                        ColoredBox(
+                          color: type.colors.hairline,
+                          child: const SizedBox(height: 1),
+                        ),
+                        const SizedBox(height: 12),
+                        action,
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
+              if (presentation != null)
+                ColoredBox(
+                  color: type.colors.hairline,
+                  child: const SizedBox(height: 1),
+                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                padding: presentation == null
+                    ? const EdgeInsets.fromLTRB(20, 0, 20, 12)
+                    : const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_triedRecord && validation != null && !widget.busy)
-                      Semantics(liveRegion: true, child: Text(validation)),
+                    if ((presentation != null || _triedRecord) &&
+                        validation != null &&
+                        !widget.busy) ...[
+                      Text(validation, style: type.caption),
+                      if (presentation != null) const SizedBox(height: 8),
+                    ],
                     KitTextControl(
                       effectiveRecordLabel,
-                      primary: true,
+                      primary: presentation == null || validation == null,
+                      secondary: presentation != null && validation != null,
                       busy: widget.busy,
-                      onTap: () {
-                        if (validation != null) {
-                          setState(() => _triedRecord = true);
-                          return;
-                        }
-                        if (_triedRecord) setState(() => _triedRecord = false);
-                        widget.onRecord(input);
-                      },
+                      onTap: presentation != null && validation != null
+                          ? null
+                          : () {
+                              if (validation != null) {
+                                setState(() => _triedRecord = true);
+                                return;
+                              }
+                              if (_triedRecord)
+                                setState(() => _triedRecord = false);
+                              widget.onRecord(input);
+                            },
                     ),
                   ],
                 ),

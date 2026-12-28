@@ -535,6 +535,8 @@ class KitTextInput extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.outlined = false,
+    this.height = 48,
+    this.textStyle,
   });
 
   final TextEditingController controller;
@@ -546,6 +548,8 @@ class KitTextInput extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool outlined;
+  final double height;
+  final TextStyle? textStyle;
 
   @override
   State<KitTextInput> createState() => _KitTextInputState();
@@ -593,7 +597,7 @@ class _KitTextInputState extends State<KitTextInput> {
     return Semantics(
       label: widget.label,
       child: SizedBox(
-        height: 48,
+        height: widget.height,
         child: DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
@@ -640,7 +644,7 @@ class _KitTextInputState extends State<KitTextInput> {
                     controller: widget.controller,
                     focusNode: _focus,
                     autofocus: widget.autofocus,
-                    style: type.style(15),
+                    style: widget.textStyle ?? type.style(15),
                     cursorColor: type.colors.ink,
                     keyboardType: widget.keyboardType,
                     onChanged: widget.onChanged,

@@ -1570,8 +1570,8 @@ void main() {
       final recordSheet = find.byType(KitSettlementRecordSheet);
       Finder recordAction(String label) =>
           find.descendant(of: recordSheet, matching: find.text(label));
-      expect(recordAction("J'ai reçu"), findsWidgets);
-      expect(recordAction("J'ai payé"), findsNothing);
+      expect(find.textContaining('J’ai reçu 12,00'), findsOneWidget);
+      expect(find.textContaining('J’ai versé'), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       final counterparty = (await tester.runAsync(() async {
@@ -1600,9 +1600,9 @@ void main() {
       await _tap(tester, find.text('Soldes'));
       await _tap(tester, find.text('Tu dois à Alex'));
       await _tap(tester, fiatAction('Détails / Bitcoin'));
-      expect(recordAction("J'ai payé"), findsWidgets);
-      expect(recordAction("J'ai reçu"), findsNothing);
-      await _tap(tester, find.textContaining('Options Bitcoin & Preuve'));
+      expect(find.textContaining('J’ai versé 12,00'), findsOneWidget);
+      expect(find.textContaining('J’ai reçu'), findsNothing);
+      await _tap(tester, find.text('Justificatif de paiement'));
       await _tap(tester, find.text('Joindre une preuve'));
       final preimage = Uint8List.fromList(List.filled(32, 23));
       final proof = find.byType(EditableText).last;
@@ -1614,7 +1614,11 @@ void main() {
       await tester.enterText(proof, encodeLowerHex(preimage));
       await _awaitWidget(tester, find.text('Préimage vérifiée'));
       await _awaitWidget(tester, find.text('Préimage conforme à la facture'));
-      await _tap(tester, recordAction("J'ai payé").last, settle: false);
+      await _tap(
+        tester,
+        recordAction('Enregistrer le remboursement'),
+        settle: false,
+      );
       await _awaitDismissal(tester, recordSheet);
       await _awaitWidget(tester, find.text('Pas encore compté'));
       expect((await counterparty.ledger.project(group)).settlements, isEmpty);

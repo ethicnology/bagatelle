@@ -288,5 +288,20 @@
   "pendingRepaymentUndo": "Չեղարկել գրանցումը",
   "pendingRepaymentFinishFirst": "Նախ ստուգիր կամ չեղարկիր նախորդ մարումը։",
   "pendingRepaymentReview": "Ստուգել մարումը",
-  "pendingRepaymentWriting": "Մարումը գրանցվում է…"
+  "pendingRepaymentWriting": "Մարումը գրանցվում է…",
+  "repaymentTitle": "Պարտքի մարում",
+  "repaymentPaidTo": "Ես վճարեցի {amount} · ստացող՝ {name}",
+  "repaymentReceivedFrom": "Ես ստացա {amount} · վճարող՝ {name}",
+  "repaymentAmountPaid": "Վճարված գումար",
+  "repaymentAmountReceived": "Ստացված գումար",
+  "repaymentCurrentDebt": "Ընթացիկ պարտք՝ {amount}",
+  "repaymentNoMoneySent": "Bagatelle-ը գրանցում է մարումը, բայց գումար չի ուղարկում։",
+  "repaymentRemainingBeforeRecalculation": "Մինչ խմբի պարտքերի վերահաշվարկը մնում է {amount}։",
+  "repaymentExcessBeforeRecalculation": "Մուտքագրված գումարը {amount}-ով գերազանցում է մարումը՝ մինչև խմբի պարտքերի վերահաշվարկը։",
+  "repaymentConfirmExcess": "Հաստատել {amount} ավել վճարումը",
+  "repaymentConfirmChangedDebt": "Հաստատել թարմացված {amount} պարտքը",
+  "repaymentConfirmExcessFirst": "Շարունակելու համար հաստատիր ավել վճարումը։",
+  "repaymentEvidence": "Վճարման ապացույց",
+  "repaymentRecordAction": "Գրանցել մարումը",
+  "repaymentNewDeclaration": "Նոր հայտարարություն"
 }

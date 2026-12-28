@@ -1839,6 +1839,96 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Recording repayment…'**
   String get pendingRepaymentWriting;
+
+  /// No description provided for @repaymentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayment'**
+  String get repaymentTitle;
+
+  /// No description provided for @repaymentPaidTo.
+  ///
+  /// In en, this message translates to:
+  /// **'I paid {amount} to {name}'**
+  String repaymentPaidTo(String amount, String name);
+
+  /// No description provided for @repaymentReceivedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'I received {amount} from {name}'**
+  String repaymentReceivedFrom(String amount, String name);
+
+  /// No description provided for @repaymentAmountPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount paid'**
+  String get repaymentAmountPaid;
+
+  /// No description provided for @repaymentAmountReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount received'**
+  String get repaymentAmountReceived;
+
+  /// No description provided for @repaymentCurrentDebt.
+  ///
+  /// In en, this message translates to:
+  /// **'Current debt: {amount}'**
+  String repaymentCurrentDebt(String amount);
+
+  /// No description provided for @repaymentNoMoneySent.
+  ///
+  /// In en, this message translates to:
+  /// **'Bagatelle records repayments. It does not send money.'**
+  String get repaymentNoMoneySent;
+
+  /// No description provided for @repaymentRemainingBeforeRecalculation.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} remains before the group debts are recalculated.'**
+  String repaymentRemainingBeforeRecalculation(String amount);
+
+  /// No description provided for @repaymentExcessBeforeRecalculation.
+  ///
+  /// In en, this message translates to:
+  /// **'The amount entered exceeds this repayment by {amount}, before the group debts are recalculated.'**
+  String repaymentExcessBeforeRecalculation(String amount);
+
+  /// No description provided for @repaymentConfirmExcess.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm {amount} extra'**
+  String repaymentConfirmExcess(String amount);
+
+  /// No description provided for @repaymentConfirmChangedDebt.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the updated debt of {amount}'**
+  String repaymentConfirmChangedDebt(String amount);
+
+  /// No description provided for @repaymentConfirmExcessFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the excess to continue.'**
+  String get repaymentConfirmExcessFirst;
+
+  /// No description provided for @repaymentEvidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment evidence'**
+  String get repaymentEvidence;
+
+  /// No description provided for @repaymentRecordAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Record repayment'**
+  String get repaymentRecordAction;
+
+  /// No description provided for @repaymentNewDeclaration.
+  ///
+  /// In en, this message translates to:
+  /// **'New declaration'**
+  String get repaymentNewDeclaration;
 }
 
 class _BagatelleLocalizationsDelegate

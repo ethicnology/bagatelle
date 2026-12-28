@@ -288,5 +288,20 @@
   "pendingRepaymentUndo": "Отменить запись",
   "pendingRepaymentFinishFirst": "Сначала проверь или отмени предыдущий платёж.",
   "pendingRepaymentReview": "Проверить платёж",
-  "pendingRepaymentWriting": "Записываем платёж…"
+  "pendingRepaymentWriting": "Записываем платёж…",
+  "repaymentTitle": "Погашение долга",
+  "repaymentPaidTo": "Оплачено мной: {amount} · получатель: {name}",
+  "repaymentReceivedFrom": "Получено мной: {amount} · плательщик: {name}",
+  "repaymentAmountPaid": "Уплаченная сумма",
+  "repaymentAmountReceived": "Полученная сумма",
+  "repaymentCurrentDebt": "Текущий долг: {amount}",
+  "repaymentNoMoneySent": "Bagatelle записывает платёж, но не переводит деньги.",
+  "repaymentRemainingBeforeRecalculation": "Остаток до пересчёта долгов группы: {amount}.",
+  "repaymentExcessBeforeRecalculation": "Сумма превышает этот платёж на {amount} до пересчёта долгов группы.",
+  "repaymentConfirmExcess": "Подтвердить переплату {amount}",
+  "repaymentConfirmChangedDebt": "Подтвердить обновлённый долг {amount}",
+  "repaymentConfirmExcessFirst": "Подтверди переплату, чтобы продолжить.",
+  "repaymentEvidence": "Подтверждение платежа",
+  "repaymentRecordAction": "Записать платёж",
+  "repaymentNewDeclaration": "Новое заявление"
 }

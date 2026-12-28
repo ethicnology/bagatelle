@@ -288,5 +288,20 @@
   "pendingRepaymentUndo": "Annuler l’enregistrement",
   "pendingRepaymentFinishFirst": "Vérifie ou annule d’abord le remboursement précédent.",
   "pendingRepaymentReview": "Vérifier le remboursement",
-  "pendingRepaymentWriting": "Enregistrement du remboursement…"
+  "pendingRepaymentWriting": "Enregistrement du remboursement…",
+  "repaymentTitle": "Remboursement",
+  "repaymentPaidTo": "J’ai versé {amount} à {name}",
+  "repaymentReceivedFrom": "J’ai reçu {amount} de {name}",
+  "repaymentAmountPaid": "Montant versé",
+  "repaymentAmountReceived": "Montant reçu",
+  "repaymentCurrentDebt": "Dette actuelle : {amount}",
+  "repaymentNoMoneySent": "Bagatelle enregistre le remboursement, l’app n’envoie pas d’argent.",
+  "repaymentRemainingBeforeRecalculation": "Il reste {amount} avant recalcul des dettes du groupe.",
+  "repaymentExcessBeforeRecalculation": "Le montant saisi dépasse ce remboursement de {amount}, avant recalcul des dettes du groupe.",
+  "repaymentConfirmExcess": "Confirmer {amount} de trop",
+  "repaymentConfirmChangedDebt": "Confirmer la dette actualisée de {amount}",
+  "repaymentConfirmExcessFirst": "Confirme l’excédent pour continuer.",
+  "repaymentEvidence": "Justificatif de paiement",
+  "repaymentRecordAction": "Enregistrer le remboursement",
+  "repaymentNewDeclaration": "Nouvelle déclaration"
 }

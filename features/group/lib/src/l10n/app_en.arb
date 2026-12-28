@@ -1273,5 +1273,75 @@
   "pendingRepaymentUndo": "Undo recording",
   "pendingRepaymentFinishFirst": "Review or undo the previous repayment first.",
   "pendingRepaymentReview": "Review repayment",
-  "pendingRepaymentWriting": "Recording repayment…"
+  "pendingRepaymentWriting": "Recording repayment…",
+  "repaymentTitle": "Repayment",
+  "repaymentPaidTo": "I paid {amount} to {name}",
+  "@repaymentPaidTo": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentReceivedFrom": "I received {amount} from {name}",
+  "@repaymentReceivedFrom": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentAmountPaid": "Amount paid",
+  "repaymentAmountReceived": "Amount received",
+  "repaymentCurrentDebt": "Current debt: {amount}",
+  "@repaymentCurrentDebt": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentNoMoneySent": "Bagatelle records repayments. It does not send money.",
+  "repaymentRemainingBeforeRecalculation": "{amount} remains before the group debts are recalculated.",
+  "@repaymentRemainingBeforeRecalculation": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentExcessBeforeRecalculation": "The amount entered exceeds this repayment by {amount}, before the group debts are recalculated.",
+  "@repaymentExcessBeforeRecalculation": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentConfirmExcess": "Confirm {amount} extra",
+  "@repaymentConfirmExcess": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentConfirmChangedDebt": "Confirm the updated debt of {amount}",
+  "@repaymentConfirmChangedDebt": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentConfirmExcessFirst": "Confirm the excess to continue.",
+  "repaymentEvidence": "Payment evidence",
+  "repaymentRecordAction": "Record repayment",
+  "repaymentNewDeclaration": "New declaration"
 }

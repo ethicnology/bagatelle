@@ -1006,4 +1006,65 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWriting => 'Записываем платёж…';
+
+  @override
+  String get repaymentTitle => 'Погашение долга';
+
+  @override
+  String repaymentPaidTo(String amount, String name) {
+    return 'Оплачено мной: $amount · получатель: $name';
+  }
+
+  @override
+  String repaymentReceivedFrom(String amount, String name) {
+    return 'Получено мной: $amount · плательщик: $name';
+  }
+
+  @override
+  String get repaymentAmountPaid => 'Уплаченная сумма';
+
+  @override
+  String get repaymentAmountReceived => 'Полученная сумма';
+
+  @override
+  String repaymentCurrentDebt(String amount) {
+    return 'Текущий долг: $amount';
+  }
+
+  @override
+  String get repaymentNoMoneySent =>
+      'Bagatelle записывает платёж, но не переводит деньги.';
+
+  @override
+  String repaymentRemainingBeforeRecalculation(String amount) {
+    return 'Остаток до пересчёта долгов группы: $amount.';
+  }
+
+  @override
+  String repaymentExcessBeforeRecalculation(String amount) {
+    return 'Сумма превышает этот платёж на $amount до пересчёта долгов группы.';
+  }
+
+  @override
+  String repaymentConfirmExcess(String amount) {
+    return 'Подтвердить переплату $amount';
+  }
+
+  @override
+  String repaymentConfirmChangedDebt(String amount) {
+    return 'Подтвердить обновлённый долг $amount';
+  }
+
+  @override
+  String get repaymentConfirmExcessFirst =>
+      'Подтверди переплату, чтобы продолжить.';
+
+  @override
+  String get repaymentEvidence => 'Подтверждение платежа';
+
+  @override
+  String get repaymentRecordAction => 'Записать платёж';
+
+  @override
+  String get repaymentNewDeclaration => 'Новое заявление';
 }
