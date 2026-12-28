@@ -247,7 +247,9 @@ void main() {
       expect(await publication, PublishResult.advertised);
       expect(await pending(), laterIds);
 
-      expect(await queuedPublication, PublishResult.deferred);
+      // The clock advanced during the refusal window, so this new snapshot
+      // can publish immediately, but both relays still refuse its manifest.
+      expect(await queuedPublication, PublishResult.noRelayAccepted);
       expect(await pending(), laterIds);
       now++;
       first.accept = (_) => true;
