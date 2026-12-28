@@ -366,6 +366,24 @@ final class PendingRepaymentOwner {
     await _preparation;
     await flush();
     if (_active?.status == PendingRepaymentStatus.uncertain) await _flush();
+    const retryBudget = Duration(seconds: 1);
+    final elapsed = Stopwatch()..start();
+    for (final entry in _failedReferences.entries.toList()) {
+      final (group, id) = entry.key;
+      if (_retryingReferences.contains(group)) continue;
+      final remaining = retryBudget - elapsed.elapsed;
+      if (remaining <= Duration.zero) break;
+      try {
+        await _workspace
+            .storePrivateReference(group, id, entry.value)
+            .timeout(remaining);
+        _failedReferences.remove(entry.key);
+      } on TimeoutException {
+        break;
+      } on Object {
+        // No second shutdown attempt and no logging of private material.
+      }
+    }
   }
 
   Future<void> _close() async {

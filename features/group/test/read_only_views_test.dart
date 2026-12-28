@@ -266,11 +266,15 @@ class _DurableFixtureSecrets extends SecretsStore {
 
 final class _PrivateReferenceFailures extends _DurableFixtureSecrets {
   int attempts = 0;
+  Completer<void>? blockRetry;
 
   @override
   Future<void> write(String key, Uint8List value) async {
-    if (key.contains('/ref/') && ++attempts <= 2) {
-      throw StateError('Private reference store unavailable');
+    if (key.contains('/ref/')) {
+      if (++attempts <= 2) {
+        throw StateError('Private reference store unavailable');
+      }
+      if (blockRetry case final blocked?) return blocked.future;
     }
     await super.write(key, value);
   }
@@ -451,6 +455,60 @@ void main() {
           ..addFont(rootBundle.load('packages/kit/assets/fonts/GolosText.ttf')))
         .load();
   });
+
+  for (final stalled in [false, true]) {
+    test(
+      'orderly shutdown retries a counted private reference once (stalled: $stalled)',
+      () async {
+        final secrets = _PrivateReferenceFailures()
+          ..blockRetry = stalled ? Completer<void>() : null;
+        final trip = _Trip(store: secrets);
+        final workspace = trip.workspace;
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        final projection = await workspace.project(trip.group);
+        final cubit = SettlementCubit(workspace, trip.group);
+        addTearDown(() async {
+          await cubit.close();
+          if (secrets.blockRetry case final gate? when !gate.isCompleted) {
+            gate.complete();
+          }
+          await workspace.ledger.close();
+          await workspace.syncStore.close();
+          secrets.close();
+        });
+        expect(
+          await cubit.record(
+            workspace.transfers(projection, _fiat).single,
+            BigInt.from(1200),
+            KitEvidenceInput(
+              kind: KitEvidenceKind.onChainReference,
+              text: 'ab' * 32,
+            ),
+            pending: true,
+          ),
+          isTrue,
+        );
+        expect(await workspace.pendingRepayment.flush(), isTrue);
+        expect(secrets.attempts, 2);
+        final rows = await workspace.ledger.readOps(trip.group);
+        final op = rows
+            .singleWhere((row) => row.op.payload is SettlementRecorded)
+            .op;
+        await workspace.dispose().timeout(const Duration(seconds: 3));
+        expect(secrets.attempts, 3);
+        expect(
+          await workspace.privateReference(trip.group, op.opId),
+          stalled ? isNull : 'ab' * 32,
+        );
+        expect(
+          (await workspace.ledger.readOps(trip.group))
+              .map((row) => row.op.opId),
+          rows.map((row) => row.op.opId),
+        );
+      },
+    );
+  }
 
   testWidgets(
     'a private reference failure survives group switching and retries without appending',
