@@ -446,25 +446,29 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     _update(busy: false, warning: warning);
   }
 
-  Future<void> confirm(ProjectedSettlement item) async => workspace.append(
-    group,
-    SettlementConfirmed(
-      settlementOpId: item.op.opId,
-      acceptedEvidenceOpId: item.contestReasonCode != null
-          ? item.evidenceSourceOpId
-          : null,
-    ),
-  );
+  Future<void> confirm(ProjectedSettlement item, {MemberId? actor}) =>
+      workspace.applySettlementAction(
+        group,
+        item,
+        SettlementAction.confirm,
+        expectedActor: actor,
+      );
 
-  Future<void> contest(ProjectedSettlement item) async => workspace.append(
-    group,
-    SettlementContested(settlementOpId: item.op.opId, reasonCode: 'disputed'),
-  );
+  Future<void> contest(ProjectedSettlement item, {MemberId? actor}) =>
+      workspace.applySettlementAction(
+        group,
+        item,
+        SettlementAction.contest,
+        expectedActor: actor,
+      );
 
-  Future<void> withdraw(ProjectedSettlement item) async => workspace.append(
-    group,
-    SettlementWithdrawn(settlementOpId: item.op.opId),
-  );
+  Future<void> withdraw(ProjectedSettlement item, {MemberId? actor}) =>
+      workspace.applySettlementAction(
+        group,
+        item,
+        SettlementAction.withdraw,
+        expectedActor: actor,
+      );
 }
 
 WireLightningEvidence lightning(

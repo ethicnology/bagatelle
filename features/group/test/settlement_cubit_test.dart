@@ -55,6 +55,92 @@ final class _PausedRepaymentPreparation extends _FailingReferenceStore {
 }
 
 void main() {
+  for (final action in ['confirm', 'contest', 'withdraw']) {
+    test('a peer merge under the writer lock makes $action stale', () async {
+      Completer<void>? mergeEntered;
+      Completer<void>? originRecorded;
+      final release = Completer<void>();
+      final local = _openWorkspace(
+        syncStore: SyncStore.memory(
+          persist: (_) async {
+            if (originRecorded case final done? when !done.isCompleted)
+              done.complete();
+          },
+        ),
+        ledger: MemoryLedgerStore(
+          persist: (_) async {
+            if (mergeEntered case final done? when !done.isCompleted) {
+              done.complete();
+              await release.future;
+            }
+          },
+        ),
+      );
+      final peer = _openWorkspace();
+      final group = await _newGroup(local);
+      final transfer = await _owe(local, group, Pocket.sats, BigInt.from(500));
+      await peer.join((await local.inviteLink(group)).fragment);
+      await peer.claim(group, transfer.debtorId);
+      Future<void> sync(GroupWorkspace source, GroupWorkspace target) async =>
+          target.ledger.merge(
+            (await source.ledger.readOps(group)).map((row) => row.entry),
+          );
+      await sync(local, peer);
+      await sync(peer, local);
+      final author = action == 'withdraw' ? local : peer;
+      final declaration = await author.append(
+        group,
+        SettlementRecorded(
+          settlementId: 'a' * 32,
+          payerId: transfer.debtorId,
+          payeeId: transfer.creditorId,
+          pocket: Pocket.sats,
+          amountDischarged: BigInt.from(100),
+        ),
+      );
+      await sync(author, identical(author, local) ? peer : local);
+      final snapshot = (await local.project(group))
+          .settlements[declaration.opId]!;
+      final remote = await peer.append(
+        group,
+        action == 'withdraw'
+            ? SettlementConfirmed(settlementOpId: declaration.opId)
+            : SettlementWithdrawn(settlementOpId: declaration.opId),
+      );
+      final cubit = SettlementCubit(local, group);
+      addTearDown(cubit.close);
+      mergeEntered = Completer<void>();
+      final merge = sync(peer, local);
+      await mergeEntered.future;
+      originRecorded = Completer<void>();
+      final writing = switch (action) {
+        'confirm' => cubit.confirm(snapshot),
+        'contest' => cubit.contest(snapshot),
+        _ => cubit.withdraw(snapshot),
+      };
+      final rejected = expectLater(
+        writing,
+        throwsA(isA<SettlementRequestChanged>()),
+      );
+      try {
+        await originRecorded.future.timeout(const Duration(seconds: 3));
+      } finally {
+        release.complete();
+      }
+      await merge;
+      await rejected;
+      final events = (await local.ledger.readOps(group))
+          .map((row) => row.op)
+          .where(
+            (op) =>
+                op.payload is SettlementConfirmed ||
+                op.payload is SettlementContested ||
+                op.payload is SettlementWithdrawn,
+          );
+      expect(events.map((op) => op.opId), [remote.opId]);
+    });
+  }
+
   test(
     'a dispute confirmation names the alias supplying the displayed proof',
     () async {
@@ -350,7 +436,10 @@ void main() {
     var view = await checkDebt(5950);
     final canonical = view.settlements.values.single;
     await receiver.confirm(canonical);
-    await receiver.confirm(canonical);
+    await expectLater(
+      receiver.confirm(canonical),
+      throwsA(isA<SettlementRequestChanged>()),
+    );
     view = await checkDebt(5950);
     expect(
       view.settlements.values.single.verificationStatus,
@@ -360,13 +449,19 @@ void main() {
     final second = await declare(1000);
     await checkDebt(4950);
     await receiver.contest(second);
-    await receiver.contest(second);
+    await expectLater(
+      receiver.contest(second),
+      throwsA(isA<SettlementRequestChanged>()),
+    );
     view = await checkDebt(5950);
     final contested = view.settlements[second.op.opId]!;
     expect(contested.verificationStatus, VerificationStatus.contested);
     expect(contested.isPosted, isFalse);
     await receiver.confirm(contested);
-    await receiver.confirm(contested);
+    await expectLater(
+      receiver.confirm(contested),
+      throwsA(isA<SettlementRequestChanged>()),
+    );
     view = await checkDebt(4950);
     expect(
       view.settlements[second.op.opId]!.verificationStatus,
@@ -376,11 +471,15 @@ void main() {
     final third = await declare(500, proof: false);
     await checkDebt(4450);
     await receiver.contest(third);
-    await checkDebt(4950);
+    view = await checkDebt(4950);
     final sender = SettlementCubit(debtor, group);
     addTearDown(sender.close);
-    await sender.withdraw(third);
-    await sender.withdraw(third);
+    final disputedThird = view.settlements[third.op.opId]!;
+    await sender.withdraw(disputedThird);
+    await expectLater(
+      sender.withdraw(disputedThird),
+      throwsA(isA<SettlementRequestChanged>()),
+    );
     await sync(debtor, creditor);
     view = await checkDebt(4950);
     expect(view.settlements[third.op.opId]!.isPosted, isFalse);

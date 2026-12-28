@@ -945,6 +945,29 @@ final class GroupWorkspace {
     );
   });
 
+  Future<void> applySettlementAction(
+    GroupId group,
+    ProjectedSettlement target,
+    SettlementAction action, {
+    MemberId? expectedActor,
+  }) => _serial(() async {
+    final projection = await project(group);
+    final actor = await boundMember(group, projection);
+    if (actor == null || (expectedActor != null && actor != expectedActor)) {
+      throw const SettlementRequestChanged();
+    }
+    final expected = _SettlementActionExpectation(target, actor, action);
+    final author = projection.members[actor]!.authorXOnlyPubkeyHex!;
+    expected.validate(projection, author);
+    await _append(
+      group,
+      expected.payload,
+      member: actor,
+      projection: projection,
+      settlementAction: expected,
+    );
+  });
+
   void _checkExpenseEdit(GroupProjection latest, ExpenseUpdated edit) {
     final expense = latest.expenses
         .where((item) => item.rootOpId == edit.targetExpenseOpId)
@@ -967,6 +990,7 @@ final class GroupWorkspace {
     Uint8List? signingKey,
     CoarseHlc? clockOverride,
     SettlementExpectation? settlementExpectation,
+    _SettlementActionExpectation? settlementAction,
     bool notify = true,
   }) async {
     final key = signingKey ?? await _author(group, member);
@@ -1016,12 +1040,16 @@ final class GroupWorkspace {
       await ledger.append(
         op,
         openings: openings,
-        validate: settlementExpectation == null && payload is! ExpenseUpdated
+        validate:
+            settlementExpectation == null &&
+                settlementAction == null &&
+                payload is! ExpenseUpdated
             ? null
             : (current) {
                 // Run under the same writer lock/transaction as the insertion.
                 // A relay merge can finish after signing or origin reservation.
                 final latest = GroupProjector.project(current);
+                settlementAction?.validate(latest, op.authorXOnlyPubkeyHex);
                 if (payload is ExpenseUpdated) {
                   _checkExpenseEdit(latest, payload);
                   if (latest.members[member]?.authorXOnlyPubkeyHex !=
@@ -1497,6 +1525,57 @@ final class DisputedRepaymentSource {
         item.record.pocket == transfer.pocket &&
         (item.record.payerId == actor || item.record.payeeId == actor) &&
         projection.members[actor]?.authorXOnlyPubkeyHex == authorPublicKey;
+  }
+}
+
+enum SettlementAction { confirm, contest, withdraw }
+
+final class _SettlementActionExpectation {
+  const _SettlementActionExpectation(this.target, this.actor, this.action);
+
+  final ProjectedSettlement target;
+  final MemberId actor;
+  final SettlementAction action;
+
+  LedgerOpPayload get payload => switch (action) {
+    SettlementAction.confirm => SettlementConfirmed(
+      settlementOpId: target.op.opId,
+      acceptedEvidenceOpId: target.contestReasonCode == null
+          ? null
+          : target.evidenceSourceOpId,
+    ),
+    SettlementAction.contest => SettlementContested(
+      settlementOpId: target.op.opId,
+      reasonCode: 'disputed',
+    ),
+    SettlementAction.withdraw => SettlementWithdrawn(
+      settlementOpId: target.op.opId,
+    ),
+  };
+
+  void validate(GroupProjection projection, String author) {
+    final current = projection.settlements[target.op.opId];
+    if (current == null ||
+        projection.members[actor]?.authorXOnlyPubkeyHex != author ||
+        (actor != current.record.payerId && actor != current.record.payeeId) ||
+        current.isPosted != target.isPosted ||
+        current.contestReasonCode != target.contestReasonCode ||
+        current.verificationStatus != target.verificationStatus ||
+        current.evidenceSourceOpId != target.evidenceSourceOpId ||
+        current.verificationStatus == VerificationStatus.payeeConfirmed) {
+      throw const SettlementRequestChanged();
+    }
+    final mine = current.op.authorXOnlyPubkeyHex == author;
+    final contested = current.contestReasonCode != null;
+    final allowed = switch (action) {
+      SettlementAction.confirm =>
+        !mine &&
+            (current.isPosted ||
+                (contested && current.evidenceSourceOpId != null)),
+      SettlementAction.contest => !mine && current.isPosted && !contested,
+      SettlementAction.withdraw => mine && (current.isPosted || contested),
+    };
+    if (!allowed) throw const SettlementRequestChanged();
   }
 }
 

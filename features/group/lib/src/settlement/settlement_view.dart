@@ -470,7 +470,7 @@ extension _SettlementView on _GroupScreenState {
                     _quickWrite(
                       key,
                       data.local.groupId,
-                      (cubit) => cubit.confirm(item),
+                      (cubit) => cubit.confirm(item, actor: data.me),
                       t.receiptConfirmed,
                     ),
                   ),
@@ -751,33 +751,21 @@ extension _SettlementView on _GroupScreenState {
       );
       return;
     }
-    final latest = await workspace.project(data.local.groupId);
-    final current = latest.settlements[item.op.opId];
-    final actor = await workspace.boundMember(data.local.groupId, latest);
-    if (!context.mounted ||
-        _group != data.local.groupId ||
-        !_canWrite ||
-        actor == null ||
-        actor != data.me ||
-        latest.members[actor]?.authorXOnlyPubkeyHex != me ||
-        current == null ||
-        current.verificationStatus != item.verificationStatus ||
-        current.isPosted != item.isPosted ||
-        current.contestReasonCode != item.contestReasonCode) {
-      if (context.mounted && _group == data.local.groupId) {
-        _feedback(t.settlementChangedError);
-      }
-      return;
-    }
+    if (!_canWrite || data.me == null) return;
     final cubit = SettlementCubit(workspace, data.local.groupId, l10n: t);
     try {
-      await _act(
-        () => switch (action) {
-          'confirm' => cubit.confirm(current),
-          'contest' => cubit.contest(current),
-          _ => cubit.withdraw(current),
-        },
-      );
+      await switch (action) {
+        'confirm' => cubit.confirm(item, actor: data.me),
+        'contest' => cubit.contest(item, actor: data.me),
+        'withdraw' => cubit.withdraw(item, actor: data.me),
+        _ => Future<void>.value(),
+      };
+    } on SettlementRequestChanged {
+      if (mounted && _group == data.local.groupId) {
+        _feedback(t.settlementChangedError);
+      }
+    } on Object {
+      if (mounted && _group == data.local.groupId) _feedback(t.actionFailed);
     } finally {
       await cubit.close();
     }
