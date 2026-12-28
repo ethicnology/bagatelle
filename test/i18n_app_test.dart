@@ -129,7 +129,7 @@ const _locales = <_LocaleSpec>[
     code: 'hy',
     createGroupButton: '+ Ստեղծել խումբ',
     groupNameExample: 'Օր.՝ Շաբաթավերջ Լիոնում',
-    yourFirstName: 'Ձեր անունը',
+    yourFirstName: 'Քո անունը',
     createGroupSubmit: 'Ստեղծել խումբը',
     expensesTab: 'Ծախսեր',
     balancesTab: 'Հաշվեկշիռ',
