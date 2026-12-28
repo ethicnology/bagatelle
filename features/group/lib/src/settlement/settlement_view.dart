@@ -224,6 +224,7 @@ extension _SettlementView on _GroupScreenState {
     _GroupData data,
     SettlementExpectation expectation, {
     PendingRepayment? replacing,
+    BigInt? initialAmount,
   }) async {
     final transfer = expectation.transfer;
     _feedback(null);
@@ -265,6 +266,7 @@ extension _SettlementView on _GroupScreenState {
               .decimalSeparator,
           onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
           replacing: replacing,
+          initialAmount: initialAmount,
           flushImmediately: () => _backgrounding || !mounted,
           requestAction: data.me == transfer.creditorId && replacing == null
               ? (context, owed) {
@@ -550,16 +552,28 @@ extension _SettlementView on _GroupScreenState {
         _feedback(t.settlementChangedError);
         return;
       }
-      final request = workspace.settlementRequest(
-        projection,
-        transfer,
-        preview: workspace.repaymentPreview(group, projection),
-      );
+      final preview = workspace.repaymentPreview(group, projection);
+      final originalRequest = item.record.requestId;
+      final request = originalRequest == null
+          ? null
+          : workspace.settlementRequest(
+              projection,
+              transfer,
+              id: originalRequest,
+              preview: preview,
+            );
+      // Do not silently substitute an unrelated request for the disputed one.
+      if (request == null &&
+          workspace.settlementRequest(projection, transfer, preview: preview) !=
+              null) {
+        _feedback(t.settlementChangedError);
+        return;
+      }
       await _recordSheet(context, data, (
         transfer: transfer,
         owed: transfer.amount,
         request: request,
-      ));
+      ), initialAmount: item.record.amountDischarged);
       return;
     }
     final cubit = SettlementCubit(workspace, data.local.groupId, l10n: _t);
@@ -673,6 +687,7 @@ class _SettlementForm extends StatefulWidget {
     required this.decimalSeparator,
     required this.onToggleBitcoinUnit,
     required this.replacing,
+    required this.initialAmount,
     required this.flushImmediately,
     this.requestAction,
   });
@@ -685,6 +700,7 @@ class _SettlementForm extends StatefulWidget {
   final String decimalSeparator;
   final VoidCallback onToggleBitcoinUnit;
   final PendingRepayment? replacing;
+  final BigInt? initialAmount;
   final bool Function() flushImmediately;
   final Widget Function(BuildContext, BigInt)? requestAction;
 
@@ -695,7 +711,9 @@ class _SettlementForm extends StatefulWidget {
 class _SettlementFormState extends State<_SettlementForm> {
   late final _amount = TextEditingController(
     text: formatAmountDraft(
-      widget.replacing?.record.amountDischarged ?? widget.transfer.amount,
+      widget.replacing?.record.amountDischarged ??
+          widget.initialAmount ??
+          widget.transfer.amount,
       widget.transfer.pocket,
       bitcoinUnit: widget.bitcoinUnit,
       decimalSeparator: widget.decimalSeparator,

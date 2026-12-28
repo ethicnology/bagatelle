@@ -539,13 +539,15 @@ void main() {
             occurredAtUtcMinute: workspace.nowMinute,
           ),
         );
-        SettlementRecorded record(int number) => SettlementRecorded(
-          settlementId: '$number' * 32,
-          payerId: alice,
-          payeeId: bob,
-          pocket: Pocket.fiat(Currency.eur),
-          amountDischarged: BigInt.from(number * 100),
-        );
+        SettlementRecorded record(int number, {String? requestId}) =>
+            SettlementRecorded(
+              settlementId: '$number' * 32,
+              payerId: alice,
+              payeeId: bob,
+              pocket: Pocket.fiat(Currency.eur),
+              amountDischarged: BigInt.from(number * 100),
+              requestId: requestId,
+            );
         final withdrawn = await workspace.append(group, record(1));
         await workspace.append(
           group,
@@ -557,7 +559,21 @@ void main() {
           group,
           SettlementConfirmed(settlementOpId: confirmed.opId),
         );
-        final contested = await peer.workspace.append(group, record(3));
+        final request = 'e' * 32;
+        await peer.workspace.append(
+          group,
+          SettlementRequested(
+            requestId: request,
+            creditorId: bob,
+            debtorId: alice,
+            pocket: Pocket.fiat(Currency.eur),
+            amount: BigInt.from(700),
+          ),
+        );
+        final contested = await peer.workspace.append(
+          group,
+          record(3, requestId: request),
+        );
         await merge(peer.workspace, workspace);
         await workspace.append(
           group,
@@ -598,9 +614,26 @@ void main() {
         if (recreate) {
           final before = (await deps.ledger.readOps(group)).length;
           await _tap(tester, find.text('Nouvelle déclaration'));
-          await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));
+          final form = find.byType(KitSettlementRecordSheet);
+          await _awaitWidget(tester, form);
+          expect(
+            tester.widget<KitSettlementRecordSheet>(form).amount.exactUnits,
+            BigInt.from(300),
+          );
+          expect(find.textContaining('Dette actuelle : 77,50'), findsOneWidget);
           expect((await deps.ledger.readOps(group)).length, before);
           expect(deps.workspace.pendingRepayment.active, isNull);
+          await _tap(
+            tester,
+            find.text('Enregistrer le remboursement'),
+            settle: false,
+          );
+          await _awaitDismissal(tester, form);
+          expect(
+            deps.workspace.pendingRepayment.active!.record.requestId,
+            'e' * 32,
+          );
+          return;
         } else {
           expect(find.text('Nouvelle déclaration'), findsNothing);
         }
