@@ -89,6 +89,41 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get enterValueError => 'Մուտքագրեք արժեք։';
 
   @override
+  String get joinGroupTitle => 'Միանալ խմբին';
+
+  @override
+  String groupParticipantCount(int count) {
+    return '$count մասնակից';
+  }
+
+  @override
+  String get groupStartCurrency => 'Սկզբնական արժույթ';
+
+  @override
+  String get groupParticipantsSection => 'Մասնակիցներ';
+
+  @override
+  String get groupAdvancedOptions => 'Ընդլայնված ընտրանքներ';
+
+  @override
+  String get groupAccountingSection => 'Խմբի հաշվառում';
+
+  @override
+  String groupKeepFiatAndBitcoin(String currency) {
+    return '$currency-ը և բիթքոյնը պահել առանձին';
+  }
+
+  @override
+  String get groupFiatPolicyExplanation =>
+      'Պարտքերը պահպանում են իրենց արժույթը, իսկ բիթքոյնով ծախսերը մնում են առանձին։';
+
+  @override
+  String get groupParticipantPlaceholder => 'Օրինակ՝ Ժյուլ';
+
+  @override
+  String get groupAllInBitcoin => 'Ամեն ինչ բիթքոյնով';
+
+  @override
   String get newGroupTitle => 'Նոր խումբ';
 
   @override

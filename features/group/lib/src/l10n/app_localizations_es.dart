@@ -88,6 +88,47 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get enterValueError => 'Introduce un valor.';
 
   @override
+  String get joinGroupTitle => 'Unirse a un grupo';
+
+  @override
+  String groupParticipantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count participantes',
+      one: '1 participante',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get groupStartCurrency => 'Moneda inicial';
+
+  @override
+  String get groupParticipantsSection => 'Participantes';
+
+  @override
+  String get groupAdvancedOptions => 'Opciones avanzadas';
+
+  @override
+  String get groupAccountingSection => 'Contabilidad del grupo';
+
+  @override
+  String groupKeepFiatAndBitcoin(String currency) {
+    return 'Mantener $currency y bitcoin separados';
+  }
+
+  @override
+  String get groupFiatPolicyExplanation =>
+      'Las deudas conservan su moneda; los gastos en bitcoin quedan separados.';
+
+  @override
+  String get groupParticipantPlaceholder => 'Ej.: Jules';
+
+  @override
+  String get groupAllInBitcoin => 'Todo en bitcoin';
+
+  @override
   String get newGroupTitle => 'Nuevo grupo';
 
   @override

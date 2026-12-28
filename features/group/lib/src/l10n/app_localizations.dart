@@ -256,6 +256,66 @@ abstract class BagatelleLocalizations {
   /// **'Enter a value.'**
   String get enterValueError;
 
+  /// No description provided for @joinGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Join a group'**
+  String get joinGroupTitle;
+
+  /// No description provided for @groupParticipantCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one {1 participant} other {{count} participants}}'**
+  String groupParticipantCount(int count);
+
+  /// No description provided for @groupStartCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting currency'**
+  String get groupStartCurrency;
+
+  /// No description provided for @groupParticipantsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get groupParticipantsSection;
+
+  /// No description provided for @groupAdvancedOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options'**
+  String get groupAdvancedOptions;
+
+  /// No description provided for @groupAccountingSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Group accounting'**
+  String get groupAccountingSection;
+
+  /// No description provided for @groupKeepFiatAndBitcoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {currency} and bitcoin separate'**
+  String groupKeepFiatAndBitcoin(String currency);
+
+  /// No description provided for @groupFiatPolicyExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Debts keep their currency; bitcoin expenses stay separate.'**
+  String get groupFiatPolicyExplanation;
+
+  /// No description provided for @groupParticipantPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'E.g. Jules'**
+  String get groupParticipantPlaceholder;
+
+  /// No description provided for @groupAllInBitcoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything in bitcoin'**
+  String get groupAllInBitcoin;
+
   /// User-facing message: newGroupTitle.
   ///
   /// In en, this message translates to:

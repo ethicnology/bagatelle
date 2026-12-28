@@ -15,9 +15,11 @@ extension _Onboarding on _GroupScreenState {
             Text(t.welcomeTagline),
             const SizedBox(height: 20),
             for (final group in _groups)
-              KitTextControl(
-                group.localTitle,
-                onTap: () => unawaited(_select(group.groupId)),
+              _groupSummaryRow(
+                context,
+                group,
+                _groupSummary(group.groupId),
+                () => unawaited(_select(group.groupId)),
               ),
             if (!widget.readOnly) ...[
               KitTextControl(
@@ -40,42 +42,75 @@ extension _Onboarding on _GroupScreenState {
 
   Future<void> _switcher(BuildContext context) async {
     final t = _l10n(context);
-    final action = await _listSheet<Object>(
-      context,
-      t.allMyGroups,
-      (sheet) => [
-        for (final group in _groups)
-          KitTextControl(
-            group.localTitle,
-            onTap: () => Navigator.pop(sheet, group.groupId),
-          ),
-        if (!widget.readOnly) ...[
-          KitTextControl(
-            t.newGroupButton,
-            onTap: () => Navigator.pop(sheet, 'create'),
-          ),
-          KitTextControl(
-            t.joinWithInvitation,
-            onTap: () => Navigator.pop(sheet, 'join'),
-          ),
-        ],
-        if (!widget.readOnly && _data != null)
-          KitTextControl(
-            t.inviteFriends,
-            onTap: () => Navigator.pop(sheet, 'invite'),
-          ),
-        if (widget.onPrototype != null)
-          KitTextControl(
-            t.discoverLisbonDemo,
-            onTap: () => Navigator.pop(sheet, 'demo'),
-          ),
-        if (widget.onExitPrototype != null)
-          KitTextControl(
-            t.exitDemo,
-            onTap: () => Navigator.pop(sheet, 'exit-demo'),
-          ),
-      ],
-    );
+    final summaries = {
+      for (final group in _groups) group: _groupSummary(group.groupId),
+    };
+    final action = await _sheet<Object>(context, (sheet) {
+      final size = MediaQuery.sizeOf(sheet);
+      return SizedBox(
+        height: size.height * (size.width < 600 ? .90 : .72),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            KitSheetHeader(
+              title: t.allMyGroups,
+              onBack: () => Navigator.pop(sheet),
+              onDismiss: () => Navigator.pop(sheet),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final MapEntry(key: group, value: summary)
+                      in summaries.entries)
+                    _groupSummaryRow(
+                      sheet,
+                      group,
+                      summary,
+                      () => Navigator.pop(sheet, group.groupId),
+                    ),
+                  if (!widget.readOnly && _data != null)
+                    KitTextControl(
+                      t.inviteFriends,
+                      onTap: () => Navigator.pop(sheet, 'invite'),
+                    ),
+                  if (widget.onPrototype != null)
+                    KitTextControl(
+                      t.discoverLisbonDemo,
+                      onTap: () => Navigator.pop(sheet, 'demo'),
+                    ),
+                  if (widget.onExitPrototype != null)
+                    KitTextControl(
+                      t.exitDemo,
+                      onTap: () => Navigator.pop(sheet, 'exit-demo'),
+                    ),
+                ],
+              ),
+            ),
+            if (!widget.readOnly)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    KitTextControl(
+                      t.joinGroupTitle,
+                      secondary: true,
+                      onTap: () => Navigator.pop(sheet, 'join'),
+                    ),
+                    const SizedBox(height: 8),
+                    KitTextControl(
+                      t.newGroupTitle,
+                      primary: true,
+                      onTap: () => Navigator.pop(sheet, 'create'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    });
     if (!context.mounted) return;
     switch (action) {
       case final GroupId id:
@@ -94,6 +129,70 @@ extension _Onboarding on _GroupScreenState {
         widget.onExitPrototype?.call();
     }
   }
+
+  Future<(GroupProjection, KitAmount?)> _groupSummary(GroupId group) async {
+    final projection = await workspace.project(group);
+    final actor = await workspace.boundMember(group, projection);
+    if (actor == null) return (projection, null);
+    final preferred =
+        await workspace.startsInSats(group) ||
+        (projection.genesis?.payload as GroupCreated?)?.accountingPolicy ==
+            AccountingPolicy.satsStandardAtT0;
+    final fiat =
+        (projection.genesis?.payload as GroupCreated?)?.defaultFiatCurrency;
+    final pockets = [
+      if (preferred) Pocket.sats,
+      if (fiat != null) Pocket.fiat(fiat),
+      if (!preferred) Pocket.sats,
+    ];
+    for (final pocket in pockets) {
+      final amount = projection.netBalancesByPocket[pocket]?[actor];
+      if (amount != null && amount != BigInt.zero) {
+        return (projection, kitAmount(amount, pocket, signed: true));
+      }
+    }
+    return (projection, null);
+  }
+
+  Widget _groupSummaryRow(
+    BuildContext context,
+    LocalLedgerGroup group,
+    Future<(GroupProjection, KitAmount?)> summary,
+    VoidCallback onTap,
+  ) => FutureBuilder(
+    future: summary,
+    builder: (context, snapshot) {
+      final projection = snapshot.data?.$1;
+      final amount = snapshot.data?.$2;
+      final t = _l10n(context);
+      final selected = group.groupId == _group;
+      final balanced =
+          projection != null &&
+          projection.expenses.isNotEmpty &&
+          projection.provisionalExpenses.isEmpty &&
+          projection.pendingMissingParentOpIds.isEmpty &&
+          projection.netBalancesByPocket.values.every(
+            (balances) =>
+                balances.values.every((amount) => amount == BigInt.zero),
+          );
+      final type = KitTheme.typeOf(context);
+      return KitSummaryRow(
+        title: group.localTitle,
+        subtitle: projection == null
+            ? null
+            : t.groupParticipantCount(projection.members.length),
+        value: amount != null
+            ? KitFormattedAmount(amount: amount, keepWhole: true)
+            : balanced
+            ? Text(t.atBalance, style: type.caption)
+            : null,
+        spokenValue:
+            amount?.spokenIn(context) ?? (balanced ? t.atBalance : null),
+        selected: selected,
+        onTap: onTap,
+      );
+    },
+  );
 
   Future<void> _createGroup(BuildContext context) async {
     final group = await _sheet<GroupId>(
@@ -465,14 +564,20 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
 
   Widget _buildForm(BuildContext context) {
     final t = _l10n(context);
+    final type = KitTheme.typeOf(context);
+    final fiat = _currency == Currency.sats ? Currency.eur : _currency;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SizedBox(
-        height: MediaQuery.sizeOf(context).height * 0.82,
+        height:
+            MediaQuery.sizeOf(context).height *
+            (MediaQuery.sizeOf(context).width < 600 ? .90 : .82),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             KitSheetHeader(
               title: t.newGroupTitle,
+              onBack: _saving ? null : widget.dismiss,
               onDismiss: () {
                 if (!_saving) widget.dismiss();
               },
@@ -481,21 +586,21 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Text(t.groupNameLabel),
+                  Text(t.groupNameLabel, style: type.style(14, weight: 700)),
                   KitTextInput(
                     controller: _title,
                     label: t.groupNameExample,
-                    autofocus: true,
                     outlined: true,
                   ),
-                  KitTextControl(
-                    '${t.currencyLabel} ',
-                    pocket: kitPocket(
-                      _currency == Currency.sats
-                          ? Pocket.sats
-                          : Pocket.fiat(_currency),
-                    ),
-                    trailing: KitChevronIcon(up: _currencyOpen),
+                  const SizedBox(height: 12),
+                  KitSummaryRow(
+                    title: t.groupStartCurrency,
+                    value: _currency == Currency.sats
+                        ? const KitPocketLabel(KitPocket.sats)
+                        : Text(_currency.code),
+                    spokenValue: _currency == Currency.sats
+                        ? KitPocket.sats.spokenUnit
+                        : _currency.code,
                     onTap: () => setState(() => _currencyOpen = !_currencyOpen),
                   ),
                   if (_currencyOpen)
@@ -525,23 +630,41 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                           ),
                       ],
                     ),
-                  Text(t.participantsLabel),
+                  const SizedBox(height: 12),
+                  Text(t.yourFirstName, style: type.style(14, weight: 700)),
                   KitTextInput(
                     controller: _me,
                     label: t.yourFirstName,
                     outlined: true,
                   ),
-                  Wrap(
-                    children: [
-                      for (final (index, name) in _members.indexed)
-                        KitTextControl(
-                          '$name ×',
-                          label: t.removeParticipant(name),
-                          onTap: () => setState(() => _members.removeAt(index)),
-                        ),
-                    ],
-                  ),
-                  if (_members.length < 15)
+                  if (_members.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(t.groupParticipantsSection, style: type.caption),
+                    for (final (index, name) in _members.indexed)
+                      Row(
+                        children: [
+                          KitParticipantMark(
+                            id: MemberId('m${index + 1}'),
+                            initials: String.fromCharCode(name.runes.first)
+                                .toUpperCase(),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(name)),
+                          KitTextControl(
+                            '×',
+                            label: t.removeParticipant(name),
+                            onTap: () =>
+                                setState(() => _members.removeAt(index)),
+                          ),
+                        ],
+                      ),
+                  ],
+                  if (_members.length < 15) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      t.addParticipantLabel,
+                      style: type.style(14, weight: 700),
+                    ),
                     Row(
                       children: [
                         Expanded(
@@ -563,44 +686,72 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                         ),
                       ],
                     ),
+                  ],
                   KitTextControl(
-                    t.accountingPolicyLabel(
-                      _policy == AccountingPolicy.twoPocketFiatPreserved
-                          ? t.fiatPreservedDefault
-                          : t.satsStandardAtT0,
-                    ),
+                    t.groupAdvancedOptions,
+                    alignment: Alignment.centerLeft,
+                    padding: EdgeInsets.zero,
+                    trailingAtEnd: true,
+                    toggled: _advanced,
                     trailing: KitChevronIcon(up: _advanced),
                     onTap: () => setState(() => _advanced = !_advanced),
                   ),
+                  Text(t.groupAccountingSection, style: type.caption),
                   if (_advanced) ...[
-                    KitTextControl(
-                      t.fiatPreserved,
-                      selected:
+                    KitRadioChoice(
+                      t.groupKeepFiatAndBitcoin(fiat.code),
+                      checked:
                           _policy == AccountingPolicy.twoPocketFiatPreserved,
                       onTap: () => setState(
                         () => _policy = AccountingPolicy.twoPocketFiatPreserved,
                       ),
                     ),
-                    KitTextControl(
-                      t.satsStandardAtT0,
-                      selected: _policy == AccountingPolicy.satsStandardAtT0,
+                    if (_policy == AccountingPolicy.twoPocketFiatPreserved)
+                      Text(t.groupFiatPolicyExplanation, style: type.caption),
+                    KitRadioChoice(
+                      t.groupAllInBitcoin,
+                      checked: _policy == AccountingPolicy.satsStandardAtT0,
                       onTap: () => setState(
                         () => _policy = AccountingPolicy.satsStandardAtT0,
                       ),
                     ),
                   ],
-                  if (_error case final text?)
-                    Semantics(liveRegion: true, child: Text(text)),
                 ],
               ),
             ),
             if (_saving)
               Semantics(liveRegion: true, child: Text(t.creatingGroup)),
-            KitTextControl(
-              t.createGroupSubmit,
-              primary: true,
-              busy: _saving,
-              onTap: _save,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([_title, _me]),
+                builder: (context, _) {
+                  final validation = _title.text.trim().isEmpty
+                      ? t.groupNameRequired
+                      : _me.text.trim().isEmpty
+                      ? t.ownFirstNameRequired
+                      : null;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if ((_error ?? validation) case final reason?)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(reason, style: type.caption),
+                          ),
+                        ),
+                      KitTextControl(
+                        t.createGroupSubmit,
+                        primary: true,
+                        busy: _saving,
+                        onTap: validation == null ? _save : null,
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ],
         ),
@@ -632,7 +783,7 @@ class _CreateGroupFormState extends State<_CreateGroupForm> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Text(
-                              t.addParticipantLabel,
+                              t.groupParticipantPlaceholder,
                               style: type.caption,
                             ),
                           ),

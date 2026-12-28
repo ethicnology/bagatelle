@@ -89,6 +89,49 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get enterValueError => 'Введіть значення.';
 
   @override
+  String get joinGroupTitle => 'Приєднатися до групи';
+
+  @override
+  String groupParticipantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count учасника',
+      many: '$count учасників',
+      few: '$count учасники',
+      one: '$count учасник',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get groupStartCurrency => 'Початкова валюта';
+
+  @override
+  String get groupParticipantsSection => 'Учасники';
+
+  @override
+  String get groupAdvancedOptions => 'Додаткові параметри';
+
+  @override
+  String get groupAccountingSection => 'Облік групи';
+
+  @override
+  String groupKeepFiatAndBitcoin(String currency) {
+    return 'Окремий облік $currency і біткоїна';
+  }
+
+  @override
+  String get groupFiatPolicyExplanation =>
+      'Борги зберігають свою валюту, а витрати в біткоїнах обліковуються окремо.';
+
+  @override
+  String get groupParticipantPlaceholder => 'Наприклад, Жуль';
+
+  @override
+  String get groupAllInBitcoin => 'Усе в біткоїнах';
+
+  @override
   String get newGroupTitle => 'Нова група';
 
   @override

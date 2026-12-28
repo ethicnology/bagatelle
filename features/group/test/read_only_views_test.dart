@@ -2939,6 +2939,141 @@ void main() {
     );
   }
 
+  for (final theme in KitBrightness.values) {
+    testWidgets(
+      '${theme.name} group summaries show genuine activity and let users create with the selected currency',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.seedLisbon(theme);
+          final workspace = trip.workspace;
+          Future<GroupId> group(String name) => workspace.create(
+            title: name,
+            members: [(name: 'Camille', weight: 1), (name: 'Jules', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+          );
+          await group('Week-end Annecy');
+          final settled = await group('Démo Lyon');
+          await workspace.append(
+            settled,
+            ExpenseAdded(
+              pocket: _fiat,
+              payerId: MemberId('m0'),
+              participants: [ExpenseShareSpec(memberId: MemberId('m0'))],
+              occurredAtUtcMinute: workspace.nowMinute,
+              amount: BigInt.from(1000),
+              kind: ExpenseKind.expense,
+            ),
+          );
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.text('Séjour Lisbonne').first);
+          await _awaitWidget(tester, find.text('Quitte').hitTestable());
+          Finder summary(String title) =>
+              find.widgetWithText(KitSummaryRow, title);
+          expect(
+            tester.widget<KitSummaryRow>(summary('Week-end Annecy')).value,
+            isNull,
+          );
+          expect(
+            tester.widget<KitSummaryRow>(summary('Démo Lyon')).spokenValue,
+            'Quitte',
+          );
+          expect(
+            tester.widget<KitSummaryRow>(summary('Séjour Lisbonne')).subtitle,
+            '4 participants',
+          );
+          await _capture(
+            theme == KitBrightness.paper ? 'groups-switcher' : 'groups-settled',
+          );
+          await _tap(tester, find.text('Nouveau groupe'));
+          final submit = find.widgetWithText(KitTextControl, 'Créer le groupe');
+          expect(tester.widget<KitTextControl>(submit).onTap, isNull);
+          expect(
+            find.text('Donne un nom à ton groupe.').hitTestable(),
+            findsOneWidget,
+          );
+          final input = find.byType(EditableText);
+          await tester.enterText(input.at(0), 'Nouveau séjour');
+          await tester.enterText(input.at(1), 'Camille');
+          await _tap(tester, find.text('Devise de départ'));
+          await _tap(
+            tester,
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is KitTextControl && widget.pocket?.code == 'USD',
+            ),
+          );
+          for (final name in ['Jules', 'Nadia']) {
+            await tester.enterText(
+              find.byKey(const ValueKey('new-group-member-outline')),
+              name,
+            );
+            await _tap(tester, find.bySemanticsLabel('Ajouter le participant'));
+          }
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          if (theme == KitBrightness.paper)
+            await _capture('new-group-participants');
+          final advanced = find.text('Options avancées');
+          await tester.ensureVisible(advanced);
+          await _tap(tester, advanced);
+          final fiat = find.widgetWithText(
+            KitRadioChoice,
+            'Garder USD et bitcoin séparés',
+          );
+          final bitcoin = find.widgetWithText(
+            KitRadioChoice,
+            'Tout en bitcoin',
+          );
+          await tester.ensureVisible(bitcoin);
+          expect(tester.widget<KitRadioChoice>(fiat).checked, isTrue);
+          expect(tester.widget<KitRadioChoice>(bitcoin).checked, isFalse);
+          if (theme == KitBrightness.paper)
+            await _capture('new-group-advanced');
+          await _tap(tester, bitcoin);
+          expect(tester.widget<KitRadioChoice>(bitcoin).checked, isTrue);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'group creation at 320 dp and twice text keeps its disabled CTA and reason reachable',
+    (tester) async {
+      _viewport(tester, const Size(320, 640));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip, scale: 2);
+        await _tap(tester, find.text('Séjour Lisbonne').first);
+        await _tap(tester, find.text('Nouveau groupe'));
+        final submit = find.widgetWithText(KitTextControl, 'Créer le groupe');
+        expect(submit.hitTestable(), findsOneWidget);
+        expect(tester.getSize(submit).height, greaterThanOrEqualTo(48));
+        expect(tester.widget<KitTextControl>(submit).onTap, isNull);
+        expect(
+          find.text('Donne un nom à ton groupe.').hitTestable(),
+          findsOneWidget,
+        );
+        await _capture('matrix-320x640-oled-group-2');
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   testWidgets(
     'Bitcoin hero, row Totem and third-party repayment speak their intent',
     (tester) async {

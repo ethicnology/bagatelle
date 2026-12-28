@@ -8,8 +8,10 @@ export 'src/controls.dart'
         KitActivity,
         KitDisclosureControl,
         KitFloatingToast,
+        KitRadioChoice,
         KitSheetHeader,
         KitStatusLine,
+        KitSummaryRow,
         KitTextControl,
         KitTextInput;
 export 'src/entry.dart';

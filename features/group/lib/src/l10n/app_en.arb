@@ -100,6 +100,30 @@
   "@enterValueError": {
     "description": "User-facing message: enterValueError."
   },
+  "joinGroupTitle": "Join a group",
+  "groupParticipantCount": "{count, plural, one {1 participant} other {{count} participants}}",
+  "groupStartCurrency": "Starting currency",
+  "groupParticipantsSection": "Participants",
+  "groupAdvancedOptions": "Advanced options",
+  "groupAccountingSection": "Group accounting",
+  "groupKeepFiatAndBitcoin": "Keep {currency} and bitcoin separate",
+  "groupFiatPolicyExplanation": "Debts keep their currency; bitcoin expenses stay separate.",
+  "groupParticipantPlaceholder": "E.g. Jules",
+  "groupAllInBitcoin": "Everything in bitcoin",
+  "@groupParticipantCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@groupKeepFiatAndBitcoin": {
+    "placeholders": {
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
   "newGroupTitle": "New group",
   "@newGroupTitle": {
     "description": "User-facing message: newGroupTitle."

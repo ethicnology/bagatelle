@@ -26,7 +26,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get discoverLisbonDemo => 'Découvrir le séjour Lisbonne';
 
   @override
-  String get allMyGroups => 'Tous mes groupes';
+  String get allMyGroups => 'Mes groupes';
 
   @override
   String get newGroupButton => '+ Nouveau groupe';
@@ -90,10 +90,51 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get enterValueError => 'Saisis une valeur.';
 
   @override
+  String get joinGroupTitle => 'Rejoindre un groupe';
+
+  @override
+  String groupParticipantCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count participants',
+      one: '1 participant',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get groupStartCurrency => 'Devise de départ';
+
+  @override
+  String get groupParticipantsSection => 'Participants';
+
+  @override
+  String get groupAdvancedOptions => 'Options avancées';
+
+  @override
+  String get groupAccountingSection => 'Comptabilité du groupe';
+
+  @override
+  String groupKeepFiatAndBitcoin(String currency) {
+    return 'Garder $currency et bitcoin séparés';
+  }
+
+  @override
+  String get groupFiatPolicyExplanation =>
+      'Les dettes gardent leur devise ; les dépenses en bitcoin restent séparées.';
+
+  @override
+  String get groupParticipantPlaceholder => 'Ex. : Jules';
+
+  @override
+  String get groupAllInBitcoin => 'Tout en bitcoin';
+
+  @override
   String get newGroupTitle => 'Nouveau groupe';
 
   @override
-  String get groupNameRequired => 'Donne un nom au groupe.';
+  String get groupNameRequired => 'Donne un nom à ton groupe.';
 
   @override
   String get ownFirstNameRequired => 'Indique au moins ton prénom.';

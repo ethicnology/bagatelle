@@ -425,6 +425,120 @@ class KitDisclosureControl extends StatelessWidget {
   );
 }
 
+class KitSummaryRow extends StatelessWidget {
+  const KitSummaryRow({
+    super.key,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.value,
+    this.spokenValue,
+    this.leading,
+    this.selected = false,
+  });
+
+  final String title;
+  final VoidCallback onTap;
+  final String? subtitle;
+  final Widget? value;
+  final String? spokenValue;
+  final Widget? leading;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final stack = MediaQuery.textScalerOf(context).scale(15) > 19.5;
+    return KitControl(
+      label: [title, ?subtitle, ?spokenValue].join('. '),
+      selected: selected,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 8)],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: type.style(16, weight: 700)),
+                if (subtitle != null) Text(subtitle!, style: type.caption),
+                if (stack && value != null) value!,
+              ],
+            ),
+          ),
+          if (!stack && value != null) ...[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Align(alignment: Alignment.centerRight, child: value!),
+            ),
+          ],
+          const SizedBox(width: 8),
+          if (selected) const KitCheckIcon() else const KitNextIcon(),
+        ],
+      ),
+    );
+  }
+}
+
+class KitRadioChoice extends StatelessWidget {
+  const KitRadioChoice(
+    this.label, {
+    super.key,
+    required this.checked,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool checked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    return MergeSemantics(
+      child: Semantics(
+        checked: checked,
+        inMutuallyExclusiveGroup: true,
+        child: KitControl(
+          label: label,
+          onTap: onTap,
+          child: Row(
+            children: [
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: type.colors.ink),
+                ),
+                alignment: Alignment.center,
+                child: checked
+                    ? Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: type.colors.ink,
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: type.style(15, weight: checked ? 700 : 500),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _KitStatusLineState extends State<KitStatusLine> {
   bool _expanded = false;
 

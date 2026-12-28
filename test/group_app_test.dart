@@ -148,7 +148,7 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
       BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
     );
     await _tap(tester, find.text('+ Créer un groupe'));
-    final currency = find.bySemanticsLabel('Devise : € EUR');
+    final currency = find.bySemanticsLabel('Devise de départ. EUR');
     await _tap(tester, currency);
     expect(find.bySemanticsLabel('CRC'), findsOneWidget);
     final satsOption = find.bySemanticsLabel('sats');
@@ -169,7 +169,7 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
       Border.all(color: const KitColors(KitBrightness.oled).hairline),
     );
     await _tap(tester, satsOption);
-    expect(find.bySemanticsLabel('Devise : sats'), findsOneWidget);
+    expect(find.bySemanticsLabel('Devise de départ. sats'), findsOneWidget);
     expect(find.textContaining('sats sats', findRichText: true), findsNothing);
     Finder input(String label) => find.byWidgetPredicate(
       (widget) => widget is KitTextInput && widget.label == label,
@@ -190,7 +190,8 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
       tester.widget<KitTextInput>(input('Ton prénom')).controller.text,
       'Alex',
     );
-    expect(find.text('Sam ×'), findsOneWidget);
+    expect(find.text('Sam'), findsOneWidget);
+    expect(find.bySemanticsLabel('Retirer Sam'), findsOneWidget);
     expect(
       tester
           .widget<KitTextInput>(input('Par ex : Week-end Lyon'))
@@ -1691,8 +1692,8 @@ void main() {
         ),
       );
       await _tap(tester, find.text('+ Créer un groupe'));
-      expect(find.bySemanticsLabel('Fermer'), findsOneWidget);
-      expect(find.bySemanticsLabel('Retour'), findsNothing);
+      expect(find.bySemanticsLabel('Fermer'), findsNothing);
+      expect(find.bySemanticsLabel('Retour'), findsOneWidget);
       await tester.enterText(find.byType(EditableText).at(0), 'Auberge');
       await tester.enterText(find.byType(EditableText).at(1), 'Alex');
       await tester.enterText(find.byType(EditableText).at(2), 'Sam');
