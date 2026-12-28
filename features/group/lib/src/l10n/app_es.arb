@@ -158,6 +158,7 @@
   "onlySettlementParties": "Solo las dos partes pueden registrar este reembolso.",
   "debtChangedConfirmOverpayment": "El importe adeudado ha cambiado. Confirma el sobrepago.",
   "settlementSaveError": "No se puede guardar el reembolso.",
+  "retryPrivateRepaymentReference": "Volver a guardar la referencia privada",
   "settlementSavedWithoutPrivateRef": "Reembolso registrado sin la referencia privada.",
   "lightningInputFormat": "Introduce el hash o la factura Lightning y después la preimagen.",
   "preimageHexError": "La preimagen debe contener 64 caracteres hexadecimales.",

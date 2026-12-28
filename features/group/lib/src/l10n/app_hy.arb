@@ -158,6 +158,7 @@
   "onlySettlementParties": "Միայն երկու կողմերը կարող են գրանցել այս հաշվեհարարը։",
   "debtChangedConfirmOverpayment": "Պարտքի գումարը փոխվել է։ Հաստատեք գերավճարը։",
   "settlementSaveError": "Հնարավոր չէ պահպանել հաշվեհարարը։",
+  "retryPrivateRepaymentReference": "Կրկին պահել անձնական հղումը",
   "settlementSavedWithoutPrivateRef": "Հաշվեհարարը գրանցված է առանց մասնավոր հղման։",
   "lightningInputFormat": "Մուտքագրիր հեշը կամ Lightning հաշիվը, ապա՝ նախապատկերը։",
   "preimageHexError": "Նախապատկերը պետք է պարունակի 64 տասնվեցական նիշ։",

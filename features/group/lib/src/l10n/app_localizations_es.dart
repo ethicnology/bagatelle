@@ -541,6 +541,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get settlementSaveError => 'No se puede guardar el reembolso.';
 
   @override
+  String get retryPrivateRepaymentReference =>
+      'Volver a guardar la referencia privada';
+
+  @override
   String get settlementSavedWithoutPrivateRef =>
       'Reembolso registrado sin la referencia privada.';
 

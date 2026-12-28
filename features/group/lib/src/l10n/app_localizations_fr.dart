@@ -550,6 +550,9 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get settlementSaveError => 'Impossible d’enregistrer le règlement.';
 
   @override
+  String get retryPrivateRepaymentReference => 'Réessayer la référence privée';
+
+  @override
   String get settlementSavedWithoutPrivateRef =>
       'Règlement enregistré sans la référence privée.';
 

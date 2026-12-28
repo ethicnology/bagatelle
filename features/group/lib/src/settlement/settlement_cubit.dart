@@ -431,17 +431,13 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   Future<void> _finishRecording(OpId opId, String? local) async {
     _update(recorded: true);
     String? warning;
-    if (local != null) {
-      try {
-        await workspace.storePrivateReference(group, opId, local);
-      } on Object {
-        // The signed transfer is already durable. Retry only the local note.
-        try {
-          await workspace.storePrivateReference(group, opId, local);
-        } on Object {
-          warning = _l10n.settlementSavedWithoutPrivateRef;
-        }
-      }
+    if (local != null &&
+        !await workspace.pendingRepayment.savePrivateReference(
+          group,
+          opId,
+          local,
+        )) {
+      warning = _l10n.settlementSavedWithoutPrivateRef;
     }
     _update(busy: false, warning: warning);
   }

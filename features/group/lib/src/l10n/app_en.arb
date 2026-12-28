@@ -674,6 +674,7 @@
   "@settlementSaveError": {
     "description": "User-facing message: settlementSaveError."
   },
+  "retryPrivateRepaymentReference": "Retry saving the private reference",
   "settlementSavedWithoutPrivateRef": "Settlement recorded without the private reference.",
   "@settlementSavedWithoutPrivateRef": {
     "description": "User-facing message: settlementSavedWithoutPrivateRef."

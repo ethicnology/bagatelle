@@ -542,6 +542,9 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get settlementSaveError => 'Հնարավոր չէ պահպանել հաշվեհարարը։';
 
   @override
+  String get retryPrivateRepaymentReference => 'Կրկին պահել անձնական հղումը';
+
+  @override
   String get settlementSavedWithoutPrivateRef =>
       'Հաշվեհարարը գրանցված է առանց մասնավոր հղման։';
 

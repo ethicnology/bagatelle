@@ -546,6 +546,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get settlementSaveError => 'Не удалось сохранить расчёт.';
 
   @override
+  String get retryPrivateRepaymentReference =>
+      'Повторить сохранение личной ссылки';
+
+  @override
   String get settlementSavedWithoutPrivateRef =>
       'Расчёт записан без приватной ссылки.';
 

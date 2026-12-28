@@ -349,11 +349,49 @@ extension _SettlementView on _GroupScreenState {
     }
   }
 
-  Widget _pendingRepaymentNotice(BuildContext context) => _RepaymentBanner(
-    owner: workspace.pendingRepayment,
-    currentGroup: _group,
-    onReview: (pending) => _reviewPendingRepayment(context, pending),
-  );
+  Widget _pendingRepaymentNotice(BuildContext context) {
+    final owner = workspace.pendingRepayment;
+    final group = _group;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _RepaymentBanner(
+          owner: owner,
+          currentGroup: group,
+          onReview: (pending) => _reviewPendingRepayment(context, pending),
+        ),
+        if (group != null)
+          StreamBuilder<GroupId>(
+            stream: owner.referenceChanges,
+            builder: (context, _) {
+              if (!(ModalRoute.of(context)?.isCurrent ?? true) ||
+                  !owner.hasPrivateReferenceFailure(group)) {
+                return const SizedBox.shrink();
+              }
+              final t = _l10n(context);
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      t.settlementSavedWithoutPrivateRef,
+                      style: KitTheme.typeOf(context).caption,
+                    ),
+                    KitTextControl(
+                      t.retryPrivateRepaymentReference,
+                      padding: EdgeInsets.zero,
+                      onTap: () => owner.retryPrivateReference(group),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
 
   Future<void> _reviewPendingRepayment(
     BuildContext context,

@@ -158,6 +158,7 @@
   "onlySettlementParties": "Seules les deux parties peuvent noter ce règlement.",
   "debtChangedConfirmOverpayment": "Le montant dû a changé. Confirme le sur-paiement.",
   "settlementSaveError": "Impossible d’enregistrer le règlement.",
+  "retryPrivateRepaymentReference": "Réessayer la référence privée",
   "settlementSavedWithoutPrivateRef": "Règlement enregistré sans la référence privée.",
   "lightningInputFormat": "Saisis le hash ou la facture Lightning, puis la préimage.",
   "preimageHexError": "La preimage doit contenir 64 caractères hexadécimaux.",

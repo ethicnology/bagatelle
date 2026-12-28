@@ -539,6 +539,10 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get settlementSaveError => 'Unable to save the settlement.';
 
   @override
+  String get retryPrivateRepaymentReference =>
+      'Retry saving the private reference';
+
+  @override
   String get settlementSavedWithoutPrivateRef =>
       'Settlement recorded without the private reference.';
 

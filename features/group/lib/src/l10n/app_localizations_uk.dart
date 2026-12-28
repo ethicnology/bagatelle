@@ -546,6 +546,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get settlementSaveError => 'Не вдалося зберегти розрахунок.';
 
   @override
+  String get retryPrivateRepaymentReference =>
+      'Знову зберегти приватне посилання';
+
+  @override
   String get settlementSavedWithoutPrivateRef =>
       'Розрахунок записано без приватного посилання.';
 

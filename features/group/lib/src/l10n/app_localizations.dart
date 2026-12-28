@@ -1059,6 +1059,12 @@ abstract class BagatelleLocalizations {
   /// **'Unable to save the settlement.'**
   String get settlementSaveError;
 
+  /// No description provided for @retryPrivateRepaymentReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry saving the private reference'**
+  String get retryPrivateRepaymentReference;
+
   /// User-facing message: settlementSavedWithoutPrivateRef.
   ///
   /// In en, this message translates to:

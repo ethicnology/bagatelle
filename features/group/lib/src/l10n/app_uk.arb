@@ -158,6 +158,7 @@
   "onlySettlementParties": "Лише дві сторони можуть записати цей розрахунок.",
   "debtChangedConfirmOverpayment": "Сума боргу змінилася. Підтвердьте переплату.",
   "settlementSaveError": "Не вдалося зберегти розрахунок.",
+  "retryPrivateRepaymentReference": "Знову зберегти приватне посилання",
   "settlementSavedWithoutPrivateRef": "Розрахунок записано без приватного посилання.",
   "lightningInputFormat": "Введи хеш або рахунок Lightning, потім прообраз.",
   "preimageHexError": "Прообраз має містити 64 шістнадцяткові символи.",

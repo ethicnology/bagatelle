@@ -65,6 +65,55 @@ final class PendingRepaymentOwner {
   final GroupWorkspace _workspace;
   final _updates = StreamController<PendingRepayment>.broadcast();
   Stream<PendingRepayment> get changes => _updates.stream;
+  final _referenceUpdates = StreamController<GroupId>.broadcast();
+  final _failedReferences = <(GroupId, OpId), String>{};
+  final _retryingReferences = <GroupId>{};
+  Stream<GroupId> get referenceChanges => _referenceUpdates.stream;
+
+  bool hasPrivateReferenceFailure(GroupId group) =>
+      _failedReferences.keys.any((key) => key.$1 == group);
+
+  Future<bool> savePrivateReference(
+    GroupId group,
+    OpId opId,
+    String reference,
+  ) async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await _workspace.storePrivateReference(group, opId, reference);
+        return true;
+      } on Object {
+        // Accounting succeeded. Keep the reference private and retryable.
+      }
+    }
+    if (!_closed) {
+      _failedReferences[(group, opId)] = reference;
+      _referenceUpdates.add(group);
+    }
+    return false;
+  }
+
+  Future<void> retryPrivateReference(GroupId group) async {
+    if (_closed || !_retryingReferences.add(group)) return;
+    try {
+      final key = _failedReferences.keys
+          .where((key) => key.$1 == group)
+          .firstOrNull;
+      if (key == null) return;
+      await _workspace.storePrivateReference(
+        group,
+        key.$2,
+        _failedReferences[key]!,
+      );
+      _failedReferences.remove(key);
+    } on Object {
+      // Retain the value for the next explicit retry without logging it.
+    } finally {
+      _retryingReferences.remove(group);
+      if (!_closed) _referenceUpdates.add(group);
+    }
+  }
+
   PendingRepayment? _active;
   PendingRepayment? get active => _active;
   Timer? _timer;
@@ -301,18 +350,11 @@ final class PendingRepaymentOwner {
 
   Future<bool> _finishWritten(PendingRepayment draft, SignedLedgerOp op) async {
     if (draft.privateReference case final reference?) {
-      for (var attempt = 0; attempt < 2; attempt++) {
-        try {
-          await _workspace.storePrivateReference(
-            draft.group,
-            op.opId,
-            reference,
-          );
-          break;
-        } on Object {
-          if (attempt == 1) draft._privateReferenceFailed = true;
-        }
-      }
+      draft._privateReferenceFailed = !await savePrivateReference(
+        draft.group,
+        op.opId,
+        reference,
+      );
     }
     _active = null;
     _emit(draft, PendingRepaymentStatus.posted);
@@ -329,6 +371,8 @@ final class PendingRepaymentOwner {
   Future<void> _close() async {
     _closed = true;
     _timer?.cancel();
+    _failedReferences.clear();
+    await _referenceUpdates.close();
     await _updates.close();
   }
 }

@@ -240,6 +240,18 @@ class _DurableFixtureSecrets extends SecretsStore {
   void close() => _store.close();
 }
 
+final class _PrivateReferenceFailures extends _DurableFixtureSecrets {
+  int attempts = 0;
+
+  @override
+  Future<void> write(String key, Uint8List value) async {
+    if (key.contains('/ref/') && ++attempts <= 2) {
+      throw StateError('Private reference store unavailable');
+    }
+    await super.write(key, value);
+  }
+}
+
 Future<void> _mount(
   WidgetTester tester,
   _Trip trip, {
@@ -380,6 +392,98 @@ void main() {
           ..addFont(rootBundle.load('packages/kit/assets/fonts/GolosText.ttf')))
         .load();
   });
+
+  testWidgets(
+    'a private reference failure survives group switching and retries without appending',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final (secrets, trip) = (await tester.runAsync(() async {
+        final secrets = _PrivateReferenceFailures();
+        final trip = _Trip(store: secrets);
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        await trip.workspace.create(
+          title: 'Autre séjour',
+          members: [(name: 'Camille', weight: 1), (name: 'Sam', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        return (secrets, trip);
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Séjour Lisbonne').first);
+        await _tap(tester, find.text('Autre séjour'));
+        await _awaitWidget(tester, find.text('Autre séjour'));
+        final cubit = SettlementCubit(trip.workspace, trip.group);
+        addTearDown(cubit.close);
+        final reference = 'ab' * 32;
+        expect(
+          await _drive(tester, () async {
+            final projection = await trip.workspace.project(trip.group);
+            final transfer = trip.workspace.transfers(projection, _fiat).single;
+            return cubit.record(
+              transfer,
+              BigInt.from(1200),
+              KitEvidenceInput(
+                kind: KitEvidenceKind.onChainReference,
+                text: reference,
+              ),
+              pending: true,
+            );
+          }()),
+          isTrue,
+        );
+        expect(
+          await _drive(tester, trip.workspace.pendingRepayment.flush()),
+          isTrue,
+        );
+        expect(secrets.attempts, 2);
+        final retry = find.text('Réessayer la référence privée');
+        expect(retry, findsNothing);
+        final rows = await _drive(
+          tester,
+          trip.workspace.ledger.readOps(trip.group),
+        );
+        final written = rows
+            .singleWhere((row) => row.op.payload is SettlementRecorded)
+            .op;
+        expect(
+          await _drive(
+            tester,
+            trip.workspace.privateReference(trip.group, written.opId),
+          ),
+          isNull,
+        );
+        await _tap(tester, find.text('Autre séjour').first);
+        await _tap(tester, find.text('Séjour Lisbonne'));
+        await _awaitWidget(tester, retry.hitTestable());
+        await _tap(tester, retry);
+        for (var i = 0; i < 60 && retry.evaluate().isNotEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        expect(retry, findsNothing);
+        expect(secrets.attempts, 3);
+        expect(
+          await _drive(
+            tester,
+            trip.workspace.privateReference(trip.group, written.opId),
+          ),
+          reference,
+        );
+        final after = await _drive(
+          tester,
+          trip.workspace.ledger.readOps(trip.group),
+        );
+        expect(after.map((row) => row.op.opId), rows.map((row) => row.op.opId));
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
 
   testWidgets(
     'normal motion shows a single-line pending banner and a shrinking progress rule',
