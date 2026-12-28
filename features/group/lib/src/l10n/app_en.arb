@@ -939,6 +939,7 @@
   "@synchronize": {
     "description": "User-facing message: synchronize."
   },
+  "groupShareUnsharedDevice": "Saved on this device, not shared yet",
   "groupShareUnshared": "Saved on this phone, not shared yet",
   "groupShareNoPending": "No pending entries",
   "groupShareTemporary": "Temporary session.",

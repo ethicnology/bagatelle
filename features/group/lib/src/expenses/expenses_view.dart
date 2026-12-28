@@ -158,7 +158,7 @@ extension _ExpensesView on _GroupScreenState {
                     const KitClockIcon(),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text(t.groupShareUnshared, style: type.caption),
+                      child: Text(_unsharedLabel(t), style: type.caption),
                     ),
                   ],
                 ),

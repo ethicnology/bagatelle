@@ -808,6 +808,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get synchronize => 'Sincronizar';
 
   @override
+  String get groupShareUnsharedDevice =>
+      'Guardado en este dispositivo, aún sin compartir';
+
+  @override
   String get groupShareUnshared =>
       'Guardado en este teléfono, aún sin compartir';
 

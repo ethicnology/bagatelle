@@ -232,6 +232,7 @@
   "timeTravelQuestion": "¿Y si se hubiera guardado en bitcoin?",
   "advancedRelaysKeys": "Avanzado: Relés y claves",
   "synchronize": "Sincronizar",
+  "groupShareUnsharedDevice": "Guardado en este dispositivo, aún sin compartir",
   "groupShareUnshared": "Guardado en este teléfono, aún sin compartir",
   "groupShareNoPending": "No hay registros pendientes",
   "groupShareTemporary": "Sesión temporal.",

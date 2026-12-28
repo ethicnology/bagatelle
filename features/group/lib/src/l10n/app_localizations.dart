@@ -1503,6 +1503,12 @@ abstract class BagatelleLocalizations {
   /// **'Synchronize'**
   String get synchronize;
 
+  /// No description provided for @groupShareUnsharedDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this device, not shared yet'**
+  String get groupShareUnsharedDevice;
+
   /// No description provided for @groupShareUnshared.
   ///
   /// In en, this message translates to:

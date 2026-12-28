@@ -232,6 +232,7 @@
   "timeTravelQuestion": "Ի՞նչ, եթե պահված լիներ bitcoin-ով",
   "advancedRelaysKeys": "Ընդլայնված՝ Ռելեներ և բանալիներ",
   "synchronize": "Համաժամացնել",
+  "groupShareUnsharedDevice": "Պահվել է այս սարքում, դեռ չի տարածվել",
   "groupShareUnshared": "Պահված է այս հեռախոսում, դեռ չի կիսվել",
   "groupShareNoPending": "Սպասող գրառումներ չկան",
   "groupShareTemporary": "Ժամանակավոր աշխատաշրջան։",

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PictureRecorder;
 
 import 'package:decimal/decimal.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -2999,6 +3001,10 @@ void main() {
     testWidgets(
       '${theme.name} verified local writes disappear from feed and settings after relay acceptance',
       (tester) async {
+        debugDefaultTargetPlatformOverride = theme == KitBrightness.paper
+            ? TargetPlatform.linux
+            : TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
         _viewport(tester, const Size(390, 844));
         final syncGate = Completer<PublishResult>();
         final (trip, engine, connection) = (await tester.runAsync(() async {
@@ -3025,7 +3031,9 @@ void main() {
           return (trip, engine, connection);
         }))!;
         try {
-          const pending = 'Enregistré sur ce téléphone, pas encore partagé';
+          final pending = theme == KitBrightness.paper
+              ? 'Enregistré sur cet appareil, pas encore partagé'
+              : 'Enregistré sur ce téléphone, pas encore partagé';
           await _mount(tester, trip);
           await _awaitWidget(tester, find.text(pending));
           await _capture('network-unsent-${theme.name}');

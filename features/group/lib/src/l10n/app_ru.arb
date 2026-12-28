@@ -232,6 +232,7 @@
   "timeTravelQuestion": "Что, если бы хранили в bitcoin?",
   "advancedRelaysKeys": "Дополнительно: Ретрансляторы и ключи",
   "synchronize": "Синхронизировать",
+  "groupShareUnsharedDevice": "Сохранено на этом устройстве, ещё не опубликовано",
   "groupShareUnshared": "Сохранено на этом телефоне, ещё не опубликовано",
   "groupShareNoPending": "Нет записей в ожидании",
   "groupShareTemporary": "Временный сеанс.",

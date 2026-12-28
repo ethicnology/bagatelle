@@ -817,6 +817,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get synchronize => 'Синхронизировать';
 
   @override
+  String get groupShareUnsharedDevice =>
+      'Сохранено на этом устройстве, ещё не опубликовано';
+
+  @override
   String get groupShareUnshared =>
       'Сохранено на этом телефоне, ещё не опубликовано';
 

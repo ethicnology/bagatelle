@@ -39,12 +39,19 @@ extension _SettingsView on _GroupScreenState {
 
   String _shareLabel(BagatelleLocalizations t, GroupShareState state) =>
       switch (state) {
-        GroupShareState.unsharedLocalWrites => t.groupShareUnshared,
+        GroupShareState.unsharedLocalWrites => _unsharedLabel(t),
         GroupShareState.noUnsharedLocalWrites => t.groupShareNoPending,
         GroupShareState.noRelayConfigured => t.noRelaysConfigured,
         GroupShareState.temporarySession => t.groupShareTemporary,
         GroupShareState.unknown => t.groupShareUnknown,
       };
+
+  String _unsharedLabel(BagatelleLocalizations t) =>
+      !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)
+      ? t.groupShareUnshared
+      : t.groupShareUnsharedDevice;
 
   Future<void> _languageSheet(BuildContext context) async {
     final t = _l10n(context);

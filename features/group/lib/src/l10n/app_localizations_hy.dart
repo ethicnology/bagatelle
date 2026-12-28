@@ -795,6 +795,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get synchronize => 'Համաժամացնել';
 
   @override
+  String get groupShareUnsharedDevice =>
+      'Պահվել է այս սարքում, դեռ չի տարածվել';
+
+  @override
   String get groupShareUnshared => 'Պահված է այս հեռախոսում, դեռ չի կիսվել';
 
   @override

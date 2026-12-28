@@ -805,6 +805,9 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get synchronize => 'Synchronize';
 
   @override
+  String get groupShareUnsharedDevice => 'Saved on this device, not shared yet';
+
+  @override
   String get groupShareUnshared => 'Saved on this phone, not shared yet';
 
   @override
