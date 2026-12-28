@@ -972,8 +972,15 @@ final class GroupWorkspace {
 
   Future<void> _prepareExistingGroups() async {
     if (temporary || demo) return;
-    for (final group in await ledger.listGroups()) {
-      await _prepareLocalWrites(group.groupId);
+    try {
+      // A creation interrupted before saving its group row is not listed.
+      // Its unused reservation may remain, but is not a saved journal op.
+      for (final group in await ledger.listGroups()) {
+        await _prepareLocalWrites(group.groupId);
+      }
+    } on Object {
+      _shareStartup = null;
+      rethrow;
     }
   }
 
@@ -990,6 +997,8 @@ final class GroupWorkspace {
 
   Future<void> _recordLocalWrite(SignedLedgerOp op) async {
     if (!temporary && !demo) {
+      // Do not commit without a durable origin reservation: an in-memory
+      // fallback to unknown would be lost on restart with a known marker.
       await syncStore.recordLocalWrite(ledger.instanceUuid, op);
     }
   }
