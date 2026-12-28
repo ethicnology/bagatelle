@@ -161,17 +161,9 @@ extension _SettingsView on _GroupScreenState {
             unawaited(_inviteSheet(context, data, _expensesPocket!));
           },
         ),
-        KitSummaryRow(
+        KitSummaryRow.labelValue(
           title: t.groupAccountingSection,
-          value: Text(
-            data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
-                ? t.groupAllInBitcoin
-                : t.groupKeepFiatAndBitcoin(
-                    data.created.defaultFiatCurrency.code,
-                  ),
-            style: KitTheme.typeOf(sheet).caption,
-          ),
-          spokenValue:
+          value:
               data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
               ? t.groupAllInBitcoin
               : t.groupKeepFiatAndBitcoin(
@@ -196,10 +188,18 @@ extension _SettingsView on _GroupScreenState {
             );
           },
         ),
-        Text(t.settingsStorage, style: KitTheme.typeOf(sheet).caption),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: KitDurabilityPill(state: data.durability),
+        Builder(
+          builder: (context) {
+            final storage = KitDurabilityPill.describe(
+              context,
+              data.durability,
+            );
+            return KitSummaryRow.labelValue(
+              title: _l10n(context).settingsStorage,
+              value: storage.label,
+              hint: storage.hint,
+            );
+          },
         ),
         ValueListenableBuilder(
           valueListenable: _shareStatus,
@@ -208,12 +208,10 @@ extension _SettingsView on _GroupScreenState {
             final state = status.$1 == group
                 ? status.$2
                 : GroupShareState.unknown;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(_shareLabel(t, state)),
-              ),
+            return KitSummaryRow.labelValue(
+              title: t.settingsSharing,
+              value: _shareLabel(t, state),
+              liveRegion: true,
             );
           },
         ),

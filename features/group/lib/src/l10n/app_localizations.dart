@@ -1419,6 +1419,12 @@ abstract class BagatelleLocalizations {
   /// **'Group and data'**
   String get settingsGroupAndData;
 
+  /// No description provided for @settingsSharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing'**
+  String get settingsSharing;
+
   /// No description provided for @settingsStorage.
   ///
   /// In en, this message translates to:

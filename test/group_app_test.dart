@@ -2048,7 +2048,9 @@ void main() {
       final pass = tester.widget<KitInvitePass>(find.byType(KitInvitePass));
       expect(pass.invite.link.fragment, startsWith('bagatelle=v1.'));
       expect(pass.summary, isNot(contains(pass.invite.link.fragment)));
-      await _tap(tester, find.text('Partager un récapitulatif texte'));
+      expect(find.text('Partager le résumé'), findsNothing);
+      await _tapInSheet(tester, 'Résumé texte (WhatsApp / Signal)');
+      await _tapInSheet(tester, 'Partager le résumé');
       expect(io.shared, pass.summary);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

@@ -769,6 +769,9 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get settingsGroupAndData => 'Група й дані';
 
   @override
+  String get settingsSharing => 'Спільний доступ';
+
+  @override
   String get settingsStorage => 'Сховище';
 
   @override

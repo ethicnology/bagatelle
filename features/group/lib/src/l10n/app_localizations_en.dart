@@ -761,6 +761,9 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get settingsGroupAndData => 'Group and data';
 
   @override
+  String get settingsSharing => 'Sharing';
+
+  @override
   String get settingsStorage => 'Storage';
 
   @override

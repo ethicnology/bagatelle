@@ -126,32 +126,47 @@ class KitInvitePass extends StatelessWidget {
         ),
         if (!containsInvite) ...[
           const SizedBox(height: 16),
-          if (compact)
-            KitStatusLine(strings.textSummaryTitle, detail: summary)
-          else
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: type.colors.hairline),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.textSummaryTitle,
-                      style: type.style(15, weight: 700),
-                    ),
-                    Text(summary, style: type.body),
-                    if (onShareSummary case final share?)
-                      KitTextControl(
-                        strings.shareSummary,
-                        onTap: () => share(summary),
-                      ),
-                  ],
-                ),
-              ),
+          _InviteSummary(summary: summary, onShare: onShareSummary),
+        ],
+      ],
+    );
+  }
+}
+
+class _InviteSummary extends StatefulWidget {
+  const _InviteSummary({required this.summary, required this.onShare});
+
+  final String summary;
+  final ValueChanged<String>? onShare;
+
+  @override
+  State<_InviteSummary> createState() => _InviteSummaryState();
+}
+
+class _InviteSummaryState extends State<_InviteSummary> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = KitTheme.stringsOf(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitDisclosureControl(
+          strings.textSummaryTitle,
+          expanded: _expanded,
+          onTap: () => setState(() => _expanded = !_expanded),
+        ),
+        if (_expanded) ...[
+          Text(widget.summary, style: KitTheme.typeOf(context).body),
+          if (widget.onShare case final share?) ...[
+            const SizedBox(height: 12),
+            KitTextControl(
+              strings.shareSummary,
+              secondary: true,
+              onTap: () => share(widget.summary),
             ),
+          ],
         ],
       ],
     );

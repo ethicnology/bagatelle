@@ -292,6 +292,14 @@ void main() {
       );
       await tester.tap(find.text('Copier le lien'));
       expect(copied, groupLink);
+      expect(find.text('Partager le résumé'), findsNothing);
+      expect(find.text('Jules doit 7\u202F000 sats à Camille.'), findsNothing);
+      await tester.tap(find.text('Résumé texte (WhatsApp / Signal)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Jules doit 7\u202F000 sats à Camille.'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Partager le résumé'));
       expect(shared, 'Jules doit 7\u202F000 sats à Camille.');
       expect(shared, isNot(contains(groupLink.fragment)));

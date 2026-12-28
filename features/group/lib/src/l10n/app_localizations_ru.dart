@@ -770,6 +770,9 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get settingsGroupAndData => 'Группа и данные';
 
   @override
+  String get settingsSharing => 'Общий доступ';
+
+  @override
   String get settingsStorage => 'Хранилище';
 
   @override

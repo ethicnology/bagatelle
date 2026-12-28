@@ -773,6 +773,9 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get settingsGroupAndData => 'Groupe et données';
 
   @override
+  String get settingsSharing => 'Partage';
+
+  @override
   String get settingsStorage => 'Stockage';
 
   @override

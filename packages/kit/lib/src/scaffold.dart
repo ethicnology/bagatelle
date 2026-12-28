@@ -488,9 +488,10 @@ class KitDurabilityPill extends StatelessWidget {
 
   final DurabilityState state;
 
-  @override
-  Widget build(BuildContext context) {
-    final type = KitTheme.typeOf(context);
+  static ({String label, String? hint}) describe(
+    BuildContext context,
+    DurabilityState state,
+  ) {
     final strings = KitTheme.stringsOf(context);
     final (label, hint) = switch (state) {
       DurabilityState.temporaryBrowserSession => (
@@ -508,6 +509,13 @@ class KitDurabilityPill extends StatelessWidget {
         null,
       ),
     };
+    return (label: label, hint: hint);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final (:label, :hint) = describe(context, state);
     return Semantics(
       hint: hint,
       child: DecoratedBox(

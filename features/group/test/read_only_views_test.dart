@@ -3192,13 +3192,41 @@ void main() {
       expect(find.byType(KitDurabilityPill), findsNothing);
       expect(find.textContaining('pas encore partagé'), findsNothing);
       await _tap(tester, find.bySemanticsLabel('Menu'));
+      expect(find.widgetWithText(KitSummaryRow, 'Stockage'), findsOneWidget);
+      expect(find.widgetWithText(KitSummaryRow, 'Partage'), findsOneWidget);
       expect(find.text('Aucun relais configuré.'), findsOneWidget);
-      expect(
-        tester.widget<KitDurabilityPill>(find.byType(KitDurabilityPill)).state,
-        DurabilityState.savedLocally,
-      );
       expect(find.text('Enregistré sur cet appareil'), findsOneWidget);
       expect(find.text('Synchronisé avec les pairs'), findsNothing);
+    } finally {
+      await _tearDownTrip(tester, trip);
+    }
+  });
+
+  testWidgets('settings stack long accounting values at 320 dp and 2×', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(320, 844));
+    final trip = (await tester.runAsync(() async {
+      final trip = _Trip(temporary: true);
+      await trip.create();
+      return trip;
+    }))!;
+    try {
+      await _mount(tester, trip, scale: 2);
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      final heading = find.text('Comptabilité du groupe');
+      final value = find.text('Garder EUR et bitcoin séparés');
+      await tester.ensureVisible(heading);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(value).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(heading).dy),
+      );
+      expect(tester.getTopLeft(value).dx, tester.getTopLeft(heading).dx);
+      expect(find.widgetWithText(KitSummaryRow, 'Stockage'), findsOneWidget);
+      expect(find.widgetWithText(KitSummaryRow, 'Partage'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _capture('settings-oled-320-2');
     } finally {
       await _tearDownTrip(tester, trip);
     }
@@ -3547,6 +3575,48 @@ void main() {
           await _capture(
             scale == 2 ? 'invite-320-oled-2-qr-scrolled' : 'invite-share',
             redact: tester.getRect(qr),
+          );
+          final disclosure = find.text('Résumé texte (WhatsApp / Signal)');
+          final summaryShare = find.text('Partager le résumé');
+          final summary = tester.widget<KitInvitePass>(pass).summary;
+          final scrollable = find.byType(Scrollable).last;
+          Future<void> reach(Finder target) async {
+            await tester.scrollUntilVisible(
+              target,
+              120,
+              scrollable: scrollable,
+            );
+            await tester.ensureVisible(target);
+            await tester.pumpAndSettle();
+          }
+
+          Future<void> captureSummary(String state) async {
+            final visibleQr = tester
+                .getRect(qr)
+                .intersect(tester.getRect(scrollable));
+            await _capture(
+              'invite-summary-$state-${theme.name}',
+              redact: visibleQr.isEmpty ? null : visibleQr,
+            );
+          }
+
+          await reach(disclosure);
+          expect(disclosure, findsOneWidget);
+          expect(summaryShare, findsNothing);
+          expect(find.text(summary), findsNothing);
+          await captureSummary('collapsed');
+          await _tap(tester, disclosure);
+          expect(find.text(summary), findsOneWidget);
+          await reach(summaryShare);
+          expect(tester.getRect(share), initial);
+          await captureSummary('expanded');
+          await _tap(tester, summaryShare);
+          expect(io.shared.single, summary);
+          expect(
+            summary,
+            isNot(
+              contains(tester.widget<KitInvitePass>(pass).invite.link.fragment),
+            ),
           );
           await _tap(tester, share);
           expect(

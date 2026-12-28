@@ -118,20 +118,21 @@ extension _InviteView on _GroupScreenState {
                                     );
                                   },
                                   summary: invite.summary,
-                                ),
-                                KitTextControl(
-                                  t.shareTextSummary,
-                                  onTap: () => unawaited(
-                                    _act(() async {
-                                      if (await io.shareSummary(
-                                        invite.summary,
-                                        _shareOrigin(sheet),
-                                      )) {
-                                        if (sheet.mounted) Navigator.pop(sheet);
-                                        _feedback(t.summaryCopied);
-                                      }
-                                    }),
-                                  ),
+                                  onShareSummary: (summary) {
+                                    if (cubit.state != invite) return;
+                                    unawaited(
+                                      _act(() async {
+                                        if (await io.shareSummary(
+                                          summary,
+                                          _shareOrigin(sheet),
+                                        )) {
+                                          if (sheet.mounted)
+                                            Navigator.pop(sheet);
+                                          _feedback(t.summaryCopied);
+                                        }
+                                      }),
+                                    );
+                                  },
                                 ),
                               ],
                             ],

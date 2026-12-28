@@ -751,6 +751,9 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get settingsGroupAndData => 'Խումբ և տվյալներ';
 
   @override
+  String get settingsSharing => 'Համօգտագործում';
+
+  @override
   String get settingsStorage => 'Պահեստ';
 
   @override

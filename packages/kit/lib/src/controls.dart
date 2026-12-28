@@ -435,25 +435,102 @@ class KitSummaryRow extends StatelessWidget {
     this.spokenValue,
     this.leading,
     this.selected = false,
-  });
+  }) : _textValue = null,
+       hint = null,
+       liveRegion = false;
+
+  const KitSummaryRow.labelValue({
+    super.key,
+    required this.title,
+    required String value,
+    this.onTap,
+    this.hint,
+    this.liveRegion = false,
+  }) : _textValue = value,
+       spokenValue = value,
+       value = null,
+       subtitle = null,
+       leading = null,
+       selected = false;
 
   final String title;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String? subtitle;
   final Widget? value;
+  final String? _textValue;
   final String? spokenValue;
   final Widget? leading;
   final bool selected;
+  final String? hint;
+  final bool liveRegion;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
+    const padding = EdgeInsets.symmetric(vertical: 8);
+    final label = [title, ?subtitle, ?spokenValue].join('. ');
+    if (_textValue case final detail?) {
+      final textScaler = MediaQuery.textScalerOf(context);
+      final direction = Directionality.of(context);
+      final labelStyle = type.style(16, weight: 700);
+      double width(String text, TextStyle style) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: direction,
+          textScaler: textScaler,
+        )..layout();
+        final measured = painter.width;
+        painter.dispose();
+        return measured;
+      }
+
+      final fields = LayoutBuilder(
+        builder: (_, bounds) {
+          final titleText = Text(title, style: labelStyle);
+          final valueText = Text(detail, style: type.caption);
+          return width(title, labelStyle) + 12 + width(detail, type.caption) <=
+                  bounds.maxWidth
+              ? Row(children: [titleText, const Spacer(), valueText])
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [titleText, const SizedBox(height: 4), valueText],
+                );
+        },
+      );
+      if (onTap == null) {
+        return Semantics(
+          label: label,
+          hint: hint,
+          liveRegion: liveRegion,
+          excludeSemantics: true,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: padding,
+              child: Align(alignment: Alignment.centerLeft, child: fields),
+            ),
+          ),
+        );
+      }
+      return KitControl(
+        label: label,
+        onTap: onTap,
+        padding: padding,
+        child: Row(
+          children: [
+            Expanded(child: fields),
+            const SizedBox(width: 8),
+            const KitNextIcon(),
+          ],
+        ),
+      );
+    }
     final stack = MediaQuery.textScalerOf(context).scale(15) > 19.5;
     return KitControl(
-      label: [title, ?subtitle, ?spokenValue].join('. '),
+      label: label,
       selected: selected,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: padding,
       child: Row(
         children: [
           if (leading != null) ...[leading!, const SizedBox(width: 8)],
