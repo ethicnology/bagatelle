@@ -1384,7 +1384,7 @@
   },
   "repaymentCopyReminder": "Copy reminder",
   "repaymentShareReminder": "Share a reminder",
-  "repaymentBackToRecord": "Back to recording",
+  "repaymentBackToRecord": "Record a payment received",
   "repaymentReminderNotice": "This reminder does not record or send a payment.",
   "repaymentViewRequest": "View request",
   "repaymentReminderUnavailable": "You can only share a reminder for a current debt.",
@@ -1410,7 +1410,7 @@
       }
     }
   },
-  "pendingRepaymentMaximum": "At most 8 s",
+  "pendingRepaymentMaximum": "max. 8 s",
   "pendingRepaymentGroup": "Group: {group}",
   "@pendingRepaymentGroup": {
     "placeholders": {
@@ -1418,5 +1418,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pendingRepaymentWaiting": "Pending"
 }

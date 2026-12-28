@@ -1975,7 +1975,7 @@ abstract class BagatelleLocalizations {
   /// No description provided for @repaymentBackToRecord.
   ///
   /// In en, this message translates to:
-  /// **'Back to recording'**
+  /// **'Record a payment received'**
   String get repaymentBackToRecord;
 
   /// No description provided for @repaymentReminderNotice.
@@ -2011,7 +2011,7 @@ abstract class BagatelleLocalizations {
   /// No description provided for @pendingRepaymentMaximum.
   ///
   /// In en, this message translates to:
-  /// **'At most 8 s'**
+  /// **'max. 8 s'**
   String get pendingRepaymentMaximum;
 
   /// No description provided for @pendingRepaymentGroup.
@@ -2019,6 +2019,12 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Group: {group}'**
   String pendingRepaymentGroup(String group);
+
+  /// No description provided for @pendingRepaymentWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get pendingRepaymentWaiting;
 }
 
 class _BagatelleLocalizationsDelegate

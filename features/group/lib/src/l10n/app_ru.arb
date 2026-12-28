@@ -311,12 +311,13 @@
   "repaymentReminderText": "{name}, твой долг передо мной — {amount} ({group}).",
   "repaymentCopyReminder": "Скопировать напоминание",
   "repaymentShareReminder": "Поделиться напоминанием",
-  "repaymentBackToRecord": "Вернуться к записи платежа",
+  "repaymentBackToRecord": "Записать полученный платёж",
   "repaymentReminderNotice": "Напоминание не записывает и не отправляет платёж.",
   "repaymentViewRequest": "Открыть запрос",
   "repaymentReminderUnavailable": "Напоминание должно соответствовать текущему долгу.",
   "pendingRepaymentPaidTo": "{amount} уплачено · получатель: {name}",
   "pendingRepaymentReceivedFrom": "{amount} получено · плательщик: {name}",
-  "pendingRepaymentMaximum": "Не более 8 с",
-  "pendingRepaymentGroup": "Группа: {group}"
+  "pendingRepaymentMaximum": "макс. 8 с",
+  "pendingRepaymentGroup": "Группа: {group}",
+  "pendingRepaymentWaiting": "В ожидании"
 }

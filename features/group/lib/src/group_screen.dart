@@ -761,9 +761,18 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             builder: (context) {
               final type = KitTheme.typeOf(context);
               final panel = DecoratedBox(
+                position: hideWhenCovered
+                    ? DecorationPosition.foreground
+                    : DecorationPosition.background,
                 decoration: BoxDecoration(
-                  color: type.colors.field,
-                  border: Border(top: BorderSide(color: type.colors.hairline)),
+                  color: hideWhenCovered ? null : type.colors.field,
+                  border: Border(
+                    top: BorderSide(
+                      color: hideWhenCovered
+                          ? type.colors.secondary
+                          : type.colors.hairline,
+                    ),
+                  ),
                 ),
                 child: SafeArea(
                   top: false,

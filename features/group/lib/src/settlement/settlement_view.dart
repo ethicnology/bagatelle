@@ -588,11 +588,11 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
             PendingRepaymentStatus.writing => t.pendingRepaymentWriting,
             PendingRepaymentStatus.needsReview => t.settlementChangedError,
             PendingRepaymentStatus.failed => t.settlementSaveError,
-            _ => t.pendingRepaymentUnposted,
+            _ => t.pendingRepaymentWaiting,
           },
-          group:
-              pending.group != widget.currentGroup && pending.groupTitle != null
-              ? t.pendingRepaymentGroup(pending.groupTitle!)
+          spokenStatus: awaiting ? t.pendingRepaymentUnposted : null,
+          group: pending.group != widget.currentGroup
+              ? pending.groupTitle
               : null,
           announce: awaiting && identical(_announcing, pending),
           maximum: awaiting ? t.pendingRepaymentMaximum : null,

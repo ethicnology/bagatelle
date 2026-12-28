@@ -311,12 +311,13 @@
   "repaymentReminderText": "{name}, ինձ պարտք ես {amount} ({group})։",
   "repaymentCopyReminder": "Պատճենել հիշեցումը",
   "repaymentShareReminder": "Կիսվել հիշեցմամբ",
-  "repaymentBackToRecord": "Վերադառնալ գրանցմանը",
+  "repaymentBackToRecord": "Գրանցել ստացված վճարումը",
   "repaymentReminderNotice": "Հիշեցումը չի գրանցում կամ ուղարկում վճարում։",
   "repaymentViewRequest": "Դիտել հարցումը",
   "repaymentReminderUnavailable": "Հիշեցումը պետք է համապատասխանի ընթացիկ պարտքին։",
   "pendingRepaymentPaidTo": "{amount} վճարված · ստացող՝ {name}",
   "pendingRepaymentReceivedFrom": "{amount} ստացված · վճարող՝ {name}",
-  "pendingRepaymentMaximum": "Առավելագույնը 8 վ",
-  "pendingRepaymentGroup": "Խումբ՝ {group}"
+  "pendingRepaymentMaximum": "առավ. 8 վ",
+  "pendingRepaymentGroup": "Խումբ՝ {group}",
+  "pendingRepaymentWaiting": "Սպասման մեջ"
 }

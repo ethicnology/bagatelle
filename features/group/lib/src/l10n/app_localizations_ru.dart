@@ -1099,7 +1099,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get repaymentShareReminder => 'Поделиться напоминанием';
 
   @override
-  String get repaymentBackToRecord => 'Вернуться к записи платежа';
+  String get repaymentBackToRecord => 'Записать полученный платёж';
 
   @override
   String get repaymentReminderNotice =>
@@ -1123,10 +1123,13 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   }
 
   @override
-  String get pendingRepaymentMaximum => 'Не более 8 с';
+  String get pendingRepaymentMaximum => 'макс. 8 с';
 
   @override
   String pendingRepaymentGroup(String group) {
     return 'Группа: $group';
   }
+
+  @override
+  String get pendingRepaymentWaiting => 'В ожидании';
 }

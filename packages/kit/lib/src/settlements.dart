@@ -246,6 +246,7 @@ class KitPendingRepaymentBanner extends StatelessWidget {
     required this.status,
     required this.announce,
     this.group,
+    this.spokenStatus,
     this.action,
     this.undo,
     this.maximum,
@@ -255,7 +256,7 @@ class KitPendingRepaymentBanner extends StatelessWidget {
 
   final String summary, status;
   final bool announce;
-  final String? group, maximum;
+  final String? group, maximum, spokenStatus;
   final Widget? action, undo;
   final Duration? remaining, window;
 
@@ -286,19 +287,24 @@ class KitPendingRepaymentBanner extends StatelessWidget {
                   liveRegion: announce,
                   label: [
                     summary,
-                    status,
+                    spokenStatus ?? status,
                     ?group,
-                    if (!animate && maximum != null) maximum!,
+                    if (maximum case final limit?
+                        when KitMotion.reduced(context))
+                      limit,
                   ].join(' · '),
                   excludeSemantics: true,
-                  child: Text(
-                    [
-                      summary,
-                      status,
-                      ?group,
-                      if (!animate && maximum != null) maximum!,
-                    ].join(' · '),
-                    style: type.caption,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$summary · $status', style: type.caption),
+                      if (group case final name?)
+                        Text(name, style: type.caption),
+                      if (maximum case final limit?
+                          when KitMotion.reduced(context))
+                        Text(limit, style: type.caption),
+                    ],
                   ),
                 );
                 if (!stacked && undo != null) {
@@ -306,7 +312,7 @@ class KitPendingRepaymentBanner extends StatelessWidget {
                     children: [
                       Expanded(child: body),
                       const SizedBox(width: 8),
-                      SizedBox(width: constraints.maxWidth * 0.44, child: undo),
+                      SizedBox(width: constraints.maxWidth * 0.40, child: undo),
                     ],
                   );
                 }
@@ -337,6 +343,7 @@ class KitPendingRepaymentBanner extends StatelessWidget {
                     child: FractionallySizedBox(
                       widthFactor: value,
                       child: ColoredBox(
+                        key: const ValueKey('kit-repayment-progress'),
                         color: type.colors.secondary,
                         child: const SizedBox(height: 2),
                       ),
@@ -757,6 +764,9 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                             ? Alignment.center
                             : Alignment.centerLeft,
                         trailingAtEnd: presentation != null,
+                        padding: presentation == null
+                            ? null
+                            : const EdgeInsets.symmetric(vertical: 12),
                         onTap: () => setState(
                           () => _showBitcoinOptions = !_showBitcoinOptions,
                         ),

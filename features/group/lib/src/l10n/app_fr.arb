@@ -311,12 +311,13 @@
   "repaymentReminderText": "{name}, tu me dois {amount} ({group}).",
   "repaymentCopyReminder": "Copier le rappel",
   "repaymentShareReminder": "Partager un rappel",
-  "repaymentBackToRecord": "Revenir à l’enregistrement",
+  "repaymentBackToRecord": "Enregistrer un paiement reçu",
   "repaymentReminderNotice": "Ce rappel n’enregistre ni n’envoie de paiement.",
   "repaymentViewRequest": "Voir la demande",
   "repaymentReminderUnavailable": "Le rappel doit correspondre à une dette actuelle.",
   "pendingRepaymentPaidTo": "{amount} versés à {name}",
   "pendingRepaymentReceivedFrom": "{amount} reçus de {name}",
-  "pendingRepaymentMaximum": "Au plus 8 s",
-  "pendingRepaymentGroup": "Groupe : {group}"
+  "pendingRepaymentMaximum": "max. 8 s",
+  "pendingRepaymentGroup": "Groupe : {group}",
+  "pendingRepaymentWaiting": "En attente"
 }

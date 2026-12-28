@@ -322,9 +322,7 @@ class _RepaymentRequestPanelState extends State<_RepaymentRequestPanel> {
                 ),
                 const SizedBox(height: 8),
                 KitTextControl(
-                  widget.returnsToForm
-                      ? t.repaymentBackToRecord
-                      : t.repaymentRecordAction,
+                  t.repaymentBackToRecord,
                   secondary: true,
                   onTap: !widget.returnsToForm && snapshot == null
                       ? null

@@ -843,7 +843,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 ),
                 const SizedBox(height: 8),
               ],
-              if (_triedSubmit && validation != null) ...[
+              if (validation != null) ...[
                 Semantics(
                   liveRegion: true,
                   child: Text(validation, style: type.caption),
@@ -853,7 +853,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               KitControl(
                 label: '$submit ${mobile.amount?.spokenIn(context) ?? ''}'
                     .trim(),
-                onTap: widget.onSubmit == null ? null : _submit,
+                onTap: validation != null || widget.onSubmit == null
+                    ? null
+                    : _submit,
                 busy: widget.busy,
                 primary: true,
                 padding: const EdgeInsets.symmetric(
@@ -870,7 +872,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                       style: type.style(
                         16,
                         weight: 800,
-                        color: type.colors.field,
+                        color: validation == null
+                            ? type.colors.field
+                            : type.colors.secondary,
                       ),
                     ),
                     if (mobile.amount case final amount?)
@@ -879,7 +883,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                         style: type.style(
                           16,
                           weight: 800,
-                          color: type.colors.field,
+                          color: validation == null
+                              ? type.colors.field
+                              : type.colors.secondary,
                         ),
                         keepWhole: true,
                       ),

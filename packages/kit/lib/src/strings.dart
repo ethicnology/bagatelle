@@ -247,7 +247,7 @@ final class KitStrings {
         detailsOrBitcoin: 'Détails / Bitcoin',
         copyOrShareReminder: 'Copier / partager un rappel',
         defaultRecordError: 'Vérifie le montant et la preuve.',
-        enterPositiveAmount: 'Saisis un montant supérieur à 0',
+        enterPositiveAmount: 'Saisis un montant supérieur à zéro.',
         confirmOverpaymentBeforeRecording:
             'Confirme le sur-paiement avant d’enregistrer.',
         chooseValidEvidenceType: 'Choisis un type de preuve valide.',

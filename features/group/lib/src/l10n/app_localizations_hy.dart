@@ -1082,7 +1082,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get repaymentShareReminder => 'Կիսվել հիշեցմամբ';
 
   @override
-  String get repaymentBackToRecord => 'Վերադառնալ գրանցմանը';
+  String get repaymentBackToRecord => 'Գրանցել ստացված վճարումը';
 
   @override
   String get repaymentReminderNotice =>
@@ -1106,10 +1106,13 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   }
 
   @override
-  String get pendingRepaymentMaximum => 'Առավելագույնը 8 վ';
+  String get pendingRepaymentMaximum => 'առավ. 8 վ';
 
   @override
   String pendingRepaymentGroup(String group) {
     return 'Խումբ՝ $group';
   }
+
+  @override
+  String get pendingRepaymentWaiting => 'Սպասման մեջ';
 }

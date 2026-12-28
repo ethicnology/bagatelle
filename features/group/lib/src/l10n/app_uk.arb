@@ -311,12 +311,13 @@
   "repaymentReminderText": "{name}, твій борг переді мною — {amount} ({group}).",
   "repaymentCopyReminder": "Скопіювати нагадування",
   "repaymentShareReminder": "Поділитися нагадуванням",
-  "repaymentBackToRecord": "Повернутися до запису платежу",
+  "repaymentBackToRecord": "Записати отриманий платіж",
   "repaymentReminderNotice": "Нагадування не записує й не надсилає платіж.",
   "repaymentViewRequest": "Відкрити запит",
   "repaymentReminderUnavailable": "Нагадування має відповідати поточному боргу.",
   "pendingRepaymentPaidTo": "{amount} сплачено · отримувач: {name}",
   "pendingRepaymentReceivedFrom": "{amount} отримано · платник: {name}",
-  "pendingRepaymentMaximum": "Не більше 8 с",
-  "pendingRepaymentGroup": "Група: {group}"
+  "pendingRepaymentMaximum": "макс. 8 с",
+  "pendingRepaymentGroup": "Група: {group}",
+  "pendingRepaymentWaiting": "В очікуванні"
 }

@@ -200,6 +200,7 @@ Future<void> _mount(
   _Trip trip, {
   double scale = 1,
   String locale = 'fr',
+  bool reduceMotion = true,
   GroupIo io = const GroupIo(),
 }) async {
   await tester.pumpWidget(
@@ -212,7 +213,7 @@ Future<void> _mount(
         child: MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(scale),
-            disableAnimations: true,
+            disableAnimations: reduceMotion,
             padding: const EdgeInsets.only(top: 44, bottom: 34),
             viewPadding: const EdgeInsets.only(top: 44, bottom: 34),
           ),
@@ -318,6 +319,58 @@ void main() {
         .load();
   });
 
+  testWidgets(
+    'normal motion shows a single-line pending banner and a shrinking progress rule',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip, reduceMotion: false);
+        final cubit = SettlementCubit(trip.workspace, trip.group)
+          ..setOverpaymentConfirmed(true);
+        addTearDown(cubit.close);
+        final staged = await tester.runAsync(() async {
+          final current = await trip.workspace.project(trip.group);
+          return cubit.record(
+            trip.workspace.transfers(current, _fiat).single,
+            BigInt.from(9500),
+            null,
+            pending: true,
+          );
+        });
+        expect(staged, isTrue);
+        await tester.pump(const Duration(milliseconds: 200));
+        final summary = find.text('95,00\u00a0€ reçus de Nadia · En attente');
+        final paragraph = tester.renderObject<RenderParagraph>(summary);
+        final text = tester.widget<Text>(summary).data!;
+        final lines = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: text.length),
+        );
+        expect(lines.map((box) => box.top).toSet(), hasLength(1));
+        expect(find.textContaining('max. 8'), findsNothing);
+        final progress = find.byKey(const ValueKey('kit-repayment-progress'));
+        final width = tester.getSize(progress).width;
+        await tester.pump(const Duration(milliseconds: 650));
+        expect(tester.getSize(progress).width, lessThan(width));
+        await _capture('settlement-undo-normal-390');
+        await tester.tap(find.bySemanticsLabel('Ajouter une dépense'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(progress.hitTestable(), findsOneWidget);
+        await _capture('undo-in-expense-normal-390');
+        await tester.tap(find.text('Annuler l’enregistrement'));
+        await tester.pump();
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   for (final (size, scale) in [
     (const Size(390, 844), 1.0),
     (const Size(320, 640), 2.0),
@@ -368,7 +421,15 @@ void main() {
           );
           expect(undo.hitTestable(), findsOneWidget);
           expect(liveBanner, findsOneWidget);
-          expect(find.textContaining('Pas encore compté'), findsOneWidget);
+          expect(
+            find.text('95,00\u00a0€ reçus de Nadia · En attente'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Séjour Lisbonne'),
+            findsOneWidget,
+            reason: 'Do not repeat the current group in the banner.',
+          );
           await _capture('settlement-undo-${size.width.toInt()}');
           await _tap(tester, find.text('Séjour Lisbonne').first);
           await _tap(tester, find.text('Autre séjour'));
@@ -391,9 +452,23 @@ void main() {
             lessThan(tester.getTopLeft(amount).dy),
           );
           expect(
-            find.textContaining(RegExp(r'Au plus 8\ss')).hitTestable(),
+            find.textContaining(RegExp(r'max\. 8\ss')).hitTestable(),
             findsOneWidget,
           );
+          expect(find.text('Séjour Lisbonne').hitTestable(), findsOneWidget);
+          expect(
+            find.text('Saisis un montant supérieur à zéro.').hitTestable(),
+            findsOneWidget,
+          );
+          final submit = find.descendant(
+            of: find.byType(KitKineticKeypadSheet),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  (widget.properties.label?.startsWith('Ajouter') ?? false),
+            ),
+          );
+          expect(tester.widget<Semantics>(submit).properties.enabled, isFalse);
           await _capture('undo-in-expense-${size.width.toInt()}');
           await _tap(tester, undo.hitTestable());
           expect(trip.workspace.pendingRepayment.active, isNull);
@@ -436,6 +511,10 @@ void main() {
           await _tap(tester, find.text('Détails / Bitcoin'));
           final sheet = find.byType(KitSettlementRecordSheet);
           await _awaitWidget(tester, sheet);
+          expect(
+            tester.getTopLeft(find.text('Justificatif de paiement')).dx,
+            closeTo(16, 0.5),
+          );
           await _capture('settlement-confirm-${theme.name}');
           await tester.enterText(
             find
@@ -465,7 +544,7 @@ void main() {
           await _tap(tester, consent);
           expect(tester.widget<KitTextControl>(submit).onTap, isNotNull);
           await _tap(tester, submit);
-          await _awaitWidget(tester, find.textContaining('Pas encore compté'));
+          await _awaitWidget(tester, find.textContaining('· En attente'));
           expect(
             (await _drive(
               tester,
@@ -616,7 +695,7 @@ void main() {
             BigInt.from(5950),
           );
           await _capture('existing-reminder-after-commit-$tag');
-          await _tap(tester, find.text('Revenir à l’enregistrement'));
+          await _tap(tester, find.text('Enregistrer un paiement reçu'));
           expect(
             tester.widget<EditableText>(amountField).controller.text,
             entered,
@@ -798,7 +877,7 @@ void main() {
           await _awaitWidget(
             tester,
             find.textContaining(
-              RegExp('Pas encore compté|Remboursement enregistré'),
+              RegExp('· En attente|Remboursement enregistré'),
             ),
           );
           expect(
