@@ -510,8 +510,9 @@ void main() {
           expect(find.text('Jules → Toi'), findsOneWidget);
           expect(find.text('Réception confirmée'), findsOneWidget);
         } finally {
-          if (writeGate case final gate? when !gate.isCompleted)
+          if (writeGate case final gate? when !gate.isCompleted) {
             gate.complete();
+          }
           await _tearDownTrip(tester, trip);
           await _drive(tester, peer.close());
         }
@@ -563,8 +564,9 @@ void main() {
             );
             expect(otherPocket.hitTestable(), findsOneWidget);
             final feedSelector = tester.getRect(find.byType(KitPocketSelector));
-            if (capture)
+            if (capture) {
               await _capture('matrix-$viewport-${theme.name}-feed-$scale');
+            }
             if (capture && width == 390) {
               await _tap(tester, find.text('Pastéis de Belém'));
               expect(find.text('Détail de la dépense'), findsOneWidget);
@@ -612,8 +614,9 @@ void main() {
                 greaterThan(tester.getTopLeft(totem).dy),
               );
             }
-            if (capture)
+            if (capture) {
               await _capture('matrix-$viewport-${theme.name}-balances-$scale');
+            }
             if (width == 390 && scale == 1) {
               await _tap(tester, find.text('Dépenses'));
               await _tap(tester, otherPocket);
