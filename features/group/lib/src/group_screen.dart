@@ -44,6 +44,27 @@ enum BackupSaveOutcome { confirmedSaved, handedOffUnconfirmed, cancelled }
 
 enum JoinRequestShareOutcome { dismissed, unconfirmed }
 
+class _InvitePrivacyScope extends StatefulWidget {
+  const _InvitePrivacyScope({required this.onDispose, required this.child});
+
+  final Future<void> Function() onDispose;
+  final Widget child;
+
+  @override
+  State<_InvitePrivacyScope> createState() => _InvitePrivacyScopeState();
+}
+
+class _InvitePrivacyScopeState extends State<_InvitePrivacyScope> {
+  @override
+  Widget build(BuildContext context) => widget.child;
+
+  @override
+  void dispose() {
+    unawaited(widget.onDispose());
+    super.dispose();
+  }
+}
+
 /// Explicit platform intents, replaceable by an in-memory port for widget tests.
 class GroupIo {
   const GroupIo();
@@ -52,6 +73,8 @@ class GroupIo {
       (await Clipboard.getData(Clipboard.kTextPlain))?.text;
 
   Future<void> copy(String text) => platformCopy(text);
+  Future<void> copySensitive(String text) =>
+      platformIsAndroid ? platformCopySensitive(text) : copy(text);
 
   Future<bool> shareSummary(String text, Rect? origin) async {
     if (platformCanShareSummary) {
@@ -819,6 +842,32 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
 
   final _groupSheets = <ModalRoute<Object?>>{};
   final _expenseForms = <GlobalKey<_ExpenseFormState>>{};
+  int _protectedInviteSheets = 0;
+
+  Future<T?> _protectedInviteSheet<T>(
+    BuildContext anchor,
+    WidgetBuilder content,
+  ) async {
+    var ownsProtection = false;
+    Future<void> release() async {
+      if (--_protectedInviteSheets == 0) {
+        await platformSetInviteProtected(false);
+      }
+    }
+
+    try {
+      if (_protectedInviteSheets++ == 0) {
+        await platformSetInviteProtected(true);
+      }
+      if (!anchor.mounted) return null;
+      return await _sheet<T>(anchor, (context) {
+        ownsProtection = true;
+        return _InvitePrivacyScope(onDispose: release, child: content(context));
+      });
+    } finally {
+      if (!ownsProtection) await release();
+    }
+  }
 
   Future<T?> _sheet<T>(
     BuildContext anchor,

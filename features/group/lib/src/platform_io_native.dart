@@ -6,6 +6,22 @@ import 'package:path_provider/path_provider.dart';
 
 bool get platformIsAndroid => Platform.isAndroid;
 
+const _invitePrivacy = MethodChannel(
+  'org.ethicnology.bagatelle/invite_privacy',
+);
+
+Future<void> platformSetInviteProtected(bool protected) async {
+  if (defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    await _invitePrivacy.invokeMethod<void>('setProtected', protected);
+  } on MissingPluginException {
+    // Widget tests and embedding hosts need not register the Android channel.
+  }
+}
+
+Future<void> platformCopySensitive(String text) =>
+    _invitePrivacy.invokeMethod<void>('copySensitive', text);
+
 Future<void> platformWriteBackup(String path, Uint8List bytes) async {
   await File(path).writeAsBytes(bytes, flush: true);
 }

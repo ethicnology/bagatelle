@@ -358,7 +358,7 @@ extension _Onboarding on _GroupScreenState {
   }) async {
     var waiting = restored;
     String? feedback;
-    await _sheet<void>(
+    await _protectedInviteSheet<void>(
       context,
       (sheet) => StatefulBuilder(
         builder: (sheet, update) {
@@ -421,7 +421,7 @@ extension _Onboarding on _GroupScreenState {
                         secondary: true,
                         onTap: () async {
                           try {
-                            await io.copy(request);
+                            await io.copySensitive(request);
                             if (sheet.mounted) {
                               update(() => feedback = t.joinRequestCopied);
                             }

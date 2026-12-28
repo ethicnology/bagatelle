@@ -6,7 +6,12 @@ import 'package:bagatelle/navigation.dart';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart'
-    show LogicalKeyboardKey, MethodCall, PlatformException, StandardMethodCodec;
+    show
+        LogicalKeyboardKey,
+        MethodCall,
+        MethodChannel,
+        PlatformException,
+        StandardMethodCodec;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
@@ -1226,6 +1231,23 @@ void main() {
   testWidgets('invite pass switches exactly one reservation or none', (
     tester,
   ) async {
+    const privacy = MethodChannel('org.ethicnology.bagatelle/invite_privacy');
+    final protection = <bool>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(privacy, (
+      call,
+    ) async {
+      expect(call.method, 'setProtected');
+      protection.add(call.arguments as bool);
+      return null;
+    });
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        privacy,
+        null,
+      );
+    });
     final deps = (await tester.runAsync(
       () => AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
     ))!;
@@ -1290,6 +1312,14 @@ void main() {
       final generic = shown();
       expect(generic.targetMemberId, isNull);
       expect(generic.slotClaimSecret32, isNull);
+      expect(protection, [true]);
+      await tester.tap(find.bySemanticsLabel('Retour'));
+      await tester.pumpAndSettle();
+      await _awaitDismissal(tester, find.byType(KitInvitePass));
+      for (var frame = 0; frame < 30 && protection.length < 2; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(protection, [true, false]);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);

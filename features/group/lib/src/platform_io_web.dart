@@ -14,6 +14,10 @@ bool get platformCanShareSummary => _navigatorShare != null;
 
 const platformIsAndroid = false;
 
+Future<void> platformSetInviteProtected(bool protected) async {}
+
+Future<void> platformCopySensitive(String text) => platformCopy(text);
+
 Future<void> platformWriteBackup(String path, Uint8List bytes) =>
     throw UnsupportedError('Direct file writes are not available on Web');
 

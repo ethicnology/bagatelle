@@ -12,7 +12,7 @@ extension _InviteView on _GroupScreenState {
     var selection = 0;
     var advanced = false;
     try {
-      await _sheet<void>(
+      await _protectedInviteSheet<void>(
         context,
         (sheet) => SizedBox(
           height: MediaQuery.sizeOf(sheet).height * .90,
@@ -111,7 +111,7 @@ extension _InviteView on _GroupScreenState {
                                     if (cubit.state != invite) return;
                                     unawaited(
                                       _act(
-                                        () => io.copy(uri.toString()),
+                                        () => io.copySensitive(uri.toString()),
                                         done: t.invitationLinkCopied,
                                       ),
                                     );
