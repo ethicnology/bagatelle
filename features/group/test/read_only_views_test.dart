@@ -1137,6 +1137,8 @@ void main() {
             .descendant(of: list, matching: find.byType(Scrollable))
             .first,
       );
+      await Scrollable.ensureVisible(tester.element(message), alignment: 0.5);
+      await tester.pumpAndSettle();
       expect(message.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {
@@ -1227,7 +1229,18 @@ void main() {
         expect(
           find.descendant(
             of: record,
-            matching: find.textContaining(RegExp(r'2\s300\ssats')),
+            matching: find.textContaining(
+              RegExp(r'J’ai reçu 2\s300\ssats de Jules'),
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: record,
+            matching: find.textContaining(
+              RegExp(r'Demander 2\s300\ssats à Jules'),
+            ),
           ),
           findsOneWidget,
         );
