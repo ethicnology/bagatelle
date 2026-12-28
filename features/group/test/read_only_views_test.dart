@@ -582,6 +582,85 @@ void main() {
     );
   }
 
+  testWidgets(
+    'a failed repayment stays visible across sheets, groups and screen remounts',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      var fail = false;
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip(
+          ledger: MemoryLedgerStore(
+            persist: (_) async {
+              if (fail) throw StateError('Write unavailable');
+            },
+          ),
+        );
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        await trip.workspace.create(
+          title: 'Autre séjour',
+          members: [(name: 'Camille', weight: 1), (name: 'Sam', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        final cubit = SettlementCubit(trip.workspace, trip.group);
+        addTearDown(cubit.close);
+        final staged = await _drive(tester, () async {
+          final projection = await trip.workspace.project(trip.group);
+          return cubit.record(
+            trip.workspace.transfers(projection, _fiat).single,
+            BigInt.from(2000),
+            null,
+            pending: true,
+          );
+        }());
+        expect(staged, isTrue);
+        fail = true;
+        expect(
+          await _drive(tester, trip.workspace.pendingRepayment.flush()),
+          isFalse,
+        );
+        void expectFailure() {
+          final banner = tester.widget<KitPendingRepaymentBanner>(
+            find.byType(KitPendingRepaymentBanner),
+          );
+          expect(banner.status, 'Impossible d’enregistrer le règlement.');
+          expect(banner.maximum, isNull);
+          expect(banner.remaining, isNull);
+          expect(
+            find.text('Vérifier le remboursement').hitTestable(),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Aperçu · remboursement'), findsNothing);
+        }
+
+        expectFailure();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expectFailure();
+        await _tap(tester, find.text('Séjour Lisbonne').first);
+        await _tap(tester, find.text('Autre séjour'));
+        await _awaitWidget(tester, find.text('Autre séjour'));
+        expectFailure();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _mount(tester, trip);
+        expectFailure();
+        final projection = await _drive(
+          tester,
+          trip.workspace.project(trip.group),
+        );
+        expect(projection.settlements, isEmpty);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   for (final pocket in [_fiat, Pocket.sats]) {
     final bitcoin = pocket == Pocket.sats;
     final tag = bitcoin ? 'sats' : 'eur';
