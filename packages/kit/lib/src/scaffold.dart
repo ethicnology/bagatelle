@@ -19,7 +19,6 @@ class AdaptiveScaffold extends StatelessWidget {
     required this.activeTab,
     required this.onTabChanged,
     required this.onAddExpense,
-    this.desktopExpenses,
     this.onOpenGroups,
     this.onOpenMenu,
     this.onExitPrototype,
@@ -32,8 +31,6 @@ class AdaptiveScaffold extends StatelessWidget {
   final Widget expenses;
   final Widget balances;
 
-  /// Optional version of [expenses] without the mobile balance hero.
-  final Widget? desktopExpenses;
   final KitTab activeTab;
   final ValueChanged<KitTab> onTabChanged;
   final VoidCallback onAddExpense;
@@ -138,7 +135,7 @@ class AdaptiveScaffold extends StatelessWidget {
                                     child: _pane(
                                       theme,
                                       strings.expensesTab,
-                                      desktopExpenses ?? expenses,
+                                      expenses,
                                       trailing: KitTextControl(
                                         strings.newExpenseButton,
                                         primary: true,
@@ -382,66 +379,61 @@ class KitPocketSelector extends StatelessWidget {
     required this.pockets,
     required this.active,
     required this.onChanged,
-    this.onToggleBitcoinUnit,
-    this.segmentLabels,
+    required this.segmentLabels,
   });
 
   final List<KitPocket> pockets;
   final KitPocket active;
   final ValueChanged<KitPocket> onChanged;
-  final VoidCallback? onToggleBitcoinUnit;
 
-  /// Optional localized visual and destination labels for equal-width segments.
-  final ({String title, String destination}) Function(KitPocket)? segmentLabels;
+  /// Localized visual and destination labels for equal-width segments.
+  final ({String title, String destination}) Function(KitPocket) segmentLabels;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
-    final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
-    if (segmentLabels case final labels? when pockets.length > 1) {
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: type.colors.hairline)),
-        ),
-        child: Row(
-          children: [
-            for (final pocket in pockets)
-              Expanded(
-                child: KitControl(
-                  selected: pocket.code == active.code,
-                  label: labels(pocket).destination,
-                  onTap: () => onChanged(pocket),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          width: 3,
-                          color: pocket.code == active.code
-                              ? type.colors.ink
-                              : const Color(0x00000000),
-                        ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: type.colors.hairline)),
+      ),
+      child: Row(
+        children: [
+          for (final pocket in pockets)
+            Expanded(
+              child: KitControl(
+                selected: pocket.code == active.code,
+                label: segmentLabels(pocket).destination,
+                onTap: () => onChanged(pocket),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        width: 3,
+                        color: pocket.code == active.code
+                            ? type.colors.ink
+                            : const Color(0x00000000),
                       ),
                     ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
-                          ),
-                          child: Center(
-                            child: Text(
-                              labels(pocket).title,
-                              textAlign: TextAlign.center,
-                              style: type.style(
-                                13,
-                                weight: pocket.code == active.code ? 800 : 500,
-                                color: pocket.code == active.code
-                                    ? type.colors.ink
-                                    : type.colors.secondary,
-                              ),
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 4,
+                        ),
+                        child: Center(
+                          child: Text(
+                            segmentLabels(pocket).title,
+                            textAlign: TextAlign.center,
+                            style: type.style(
+                              13,
+                              weight: pocket.code == active.code ? 800 : 500,
+                              color: pocket.code == active.code
+                                  ? type.colors.ink
+                                  : type.colors.secondary,
                             ),
                           ),
                         ),
@@ -450,50 +442,9 @@ class KitPocketSelector extends StatelessWidget {
                   ),
                 ),
               ),
-          ],
-        ),
-      );
-    }
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 8,
-      children: [
-        if (pockets.length > 1)
-          for (final pocket in pockets)
-            KitControl(
-              selected: pocket.code == active.code,
-              label: pocket.isSats
-                  ? (bitcoinUnit == BitcoinUnit.btc ? 'BTC' : 'sats')
-                  : pocket.spokenUnit,
-              onTap: () {
-                if (pocket.isSats &&
-                    pocket.code == active.code &&
-                    onToggleBitcoinUnit != null) {
-                  onToggleBitcoinUnit!();
-                } else {
-                  onChanged(pocket);
-                }
-              },
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      width: 2,
-                      color: pocket.code == active.code
-                          ? type.colors.ink
-                          : type.colors.field,
-                    ),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: KitPocketLabel(pocket, style: type.body),
-                ),
-              ),
             ),
-      ],
+        ],
+      ),
     );
   }
 }

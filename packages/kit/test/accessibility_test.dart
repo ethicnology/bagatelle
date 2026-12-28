@@ -168,7 +168,6 @@ void main() {
             title: 'Train',
             payer: 'Nadia',
             amount: euro(2000),
-            frozenSats: sats(7000),
             verification: VerificationStatus.payeeConfirmed,
           ),
         ),
@@ -178,7 +177,7 @@ void main() {
       expect(find.text('Payé par Nadia'), findsOneWidget);
       expect(find.text('Confirmé'), findsNothing);
       expect(
-        find.bySemanticsLabel(RegExp(r'20,00 euros.*7 000 sats.*Confirmé')),
+        find.bySemanticsLabel(RegExp(r'20,00 euros.*Confirmé')),
         findsOneWidget,
       );
     },

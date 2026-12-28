@@ -141,7 +141,12 @@ void main() {
       StatefulBuilder(
         builder: (_, setState) => Column(
           children: [
-            KitStaySummaryStrip(share: euro(4250), groupTotal: euro(12750)),
+            KitStaySummaryStrip(
+              share: euro(4250),
+              groupTotal: euro(12750),
+              compactLabels: ('Total du groupe', 'Ma part'),
+              onOpenBreakdown: () {},
+            ),
             KitExpenseFilterBar(
               searchController: search,
               participants: [(id: MemberId('m0'), name: 'Camille')],
@@ -152,8 +157,10 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Total du groupe'), findsOneWidget);
-    expect(find.text('Ma part'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'Total du groupe 127,50 €.*Ma part 42,50 €')),
+      findsOneWidget,
+    );
     expect(find.byType(KitTimeTravelCard), findsNothing);
     expect(find.textContaining('T_now'), findsNothing);
 

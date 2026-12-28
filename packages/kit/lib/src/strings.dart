@@ -50,7 +50,6 @@ final class KitStrings {
     required this.categoryEntertainment,
     required this.groupTotal,
     required this.myShare,
-    required this.yourStaySharePrefix,
     required this.whatIfKeptInBitcoin,
     required this.timeTravelDisclaimer,
     required this.atTimeOfExpense,
@@ -206,7 +205,6 @@ final class KitStrings {
         categoryEntertainment: 'Sorties',
         groupTotal: 'Total du groupe',
         myShare: 'Ma part',
-        yourStaySharePrefix: 'Ta part du séjour · ',
         whatIfKeptInBitcoin: 'Et si gardé en bitcoin',
         timeTravelDisclaimer: 'Hypothèse · n’affecte pas les soldes',
         atTimeOfExpense: 'Au moment de la dépense',
@@ -365,7 +363,6 @@ final class KitStrings {
         categoryEntertainment: 'Ocio',
         groupTotal: 'Total del grupo',
         myShare: 'Mi parte',
-        yourStaySharePrefix: 'Tu parte del viaje · ',
         whatIfKeptInBitcoin: '¿Y si se guardara en bitcoin?',
         timeTravelDisclaimer: 'Hipótesis · no afecta a los saldos',
         atTimeOfExpense: 'En el momento del gasto',
@@ -523,7 +520,6 @@ final class KitStrings {
         categoryEntertainment: 'Досуг',
         groupTotal: 'Всего по группе',
         myShare: 'Моя доля',
-        yourStaySharePrefix: 'Твоя доля поездки · ',
         whatIfKeptInBitcoin: 'А если бы в биткоине',
         timeTravelDisclaimer: 'Гипотеза · не влияет на балансы',
         atTimeOfExpense: 'На момент расхода',
@@ -682,7 +678,6 @@ final class KitStrings {
         categoryEntertainment: 'Дозвілля',
         groupTotal: 'Усього по групі',
         myShare: 'Моя частка',
-        yourStaySharePrefix: 'Твоя частка поїздки · ',
         whatIfKeptInBitcoin: 'А якби в біткоїні',
         timeTravelDisclaimer: 'Гіпотеза · не впливає на баланси',
         atTimeOfExpense: 'На момент витрати',
@@ -841,7 +836,6 @@ final class KitStrings {
         categoryEntertainment: 'Ժամանց',
         groupTotal: 'Խմբի ընդհանուրը',
         myShare: 'Իմ բաժինը',
-        yourStaySharePrefix: 'Քո բաժինը · ',
         whatIfKeptInBitcoin: 'Եթե պահվեր բիթքոյնով',
         timeTravelDisclaimer: 'Վարկած · չի ազդում հաշվեկշռի վրա',
         atTimeOfExpense: 'Ծախսի պահին',
@@ -998,7 +992,6 @@ final class KitStrings {
         categoryEntertainment: 'Going out',
         groupTotal: 'Group total',
         myShare: 'My share',
-        yourStaySharePrefix: 'Your stay share · ',
         whatIfKeptInBitcoin: 'What if kept in bitcoin',
         timeTravelDisclaimer: 'Hypothetical · does not affect balances',
         atTimeOfExpense: 'At time of expense',
@@ -1157,7 +1150,6 @@ final class KitStrings {
 
   final String groupTotal;
   final String myShare;
-  final String yourStaySharePrefix;
   final String whatIfKeptInBitcoin;
   final String timeTravelDisclaimer;
   final String atTimeOfExpense;
@@ -1357,15 +1349,6 @@ final class KitStrings {
   String groupTotalAndShareLabel(String total, String share) =>
       '$groupTotal $total. $myShare, $share';
 
-  String yourStayShareLabel(String share) => switch (languageCode) {
-    'es' => 'Tu parte del viaje, $share',
-    'ru' => 'Твоя доля поездки, $share',
-    'uk' => 'Твоя частка поїздки, $share',
-    'hy' => 'Քո բաժինը, $share',
-    'en' => 'Your stay share, $share',
-    _ => 'Ta part du séjour, $share',
-  };
-
   String paidBy(String payer) => switch (languageCode) {
     'es' => 'Pagado por $payer',
     'ru' => 'Оплатил $payer',
@@ -1391,15 +1374,6 @@ final class KitStrings {
     'hy' => '$payer-ից',
     'en' => 'From $payer',
     _ => 'De $payer',
-  };
-
-  String frozenRateSemantic(String amount) => switch (languageCode) {
-    'es' => 'Tipo fijado: $amount',
-    'ru' => 'Фиксированный курс: $amount',
-    'uk' => 'Фіксований курс: $amount',
-    'hy' => 'Ֆիքսված փոխարժեք՝ $amount',
-    'en' => 'Frozen rate: $amount',
-    _ => 'Cours figé : $amount',
   };
 
   String qrSemanticLabel(String group) => switch (languageCode) {

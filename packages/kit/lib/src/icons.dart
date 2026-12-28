@@ -161,28 +161,14 @@ class _MarkPainter extends CustomPainter {
 
 /// Bauhaus monochrome expense categories matching Tricount.
 enum KitCategoryKind {
-  general('Général'),
-  food('Resto / Bar'),
-  groceries('Courses'),
-  lodging('Logement'),
-  transport('Transport'),
-  activity('Activité'),
-  shopping('Achats'),
-  entertainment('Sorties');
-
-  const KitCategoryKind(this.label);
-  final String label;
-
-  static KitCategoryKind? tryParse(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    final lower = raw.trim().toLowerCase();
-    for (final kind in values) {
-      if (kind.name == lower || kind.label.toLowerCase() == lower) {
-        return kind;
-      }
-    }
-    return null;
-  }
+  general,
+  food,
+  groceries,
+  lodging,
+  transport,
+  activity,
+  shopping,
+  entertainment,
 }
 
 /// Crisp 1.5dp monochrome Bauhaus geometric vector icon for [KitCategoryKind].

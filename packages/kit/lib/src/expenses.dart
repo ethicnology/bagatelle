@@ -11,94 +11,38 @@ class KitStaySummaryStrip extends StatelessWidget {
   const KitStaySummaryStrip({
     super.key,
     required this.share,
-    this.groupTotal,
-    this.onOpenBreakdown,
-    this.compactLabels,
+    required this.groupTotal,
+    required this.onOpenBreakdown,
+    required this.compactLabels,
   });
 
   final KitAmount share;
-  final KitAmount? groupTotal;
-  final VoidCallback? onOpenBreakdown;
-  final (String group, String share)? compactLabels;
+  final KitAmount groupTotal;
+  final VoidCallback onOpenBreakdown;
+  final (String group, String share) compactLabels;
 
   @override
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final strings = KitTheme.stringsOf(context);
-    final total = groupTotal;
     String compactAmount(KitAmount amount) => amount.plainTextFor(
       KitTheme.bitcoinUnitOf(context),
       groupSeparator: strings.groupSeparator,
       decimalSeparator: strings.decimalSeparator,
     );
-    final Widget summary = switch ((compactLabels, groupTotal)) {
-      ((final groupLabel, final shareLabel)?, final total?) => Text(
-        '$groupLabel ${compactAmount(total)}\u00a0· $shareLabel ${compactAmount(share)}',
+    final (groupLabel, shareLabel) = compactLabels;
+    return KitControl(
+      label: strings.groupTotalAndShareLabel(
+        groupTotal.spokenIn(context),
+        share.spokenIn(context),
+      ),
+      onTap: onOpenBreakdown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        '$groupLabel ${compactAmount(groupTotal)}\u00a0· $shareLabel ${compactAmount(share)}',
         style: type.caption,
       ),
-      _ =>
-        total != null
-            ? Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(strings.groupTotal, style: type.caption),
-                        KitFormattedAmount(amount: total),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(strings.myShare, style: type.caption),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(child: KitFormattedAmount(amount: share)),
-                            if (onOpenBreakdown != null)
-                              Text(' ›', style: type.body),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      strings.yourStaySharePrefix,
-                      style: type.style(15),
-                    ),
-                  ),
-                  Flexible(child: KitFormattedAmount(amount: share)),
-                  if (onOpenBreakdown != null) Text(' ›', style: type.body),
-                ],
-              ),
-    };
-    return onOpenBreakdown != null
-        ? KitControl(
-            label: total != null
-                ? strings.groupTotalAndShareLabel(
-                    total.spokenIn(context),
-                    share.spokenIn(context),
-                  )
-                : strings.yourStayShareLabel(share.spokenIn(context)),
-            onTap: onOpenBreakdown,
-            alignment: Alignment.centerLeft,
-            child: summary,
-          )
-        : Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: summary,
-          );
+    );
   }
 }
 
@@ -108,7 +52,6 @@ class KitTimeTravelCard extends StatelessWidget {
     required this.frozen,
     required this.current,
     required this.delta,
-    this.frozenRate,
   });
 
   final KitAmount frozen;
@@ -116,7 +59,6 @@ class KitTimeTravelCard extends StatelessWidget {
 
   /// Feature-supplied hypothetical direction and change, not a posted debt.
   final KitAmount delta;
-  final String? frozenRate;
 
   @override
   Widget build(BuildContext context) {
@@ -134,7 +76,6 @@ class KitTimeTravelCard extends StatelessWidget {
           Text(strings.timeTravelDisclaimer, style: type.caption),
           const SizedBox(height: 12),
           _amount(type, strings.atTimeOfExpense, frozen),
-          if (frozenRate case final rate?) Text(rate, style: type.caption),
           const SizedBox(height: 12),
           _amount(type, strings.valueToday, current),
           const SizedBox(height: 8),
@@ -164,10 +105,7 @@ class KitExpenseListTile extends StatelessWidget {
     required this.title,
     required this.payer,
     required this.amount,
-    this.category,
     this.categoryKind,
-    this.frozenSats,
-    this.frozenRateLabel,
     this.redacted = false,
     this.kind = ExpenseKind.expense,
     this.verification = VerificationStatus.none,
@@ -179,11 +117,8 @@ class KitExpenseListTile extends StatelessWidget {
 
   final String title;
   final String payer;
-  final String? category;
   final KitCategoryKind? categoryKind;
   final KitAmount amount;
-  final KitAmount? frozenSats;
-  final String? frozenRateLabel;
   final bool redacted;
   final ExpenseKind kind;
   final VerificationStatus verification;
@@ -196,7 +131,7 @@ class KitExpenseListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final strings = KitTheme.stringsOf(context);
-    final resolvedCategory = categoryKind ?? KitCategoryKind.tryParse(category);
+    final resolvedCategory = categoryKind;
     final displayTitle = redacted ? strings.redactedTitle : title;
     final tag = switch (kind) {
       ExpenseKind.expense => '',
@@ -218,16 +153,10 @@ class KitExpenseListTile extends StatelessWidget {
             : strings.paidBy(payer));
     final subtitle = ['$paid$tag', ?statusLabel].join(' · ');
     final label = [
-      if (resolvedCategory != null)
-        strings.categoryLabel(resolvedCategory)
-      else
-        ?category,
+      if (resolvedCategory != null) strings.categoryLabel(resolvedCategory),
       displayTitle,
       subtitle,
       amount.spokenIn(context),
-      if (frozenSats case final frozen?)
-        strings.frozenRateSemantic(frozen.spokenIn(context)),
-      ?frozenRateLabel,
       ?status,
     ].join('. ');
     return KitAmountRow(
@@ -570,7 +499,8 @@ class KitOtherPocketRow extends StatelessWidget {
                         WidgetSpan(
                           alignment: PlaceholderAlignment.middle,
                           child: KitSatoshiGlyph(
-                            fontSize: MediaQuery.textScalerOf(context).scale(12),
+                            fontSize: MediaQuery.textScalerOf(context)
+                                .scale(12),
                             color: type.colors.secondary,
                           ),
                         ),
