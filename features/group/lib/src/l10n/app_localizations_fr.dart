@@ -80,6 +80,41 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get continueAction => 'Continuer';
 
   @override
+  String get joinRequestReady => 'Demande à envoyer';
+
+  @override
+  String get joinRequestWaiting => 'En attente d’autorisation';
+
+  @override
+  String joinRequestPrepared(String name) {
+    return '$name, ta demande est prête.';
+  }
+
+  @override
+  String joinRequestNeedsCreator(String name) {
+    return '$name, le créateur du groupe doit autoriser ta place.';
+  }
+
+  @override
+  String get joinRequestReceiptUnknown => 'La réception n’est pas confirmée.';
+
+  @override
+  String get joinRequestReadOnly =>
+      'Tu peux lire le groupe, mais pas encore y écrire.';
+
+  @override
+  String get joinRequestCopy => 'Copier la demande';
+
+  @override
+  String get joinRequestCopied => 'Demande copiée.';
+
+  @override
+  String get joinRequestSend => 'Envoyer la demande';
+
+  @override
+  String get joinRequestResend => 'Renvoyer la demande';
+
+  @override
   String get namedSlotRequestCopied =>
       'Demande copiée. Envoie-la au créateur pour autoriser ta place.';
 

@@ -78,6 +78,41 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get continueAction => 'Продолжить';
 
   @override
+  String get joinRequestReady => 'Запрос готов к отправке';
+
+  @override
+  String get joinRequestWaiting => 'Ожидается разрешение';
+
+  @override
+  String joinRequestPrepared(String name) {
+    return '$name, запрос готов.';
+  }
+
+  @override
+  String joinRequestNeedsCreator(String name) {
+    return '$name, создатель группы должен разрешить тебе занять место.';
+  }
+
+  @override
+  String get joinRequestReceiptUnknown => 'Получение не подтверждено.';
+
+  @override
+  String get joinRequestReadOnly =>
+      'Ты можешь читать группу, но пока не можешь писать.';
+
+  @override
+  String get joinRequestCopy => 'Копировать запрос';
+
+  @override
+  String get joinRequestCopied => 'Запрос скопирован.';
+
+  @override
+  String get joinRequestSend => 'Отправить запрос';
+
+  @override
+  String get joinRequestResend => 'Отправить запрос снова';
+
+  @override
   String get namedSlotRequestCopied =>
       'Запрос скопирован. Отправьте его создателю группы, чтобы он подтвердил ваше место.';
 

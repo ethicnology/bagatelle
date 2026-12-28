@@ -42,6 +42,8 @@ BagatelleLocalizations _l10n(BuildContext context) =>
 
 enum BackupSaveOutcome { confirmedSaved, handedOffUnconfirmed, cancelled }
 
+enum JoinRequestShareOutcome { dismissed, unconfirmed }
+
 /// Explicit platform intents, replaceable by an in-memory port for widget tests.
 class GroupIo {
   const GroupIo();
@@ -64,6 +66,18 @@ class GroupIo {
     await SharePlus.instance.share(
       ShareParams(text: text, sharePositionOrigin: origin),
     );
+  }
+
+  Future<JoinRequestShareOutcome> shareJoinRequest(
+    String text,
+    Rect? origin,
+  ) async {
+    final result = await SharePlus.instance.share(
+      ShareParams(text: text, sharePositionOrigin: origin),
+    );
+    return result.status == ShareResultStatus.dismissed
+        ? JoinRequestShareOutcome.dismissed
+        : JoinRequestShareOutcome.unconfirmed;
   }
 
   Future<BackupSaveOutcome> saveBackup(
@@ -408,7 +422,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     if (!mounted || widget.readOnly) return;
     if (_data case final data?) {
       _activate(data.local.groupId);
-      if (joiningGroup && data.me == null) {
+      final restoringRequest =
+          data.me == null &&
+          await workspace.pendingMember(data.local.groupId) != null;
+      if (!mounted || _group != data.local.groupId) return;
+      if ((joiningGroup || restoringRequest) && data.me == null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _group == data.local.groupId) {
             unawaited(_claimSheet(context, _data ?? data));

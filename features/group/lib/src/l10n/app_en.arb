@@ -88,6 +88,26 @@
   "@continueAction": {
     "description": "User-facing message: continueAction."
   },
+  "joinRequestReady": "Request ready to send",
+  "joinRequestWaiting": "Awaiting authorization",
+  "joinRequestPrepared": "{name}, your request is ready.",
+  "joinRequestNeedsCreator": "{name}, the group creator must authorize your place.",
+  "@joinRequestNeedsCreator": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "joinRequestReceiptUnknown": "Receipt is not confirmed.",
+  "joinRequestReadOnly": "You can read the group but cannot write yet.",
+  "joinRequestCopy": "Copy request",
+  "joinRequestCopied": "Request copied.",
+  "joinRequestSend": "Send request",
+  "joinRequestResend": "Resend request",
+  "@joinRequestPrepared": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "namedSlotRequestCopied": "Request copied. Send it to the creator to authorize your place.",
   "@namedSlotRequestCopied": {
     "description": "User-facing message: namedSlotRequestCopied."

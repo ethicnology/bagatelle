@@ -227,6 +227,25 @@ class _ReminderIo extends GroupIo {
   }
 }
 
+final class _JoinIo extends GroupIo {
+  JoinRequestShareOutcome outcome = JoinRequestShareOutcome.dismissed;
+  Completer<JoinRequestShareOutcome>? shareGate;
+  String? handed;
+  String? copied;
+
+  @override
+  Future<void> copy(String text) async => copied = text;
+
+  @override
+  Future<JoinRequestShareOutcome> shareJoinRequest(
+    String text,
+    Rect? origin,
+  ) async {
+    handed = text;
+    return shareGate == null ? outcome : await shareGate!.future;
+  }
+}
+
 class _DurableFixtureSecrets extends SecretsStore {
   final _store = InMemorySecretsStore();
 
@@ -3148,6 +3167,143 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'named join request survives an interrupted share and a restart until real creator authorization',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final (author, joined) = (await tester.runAsync(() async {
+        final author = _Trip();
+        await author.create();
+        await author.expense('Train', 7950, _fiat);
+        final guest = _Trip(store: _DurableFixtureSecrets());
+        guest.group = await guest.workspace.join(
+          (await author.workspace.inviteLink(author.group)).fragment,
+        );
+        await guest.workspace.ledger.merge(
+          (await author.workspace.ledger.readOps(author.group))
+              .map((row) => row.entry),
+        );
+        return (author, guest);
+      }))!;
+      var guest = joined;
+      final io = _JoinIo();
+      try {
+        await _mount(tester, guest, io: io);
+        expect(find.text('Train'), findsOneWidget);
+        await _tap(tester, find.text('Qui êtes-vous ?'));
+        await _tap(tester, find.text('+ Ajouter mon prénom'));
+        await tester.enterText(find.byType(EditableText), 'Inès');
+        await _tap(tester, find.text('Continuer'));
+        await _awaitWidget(tester, find.text('Demande à envoyer'));
+        expect(io.handed, isNull);
+        expect(io.copied, isNull);
+        expect(
+          find.text('Tu peux lire le groupe, mais pas encore y écrire.'),
+          findsOneWidget,
+        );
+        await _capture('join-ready');
+        await _tap(tester, find.text('Envoyer la demande'));
+        expect(find.text('Demande à envoyer'), findsOneWidget);
+        expect(find.text('En attente d’autorisation'), findsNothing);
+        final saved = (await _drive(
+          tester,
+          guest.workspace.pendingNamedSlot(guest.group),
+        ))!;
+        expect(saved.name, 'Inès');
+        expect(saved.text == io.handed, isTrue);
+        expect(
+          await _drive(tester, guest.workspace.relays(guest.group)),
+          isEmpty,
+        );
+
+        Future<void> restart() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          final previous = guest;
+          final snapshot = (previous.workspace.ledger as MemoryLedgerStore)
+              .snapshot();
+          await _drive(tester, () async {
+            await previous.workspace.dispose();
+            await previous.workspace.ledger.close();
+            await previous.workspace.syncStore.close();
+          }());
+          guest = (await tester.runAsync(() async {
+            final ledger = MemoryLedgerStore.restore(snapshot);
+            return _Trip(ledger: ledger, store: previous.secrets)
+              ..group = previous.group;
+          }))!;
+          await _mount(tester, guest, io: io);
+          await _awaitWidget(tester, find.text('En attente d’autorisation'));
+          expect(
+            find.text('La réception n’est pas confirmée.'),
+            findsOneWidget,
+          );
+          expect(
+            await _drive(tester, guest.workspace.currentMember(guest.group)),
+            isNull,
+          );
+          expect(
+            (await _drive(
+              tester,
+              guest.workspace.pendingNamedSlot(guest.group),
+            ))?.member,
+            saved.member,
+          );
+        }
+
+        // A restarted request does not assume the first (dismissed) share sent anything.
+        await restart();
+        await _tap(tester, find.text('Copier la demande'));
+        expect(io.copied == saved.text, isTrue);
+        io.shareGate = Completer<JoinRequestShareOutcome>();
+        await tester.tap(find.text('Renvoyer la demande'));
+        await tester.pump();
+        expect(io.handed == saved.text, isTrue);
+        // Interrupt the widget with the system share response still outstanding.
+        await tester.pumpWidget(const SizedBox.shrink());
+        io.shareGate!.complete(JoinRequestShareOutcome.unconfirmed);
+        io.shareGate = null;
+        await restart();
+        io.outcome = JoinRequestShareOutcome.unconfirmed;
+        await _tap(tester, find.text('Renvoyer la demande'));
+        expect(find.text('La réception n’est pas confirmée.'), findsOneWidget);
+        await _capture('join-waiting');
+        final publicKey = saved.text.split(' ')[1];
+        await _drive(tester, () async {
+          await author.workspace.authorizeMember(
+            author.group,
+            saved.member,
+            publicKey,
+            displayName: saved.name,
+          );
+          await guest.workspace.ledger.merge(
+            (await author.workspace.ledger.readOps(author.group))
+                .map((row) => row.entry),
+          );
+        }());
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Qui êtes-vous ?'));
+        await _awaitWidget(tester, find.text('Inès').hitTestable());
+        await _tap(tester, find.text('Inès'));
+        await _awaitWidget(tester, find.text('Identité confirmée.'));
+        expect(
+          await _drive(tester, guest.workspace.currentMember(guest.group)),
+          saved.member,
+        );
+        expect(
+          await _drive(tester, guest.workspace.pendingMember(guest.group)),
+          isNull,
+        );
+      } finally {
+        if (io.shareGate case final gate? when !gate.isCompleted) {
+          gate.complete(JoinRequestShareOutcome.dismissed);
+        }
+        await _tearDownTrip(tester, guest);
+        await _drive(tester, author.close());
+      }
+    },
+  );
 
   testWidgets(
     'Bitcoin hero, row Totem and third-party repayment speak their intent',

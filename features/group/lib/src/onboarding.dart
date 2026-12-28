@@ -253,6 +253,21 @@ extension _Onboarding on _GroupScreenState {
   ) async {
     final t = _l10n(context);
     final group = data.local.groupId;
+    final pending = await workspace.pendingNamedSlot(group);
+    if (!mounted || !context.mounted || _group != group) return;
+    if (pending != null &&
+        !(await workspace.project(group)).members.containsKey(pending.member)) {
+      if (!context.mounted || _group != group) return;
+      await _namedSlotSheet(
+        context,
+        data,
+        pending.name,
+        pending.text,
+        restored: true,
+      );
+      return;
+    }
+    if (!context.mounted || _group != group) return;
     final selected = await _listSheet<Object>(
       context,
       t.whoAreYou,
@@ -312,9 +327,116 @@ extension _Onboarding on _GroupScreenState {
       if (name == null) return;
       await _act(() async {
         final request = await workspace.requestNamedSlot(group, name);
-        await io.copy(request);
-      }, done: _t.namedSlotRequestCopied);
+        if (context.mounted && _group == group) {
+          await _namedSlotSheet(context, data, name.trim(), request);
+        }
+      });
     }
+  }
+
+  Future<void> _namedSlotSheet(
+    BuildContext context,
+    _GroupData data,
+    String name,
+    String request, {
+    bool restored = false,
+  }) async {
+    var waiting = restored;
+    String? feedback;
+    await _sheet<void>(
+      context,
+      (sheet) => StatefulBuilder(
+        builder: (sheet, update) {
+          final t = _l10n(sheet);
+          final type = KitTheme.typeOf(sheet);
+          void close() => Navigator.pop(sheet);
+          Future<void> send(BuildContext button) async {
+            try {
+              final result = await io.shareJoinRequest(
+                request,
+                _shareOrigin(button),
+              );
+              if (sheet.mounted &&
+                  result == JoinRequestShareOutcome.unconfirmed) {
+                update(() => waiting = true);
+              }
+            } on Object {
+              if (sheet.mounted) update(() => feedback = t.actionFailed);
+            }
+          }
+
+          return SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * .88,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                KitSheetHeader(
+                  title: waiting ? t.joinRequestWaiting : t.joinRequestReady,
+                  onBack: close,
+                  onDismiss: close,
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Text(data.local.localTitle, style: type.caption),
+                      const SizedBox(height: 12),
+                      Text(
+                        waiting
+                            ? t.joinRequestNeedsCreator(name)
+                            : t.joinRequestPrepared(name),
+                        style: type.style(20, weight: 800),
+                      ),
+                      const SizedBox(height: 12),
+                      if (waiting)
+                        Text(t.joinRequestReceiptUnknown, style: type.caption),
+                      Text(t.joinRequestReadOnly, style: type.caption),
+                      if (feedback case final message?)
+                        Semantics(liveRegion: true, child: Text(message)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      KitTextControl(
+                        t.joinRequestCopy,
+                        secondary: true,
+                        onTap: () async {
+                          try {
+                            await io.copy(request);
+                            if (sheet.mounted)
+                              update(() => feedback = t.joinRequestCopied);
+                          } on Object {
+                            if (sheet.mounted)
+                              update(() => feedback = t.actionFailed);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Builder(
+                        builder: (button) => KitTextControl(
+                          waiting ? t.joinRequestResend : t.joinRequestSend,
+                          primary: true,
+                          onTap: () => send(button),
+                        ),
+                      ),
+                      if (waiting)
+                        KitTextControl(
+                          KitTheme.stringsOf(sheet).close,
+                          onTap: close,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Map<MemberId, String> _openIdentities(_GroupData data) => {

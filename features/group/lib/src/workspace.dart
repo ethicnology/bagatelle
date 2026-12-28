@@ -692,6 +692,21 @@ final class GroupWorkspace {
         _ => null,
       };
 
+  Future<({MemberId member, String name, String text})?> pendingNamedSlot(
+    GroupId group,
+  ) async {
+    final member = await pendingMember(group);
+    final name = await _read(group, 'pendingDisplayName');
+    if (member == null ||
+        name is! String ||
+        !FieldOpening.isAllowedValue(name) ||
+        name.trim().isEmpty)
+      return null;
+    final key = await memberPublicKey(group, member);
+    if (await pendingMember(group) != member) return null;
+    return (member: member, name: name, text: '${member.value} $key $name');
+  }
+
   Future<String> requestNewSlot(GroupId group, MemberId requested) =>
       _serial(() async {
         final projection = await project(group);

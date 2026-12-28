@@ -79,6 +79,41 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get continueAction => 'Продовжити';
 
   @override
+  String get joinRequestReady => 'Запит готовий до надсилання';
+
+  @override
+  String get joinRequestWaiting => 'Очікування дозволу';
+
+  @override
+  String joinRequestPrepared(String name) {
+    return '$name, твій запит готовий.';
+  }
+
+  @override
+  String joinRequestNeedsCreator(String name) {
+    return '$name, творець групи має дозволити тобі зайняти місце.';
+  }
+
+  @override
+  String get joinRequestReceiptUnknown => 'Отримання не підтверджено.';
+
+  @override
+  String get joinRequestReadOnly =>
+      'Ти можеш читати групу, але ще не можеш писати.';
+
+  @override
+  String get joinRequestCopy => 'Копіювати запит';
+
+  @override
+  String get joinRequestCopied => 'Запит скопійовано.';
+
+  @override
+  String get joinRequestSend => 'Надіслати запит';
+
+  @override
+  String get joinRequestResend => 'Надіслати запит знову';
+
+  @override
   String get namedSlotRequestCopied =>
       'Запит скопійовано. Надішліть його творцеві групи, щоб він підтвердив ваше місце.';
 

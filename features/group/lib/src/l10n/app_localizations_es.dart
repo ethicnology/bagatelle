@@ -78,6 +78,41 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get continueAction => 'Continuar';
 
   @override
+  String get joinRequestReady => 'Solicitud lista para enviar';
+
+  @override
+  String get joinRequestWaiting => 'Pendiente de autorización';
+
+  @override
+  String joinRequestPrepared(String name) {
+    return '$name, tu solicitud está lista.';
+  }
+
+  @override
+  String joinRequestNeedsCreator(String name) {
+    return '$name, la persona que creó el grupo debe autorizar tu plaza.';
+  }
+
+  @override
+  String get joinRequestReceiptUnknown => 'La recepción no está confirmada.';
+
+  @override
+  String get joinRequestReadOnly =>
+      'Puedes leer el grupo, pero aún no puedes escribir.';
+
+  @override
+  String get joinRequestCopy => 'Copiar la solicitud';
+
+  @override
+  String get joinRequestCopied => 'Solicitud copiada.';
+
+  @override
+  String get joinRequestSend => 'Enviar la solicitud';
+
+  @override
+  String get joinRequestResend => 'Reenviar la solicitud';
+
+  @override
   String get namedSlotRequestCopied =>
       'Solicitud copiada. Envíasela al creador para que autorice tu lugar.';
 

@@ -238,6 +238,66 @@ abstract class BagatelleLocalizations {
   /// **'Continue'**
   String get continueAction;
 
+  /// No description provided for @joinRequestReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Request ready to send'**
+  String get joinRequestReady;
+
+  /// No description provided for @joinRequestWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting authorization'**
+  String get joinRequestWaiting;
+
+  /// No description provided for @joinRequestPrepared.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, your request is ready.'**
+  String joinRequestPrepared(String name);
+
+  /// No description provided for @joinRequestNeedsCreator.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, the group creator must authorize your place.'**
+  String joinRequestNeedsCreator(String name);
+
+  /// No description provided for @joinRequestReceiptUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Receipt is not confirmed.'**
+  String get joinRequestReceiptUnknown;
+
+  /// No description provided for @joinRequestReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'You can read the group but cannot write yet.'**
+  String get joinRequestReadOnly;
+
+  /// No description provided for @joinRequestCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy request'**
+  String get joinRequestCopy;
+
+  /// No description provided for @joinRequestCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Request copied.'**
+  String get joinRequestCopied;
+
+  /// No description provided for @joinRequestSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send request'**
+  String get joinRequestSend;
+
+  /// No description provided for @joinRequestResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend request'**
+  String get joinRequestResend;
+
   /// User-facing message: namedSlotRequestCopied.
   ///
   /// In en, this message translates to:

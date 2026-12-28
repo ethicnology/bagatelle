@@ -79,6 +79,41 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get continueAction => 'Շարունակել';
 
   @override
+  String get joinRequestReady => 'Հարցումը պատրաստ է ուղարկելու';
+
+  @override
+  String get joinRequestWaiting => 'Սպասում է թույլտվության';
+
+  @override
+  String joinRequestPrepared(String name) {
+    return '$name, հարցումդ պատրաստ է։';
+  }
+
+  @override
+  String joinRequestNeedsCreator(String name) {
+    return '$name, խումբը ստեղծողը պետք է թույլատրի քո տեղը։';
+  }
+
+  @override
+  String get joinRequestReceiptUnknown => 'Ստացումը հաստատված չէ։';
+
+  @override
+  String get joinRequestReadOnly =>
+      'Կարող ես կարդալ խումբը, բայց դեռ չես կարող գրել։';
+
+  @override
+  String get joinRequestCopy => 'Պատճենել հարցումը';
+
+  @override
+  String get joinRequestCopied => 'Հարցումը պատճենված է։';
+
+  @override
+  String get joinRequestSend => 'Ուղարկել հարցումը';
+
+  @override
+  String get joinRequestResend => 'Կրկին ուղարկել հարցումը';
+
+  @override
   String get namedSlotRequestCopied =>
       'Հարցումը պատճենված է։ Ուղարկեք այն խմբի ստեղծողին՝ ձեր տեղը հաստատելու համար։';
 
