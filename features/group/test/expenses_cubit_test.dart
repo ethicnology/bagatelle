@@ -412,6 +412,51 @@ void main() {
     expect((await workspace.ledger.readOps(group)).last.op.opId, op.opId);
   });
 
+  test(
+    'cancelling split keeps a quote completed for the same pocket and time',
+    () async {
+      final pending = Completer<RateSnapshot?>();
+      final quote = demoRate(
+        Currency.eur,
+        DateTime.utc(2026, 6, 13, 12),
+        spot: false,
+      );
+      historicalQuote = (_, _) => pending.future;
+      final lookup = cubit.refreshQuote();
+      cubit.openSplit();
+      pending.complete(quote);
+      await lookup;
+      expect(cubit.state.quote, same(quote));
+      cubit.closeSplit(false);
+      expect(cubit.state.quote, same(quote));
+      expect(cubit.state.checkedQuote, isTrue);
+    },
+  );
+
+  test(
+    'cancelling split restarts the missing quote for the restored pocket',
+    () async {
+      final started = Completer<void>();
+      final quote = demoRate(
+        Currency.eur,
+        DateTime.utc(2026, 6, 13, 12),
+        spot: false,
+      );
+      final pending = Completer<RateSnapshot?>();
+      historicalQuote = (_, _) {
+        started.complete();
+        return pending.future;
+      };
+      cubit.openSplit();
+      cubit.togglePocket();
+      cubit.closeSplit(false);
+      expect(started.isCompleted, isTrue);
+      final checked = cubit.stream.firstWhere((state) => state.checkedQuote);
+      pending.complete(quote);
+      expect((await checked).quote, same(quote));
+    },
+  );
+
   test('saving reuses the provisional quote already displayed', () async {
     final now = workspace.clock().toUtc();
     final rate = demoRate(Currency.eur, now, spot: false);

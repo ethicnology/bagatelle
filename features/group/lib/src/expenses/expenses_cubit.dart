@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:flutter/widgets.dart';
 import 'package:ledger/ledger.dart';
@@ -272,6 +274,9 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     _splitAddedMembers.clear();
     if (snapshot == null || applied) return;
     final before = snapshot.draft;
+    final sameQuoteKey =
+        state.pocket == before.pocket && state.time == before.time;
+    final keepCurrentQuote = sameQuoteKey && state.checkedQuote;
     String restoreSats(String text) => snapshot.unit == _bitcoinUnit
         ? text
         : convertBitcoinDraft(
@@ -311,8 +316,8 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       time: before.time,
       evidence: before.evidence,
       clearEvidence: before.evidence == null,
-      quote: before.quote,
-      checkedQuote: before.checkedQuote,
+      quote: keepCurrentQuote ? state.quote : before.quote,
+      checkedQuote: keepCurrentQuote || before.checkedQuote,
       restoreQuote: true,
       mode: before.mode,
       weights: {
@@ -324,6 +329,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       excludedFromPercentage: before.excludedFromPercentage,
       message: before.message,
     );
+    if (!sameQuoteKey) unawaited(refreshQuote());
   }
 
   final _splitAddedMembers = <MemberId>{};
