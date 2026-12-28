@@ -294,6 +294,41 @@ void main() {
       expect(await store.readUnsharedLocalWrites('old', group), isEmpty);
     });
   });
+
+  test('a second native owner cannot prune a live origin reservation', () async {
+    final dir = await _scratch();
+    addTearDown(() => dir.delete(recursive: true));
+    final secrets = InMemorySecretsStore();
+    addTearDown(secrets.close);
+    final keys = BagatelleKeyManager(secrets);
+    final path = '${dir.path}/sync.sqlite';
+    final first = await SyncStore.openNative(path, keys);
+    addTearDown(first.close);
+    final second = await SyncStore.openNative(path, keys);
+    addTearDown(second.close);
+    final root = genesis();
+    final op = sign(root, expense());
+    final group = root.groupId;
+
+    // Begin examining a missing marker, then let the other connection reserve
+    // its operation before the journal snapshot can include the pending write.
+    await second.prepareLocalWrites('ledger', group, () async {
+      await first.recordLocalWrite('ledger', op);
+      return {root.opId.toHex()};
+    });
+    expect(await first.readUnsharedLocalWrites('ledger', group), {
+      op.opId.toHex(),
+    });
+
+    // Now the marker exists; absence from the journal still isn't proof that
+    // a reservation from the other owner was abandoned.
+    await second.prepareLocalWrites('ledger', group, () async => {
+      root.opId.toHex(),
+    });
+    expect(await first.readUnsharedLocalWrites('ledger', group), {
+      op.opId.toHex(),
+    });
+  });
 }
 
 Future<Directory> _scratch() async {
