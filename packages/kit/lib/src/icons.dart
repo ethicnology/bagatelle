@@ -37,6 +37,13 @@ class KitMoreIcon extends StatelessWidget {
   Widget build(BuildContext context) => _icon(context, _Mark.more, 20);
 }
 
+class KitClockIcon extends StatelessWidget {
+  const KitClockIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) => _icon(context, _Mark.clock, 14);
+}
+
 class KitBackspaceIcon extends StatelessWidget {
   const KitBackspaceIcon({super.key});
 
@@ -74,6 +81,7 @@ enum _Mark {
   boxChecked,
   search,
   more,
+  clock,
 }
 
 Widget _icon(
@@ -107,6 +115,12 @@ class _MarkPainter extends CustomPainter {
     switch (mark) {
       case _Mark.more:
         return;
+      case _Mark.clock:
+        path
+          ..addOval(Rect.fromCircle(center: Offset(c, c), radius: c - 1))
+          ..moveTo(c, c - 3)
+          ..lineTo(c, c)
+          ..lineTo(c + 2.5, c + 1);
       case _Mark.search:
         path
           ..addOval(Rect.fromCircle(center: Offset(c - 2, c - 2), radius: 5.5))

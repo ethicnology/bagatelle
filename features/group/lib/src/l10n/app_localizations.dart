@@ -1293,6 +1293,30 @@ abstract class BagatelleLocalizations {
   /// **'Synchronize'**
   String get synchronize;
 
+  /// No description provided for @groupShareUnshared.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on this phone, not shared yet'**
+  String get groupShareUnshared;
+
+  /// No description provided for @groupShareNoPending.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending entries'**
+  String get groupShareNoPending;
+
+  /// No description provided for @groupShareTemporary.
+  ///
+  /// In en, this message translates to:
+  /// **'Temporary session.'**
+  String get groupShareTemporary;
+
+  /// No description provided for @groupShareUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing status unknown.'**
+  String get groupShareUnknown;
+
   /// User-facing message: noRelaysConfigured.
   ///
   /// In en, this message translates to:

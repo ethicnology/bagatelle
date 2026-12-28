@@ -141,6 +141,31 @@ extension _ExpensesView on _GroupScreenState {
       children: [
         _pocketSelector(context, fiat, selected, KitTab.expenses),
         const SizedBox(height: 8),
+        ValueListenableBuilder(
+          valueListenable: _shareStatus,
+          builder: (context, state, _) {
+            if (state !=
+                (data.local.groupId, GroupShareState.unsharedLocalWrites)) {
+              return const SizedBox.shrink();
+            }
+            final type = KitTheme.typeOf(context);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Semantics(
+                liveRegion: true,
+                child: Row(
+                  children: [
+                    const KitClockIcon(),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(t.groupShareUnshared, style: type.caption),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
         if (provisional.isNotEmpty) ...[
           KitStatusLine(t.rateUnavailable, detail: t.pendingRateExplanation),
           const SizedBox(height: 4),
@@ -197,11 +222,6 @@ extension _ExpensesView on _GroupScreenState {
                 ? null
                 : kitAmount(otherBalance.abs(), other),
             onTap: () => _selectPocket(other),
-          ),
-        if (data.durability != DurabilityState.temporaryBrowserSession)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: KitDurabilityPill(state: data.durability),
           ),
         if (_filtersOpen)
           KitExpenseFilterBar(

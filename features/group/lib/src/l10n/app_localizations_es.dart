@@ -682,6 +682,19 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get synchronize => 'Sincronizar';
 
   @override
+  String get groupShareUnshared =>
+      'Guardado en este teléfono, aún sin compartir';
+
+  @override
+  String get groupShareNoPending => 'No hay registros pendientes';
+
+  @override
+  String get groupShareTemporary => 'Sesión temporal.';
+
+  @override
+  String get groupShareUnknown => 'Estado del intercambio desconocido.';
+
+  @override
   String get noRelaysConfigured => 'No hay relés configurados.';
 
   @override

@@ -89,6 +89,26 @@ extension _SettingsView on _GroupScreenState {
           },
         ),
         KitDurabilityPill(state: data.durability),
+        ValueListenableBuilder(
+          valueListenable: _shareStatus,
+          builder: (context, status, _) {
+            final t = _l10n(context);
+            final state = status.$1 == group
+                ? status.$2
+                : GroupShareState.unknown;
+            final label = switch (state) {
+              GroupShareState.unsharedLocalWrites => t.groupShareUnshared,
+              GroupShareState.noUnsharedLocalWrites => t.groupShareNoPending,
+              GroupShareState.noRelayConfigured => t.noRelaysConfigured,
+              GroupShareState.temporarySession => t.groupShareTemporary,
+              GroupShareState.unknown => t.groupShareUnknown,
+            };
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Semantics(liveRegion: true, child: Text(label)),
+            );
+          },
+        ),
         if (_canWrite)
           KitTextControl(
             t.participantsAddRename,

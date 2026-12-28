@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:group/group.dart';
@@ -52,6 +53,113 @@ void main() {
     currency: Currency.eur,
     policy: AccountingPolicy.twoPocketFiatPreserved,
   );
+
+  test('native journal and share metadata survive refusal and restart until acceptance', () async {
+    final scratch = await Directory.systemTemp.createTemp('bagatelle-share-');
+    addTearDown(() => scratch.delete(recursive: true));
+    final secrets = InMemorySecretsStore();
+    addTearDown(secrets.close);
+    final keys = BagatelleKeyManager(secrets);
+    final relay = TestRelay('persistent-share')
+      ..accept = (event) => event.tag('d') != manifestDTag;
+    final storageKey = Uint8List(32)..[31] = 42;
+    addTearDown(() => storageKey.fillRange(0, storageKey.length, 0));
+
+    Future<GroupWorkspace> open() async => GroupWorkspace(
+      ledger: LedgerRepository(
+        await LedgerDatabase.openNative(
+          '${scratch.path}/ledger.sqlite',
+          storageKey,
+        ),
+      ),
+      syncStore: await SyncStore.openNative(
+        '${scratch.path}/sync.sqlite',
+        keys,
+      ),
+      secrets: secrets,
+      keys: keys,
+      historicalQuote: (_, _) async => null,
+      spotQuote: (_) async => null,
+      inviteBase: Uri.https('bagatelle.app'),
+      defaultRelays: [relay.uri],
+      syncDebounce: const Duration(days: 1),
+    );
+    Future<void> close(GroupWorkspace workspace) async {
+      await workspace.dispose();
+      await workspace.syncStore.close();
+      await workspace.ledger.close();
+    }
+
+    Future<PublishResult> publish(
+      GroupWorkspace workspace,
+      GroupId group,
+    ) async {
+      final connection = relay.connect();
+      final engine = GroupSyncEngine(
+        groupId: group,
+        groupSecret32: (await keys.loadGroupSecret(group))!,
+        ledger: RepositorySyncLedger(workspace.ledger),
+        store: workspace.syncStore,
+        secretsStore: secrets,
+        relays: [connection],
+        maxJitterSec: 0,
+      );
+      try {
+        return await engine.publish();
+      } finally {
+        await engine.close();
+        connection.close();
+      }
+    }
+
+    final first = await open();
+    late GroupId group;
+    late OpId localWrite;
+    try {
+      group = await create(first);
+      localWrite = (await first.append(group, expense())).opId;
+      expect(
+        await first.shareState(group),
+        GroupShareState.unsharedLocalWrites,
+      );
+      expect(await publish(first, group), PublishResult.noRelayAccepted);
+      expect(
+        await first.shareState(group),
+        GroupShareState.unsharedLocalWrites,
+      );
+    } finally {
+      await close(first);
+    }
+
+    final restarted = await open();
+    try {
+      expect(
+        (await restarted.ledger.readOps(group)).map((row) => row.op.opId),
+        contains(localWrite),
+      );
+      expect(
+        await restarted.shareState(group),
+        GroupShareState.unsharedLocalWrites,
+      );
+      relay.accept = (_) => true;
+      expect(await publish(restarted, group), PublishResult.advertised);
+      expect(
+        await restarted.shareState(group),
+        GroupShareState.noUnsharedLocalWrites,
+      );
+    } finally {
+      await close(restarted);
+    }
+    final verified = await open();
+    try {
+      expect(
+        await verified.shareState(group),
+        GroupShareState.noUnsharedLocalWrites,
+      );
+    } finally {
+      await close(verified);
+    }
+  });
 
   test(
     'activation, invite genesis and received operations do not count',

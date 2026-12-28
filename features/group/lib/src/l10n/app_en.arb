@@ -866,6 +866,10 @@
   "@synchronize": {
     "description": "User-facing message: synchronize."
   },
+  "groupShareUnshared": "Saved on this phone, not shared yet",
+  "groupShareNoPending": "No pending entries",
+  "groupShareTemporary": "Temporary session.",
+  "groupShareUnknown": "Sharing status unknown.",
   "noRelaysConfigured": "No relays configured.",
   "@noRelaysConfigured": {
     "description": "User-facing message: noRelaysConfigured."

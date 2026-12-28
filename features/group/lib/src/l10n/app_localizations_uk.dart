@@ -688,6 +688,19 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get synchronize => 'Синхронізувати';
 
   @override
+  String get groupShareUnshared =>
+      'Збережено на цьому телефоні, ще не опубліковано';
+
+  @override
+  String get groupShareNoPending => 'Немає записів в очікуванні';
+
+  @override
+  String get groupShareTemporary => 'Тимчасова сесія.';
+
+  @override
+  String get groupShareUnknown => 'Стан публікації невідомий.';
+
+  @override
   String get noRelaysConfigured => 'Ретранслятори не налаштовано.';
 
   @override

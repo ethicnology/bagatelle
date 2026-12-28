@@ -690,6 +690,19 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get synchronize => 'Synchroniser';
 
   @override
+  String get groupShareUnshared =>
+      'Enregistré sur ce téléphone, pas encore partagé';
+
+  @override
+  String get groupShareNoPending => 'Aucune écriture en attente';
+
+  @override
+  String get groupShareTemporary => 'Session temporaire.';
+
+  @override
+  String get groupShareUnknown => 'État du partage inconnu.';
+
+  @override
   String get noRelaysConfigured => 'Aucun relais configuré.';
 
   @override

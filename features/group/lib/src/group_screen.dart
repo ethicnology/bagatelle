@@ -286,6 +286,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   KitCategoryKind? _filterCategory;
   bool _filtersOpen = false;
   final _quickWrites = <Object>{};
+  final _shareStatus = ValueNotifier<(GroupId?, GroupShareState)>((
+    null,
+    GroupShareState.unknown,
+  ));
+  int _shareRead = 0;
   late final StreamSubscription<PendingRepayment> _repaymentUpdates;
   bool _backgrounding = false;
   final _pendingVoidedExpenses = <OpId>{};
@@ -312,7 +317,10 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     _search.addListener(_updateExpenseQuery);
     _group = widget.initialGroup;
     _changes = workspace.changes.listen((group) {
-      if (group == _group) unawaited(_refresh());
+      if (group == _group) {
+        unawaited(_refresh());
+        unawaited(_refreshShare(group));
+      }
     });
     unawaited(_settings.loadPreferences());
     unawaited(_start());
@@ -395,6 +403,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       _message = _t.invalidInvitation;
     }
+    unawaited(_refreshShare(_group));
     await _refresh();
     if (!mounted || widget.readOnly) return;
     if (_data case final data?) {
@@ -444,8 +453,23 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       _filterCategory = null;
       _filtersOpen = false;
     });
+    _shareStatus.value = (id, GroupShareState.unknown);
+    unawaited(_refreshShare(id));
     if (id != null) _activate(id);
     await _refresh();
+  }
+
+  Future<void> _refreshShare(GroupId? group) async {
+    final read = ++_shareRead;
+    if (group == null) return;
+    GroupShareState result;
+    try {
+      result = await workspace.shareState(group);
+    } on Object {
+      result = GroupShareState.unknown;
+    }
+    if (!mounted || _group != group || read != _shareRead) return;
+    _shareStatus.value = (group, result);
   }
 
   Future<void> _refresh() {
@@ -628,6 +652,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     _flushPendingVoid();
     _search.dispose();
     _expenseQuery.dispose();
+    _shareStatus.dispose();
     _expensesMobileScroll.dispose();
     _expensesDesktopScroll.dispose();
     _expenseHighlightTimer?.cancel();

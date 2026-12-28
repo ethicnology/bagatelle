@@ -13,6 +13,8 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
+import '../../../packages/sync/test/doubles.dart' show TestRelay;
+
 final _fiat = Pocket.fiat(Currency.eur);
 
 final class _Trip {
@@ -21,6 +23,7 @@ final class _Trip {
     GroupLedgerStore? ledger,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
     SecretsStore? store,
+    bool temporary = false,
   }) : secrets = store ?? InMemorySecretsStore() {
     workspace = GroupWorkspace(
       ledger: ledger ?? MemoryLedgerStore(),
@@ -33,6 +36,7 @@ final class _Trip {
           demoRate(Currency.eur, DateTime.utc(2026, 6, 13, 12), spot: true),
       inviteBase: Uri.https('example.invalid'),
       synchronizeGroup: synchronizeGroup,
+      temporary: temporary,
     );
   }
 
@@ -249,6 +253,23 @@ final class _PrivateReferenceFailures extends _DurableFixtureSecrets {
       throw StateError('Private reference store unavailable');
     }
     await super.write(key, value);
+  }
+}
+
+final class _DelayedRelayRead extends _DurableFixtureSecrets {
+  GroupId? group;
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<Uint8List?> read(String key) async {
+    final snapshot = await super.read(key);
+    if (group case final id?
+        when key.endsWith('${id.toHex()}/relays') && !started.isCompleted) {
+      started.complete();
+      await release.future;
+    }
+    return snapshot;
   }
 }
 
@@ -2732,7 +2753,7 @@ void main() {
     });
   }
 
-  testWidgets('the feed shows local durability without claiming sharing', (
+  testWidgets('no relay is shown in settings, not as an unshared feed banner', (
     tester,
   ) async {
     _viewport(tester, const Size(390, 844));
@@ -2744,6 +2765,10 @@ void main() {
     }))!;
     try {
       await _mount(tester, trip);
+      expect(find.byType(KitDurabilityPill), findsNothing);
+      expect(find.textContaining('pas encore partagé'), findsNothing);
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      expect(find.text('Aucun relais configuré.'), findsOneWidget);
       expect(
         tester.widget<KitDurabilityPill>(find.byType(KitDurabilityPill)).state,
         DurabilityState.savedLocally,
@@ -2754,6 +2779,165 @@ void main() {
       await _tearDownTrip(tester, trip);
     }
   });
+
+  for (final theme in KitBrightness.values) {
+    testWidgets(
+      '${theme.name} verified local writes disappear from feed and settings after relay acceptance',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final syncGate = Completer<PublishResult>();
+        final (trip, engine, connection) = (await tester.runAsync(() async {
+          final relay = TestRelay('step-7-${theme.name}');
+          final connection = relay.connect();
+          late GroupSyncEngine engine;
+          final trip = _Trip(
+            store: _DurableFixtureSecrets(),
+            synchronizeGroup: (_, {bool force = false}) => syncGate.future,
+          );
+          await trip.seedLisbon(theme);
+          await trip.workspace.configureRelays(trip.group, [relay.uri]);
+          unawaited(trip.workspace.synchronize(trip.group));
+          engine = GroupSyncEngine(
+            groupId: trip.group,
+            groupSecret32: (await trip.workspace.keys.loadGroupSecret(
+              trip.group,
+            ))!,
+            ledger: RepositorySyncLedger(trip.workspace.ledger),
+            store: trip.workspace.syncStore,
+            secretsStore: trip.secrets,
+            relays: [connection],
+          );
+          return (trip, engine, connection);
+        }))!;
+        try {
+          const pending = 'Enregistré sur ce téléphone, pas encore partagé';
+          await _mount(tester, trip);
+          await _awaitWidget(tester, find.text(pending));
+          await _capture('network-unsent-${theme.name}');
+          await _tap(tester, find.bySemanticsLabel('Menu'));
+          // The feed under the modal is not the settings status.
+          await _awaitWidget(tester, find.text(pending).hitTestable());
+          await _capture('network-settings-${theme.name}');
+          expect(
+            await _drive(tester, engine.publish()),
+            PublishResult.advertised,
+          );
+          await _awaitWidget(
+            tester,
+            find.text('Aucune écriture en attente').hitTestable(),
+          );
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.text(pending), findsNothing);
+          await _capture('network-shared-${theme.name}');
+        } finally {
+          syncGate.complete(PublishResult.deferred);
+          await tester.runAsync(() async {
+            await engine.close();
+            connection.close();
+          });
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
+  testWidgets('a delayed share result cannot paint the next group', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    final (secrets, trip) = (await tester.runAsync(() async {
+      final secrets = _DelayedRelayRead();
+      final trip = _Trip(
+        store: secrets,
+        synchronizeGroup: (_, {bool force = false}) async =>
+            PublishResult.deferred,
+      );
+      await trip.create();
+      await trip.workspace.create(
+        title: 'Autre séjour',
+        members: [(name: 'Camille', weight: 1), (name: 'Sam', weight: 1)],
+        currency: Currency.eur,
+        policy: AccountingPolicy.twoPocketFiatPreserved,
+      );
+      return (secrets, trip);
+    }))!;
+    try {
+      await _mount(tester, trip);
+      secrets.group = trip.group;
+      await _drive(
+        tester,
+        trip.workspace.configureRelays(trip.group, [
+          Uri.parse('wss://delayed.invalid'),
+        ]),
+      );
+      await _drive(tester, secrets.started.future);
+      await _tap(tester, find.text('Séjour Lisbonne').first);
+      await _tap(tester, find.text('Autre séjour'));
+      await _awaitWidget(tester, find.text('Autre séjour'));
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      await _awaitWidget(tester, find.text('Aucun relais configuré.'));
+      secrets.release.complete();
+      expect(
+        await _drive(tester, trip.workspace.shareState(trip.group)),
+        GroupShareState.unsharedLocalWrites,
+      );
+      expect(find.text('Aucun relais configuré.'), findsOneWidget);
+      expect(find.textContaining('pas encore partagé'), findsNothing);
+    } finally {
+      if (!secrets.release.isCompleted) secrets.release.complete();
+      await _tearDownTrip(tester, trip);
+    }
+  });
+
+  for (final temporary in [true, false]) {
+    testWidgets(
+      'temporary or unknown share state stays in settings ($temporary)',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final trip = (await tester.runAsync(() async {
+          final creator = _Trip(
+            store: _DurableFixtureSecrets(),
+            temporary: temporary,
+          );
+          await creator.create();
+          if (temporary) return creator;
+          final ledger = MemoryLedgerStore.restore(
+            (creator.workspace.ledger as MemoryLedgerStore).snapshot(),
+          );
+          await creator.workspace.dispose();
+          await creator.workspace.ledger.close();
+          await creator.workspace.syncStore.close();
+          final restored = _Trip(
+            ledger: ledger,
+            store: creator.secrets,
+            synchronizeGroup: (_, {bool force = false}) async =>
+                PublishResult.deferred,
+          )..group = creator.group;
+          await restored.workspace.configureRelays(restored.group, [
+            Uri.parse('wss://unknown.invalid'),
+          ]);
+          expect(
+            await restored.workspace.shareState(restored.group),
+            GroupShareState.unknown,
+          );
+          return restored;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          final text = find.text(
+            temporary ? 'Session temporaire.' : 'État du partage inconnu.',
+          );
+          expect(text, findsNothing);
+          expect(find.textContaining('pas encore partagé'), findsNothing);
+          await _tap(tester, find.bySemanticsLabel('Menu'));
+          await _awaitWidget(tester, text);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
 
   testWidgets(
     'Bitcoin hero, row Totem and third-party repayment speak their intent',
