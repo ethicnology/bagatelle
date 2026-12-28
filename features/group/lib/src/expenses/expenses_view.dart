@@ -1025,7 +1025,6 @@ class _ExpenseForm extends StatefulWidget {
 
 class _ExpenseFormState extends State<_ExpenseForm> {
   late final _label = TextEditingController(text: widget.initialLabel);
-  late final ExpenseDraft _initial;
   String? _labelBeforeSplit;
   int _splitRevision = 0;
   final _exact = <MemberId, TextEditingController>{};
@@ -1033,37 +1032,15 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   bool _adding = false;
   bool _submitting = false;
 
-  bool get hasUnsavedInput {
-    final draft = widget.cubit.state;
-    bool sameMap<K, V>(Map<K, V> a, Map<K, V> b) =>
-        a.length == b.length &&
-        a.entries.every((entry) => b[entry.key] == entry.value);
-    return _submitting ||
-        _adding ||
-        _label.text != widget.initialLabel ||
-        draft.pocket != _initial.pocket ||
-        draft.kind != _initial.kind ||
-        draft.digits != _initial.digits ||
-        draft.payer != _initial.payer ||
-        draft.beneficiary != _initial.beneficiary ||
-        draft.category != _initial.category ||
-        draft.mode != _initial.mode ||
-        draft.time != _initial.time ||
-        draft.evidence != _initial.evidence ||
-        !sameMap(draft.weights, _initial.weights) ||
-        !sameMap(draft.exact, _initial.exact) ||
-        !sameMap(draft.percentages, _initial.percentages) ||
-        draft.excludedFromPercentage.length !=
-            _initial.excludedFromPercentage.length ||
-        !draft.excludedFromPercentage.containsAll(
-          _initial.excludedFromPercentage,
-        );
-  }
+  bool get hasUnsavedInput =>
+      _submitting ||
+      _adding ||
+      _label.text != widget.initialLabel ||
+      widget.cubit.hasDraftChanges;
 
   @override
   void initState() {
     super.initState();
-    _initial = widget.cubit.state;
     _label.addListener(_updateLabel);
     _updateLabel();
     unawaited(widget.cubit.refreshQuote());

@@ -120,7 +120,9 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
          message: null,
          saving: false,
          labelRevision: 0,
-       ));
+       )) {
+    _initial = state;
+  }
 
   final GroupWorkspace workspace;
   final GroupId group;
@@ -134,6 +136,46 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   final BagatelleLocalizations _l10n;
   GroupProjection? _projection;
   CoarseHlc? _previewClock;
+
+  late final ExpenseDraft _initial;
+
+  bool get hasDraftChanges {
+    final draft = state;
+    bool sameMap<K, V>(Map<K, V> a, Map<K, V> b) =>
+        a.length == b.length &&
+        a.entries.every((entry) => b[entry.key] == entry.value);
+    final initialOtherDigits = _initial.digits.split(RegExp(r'[,.]')).first;
+    final cachedChanges =
+        _digitsByPocket.entries.any(
+          (entry) =>
+              entry.key != draft.pocket &&
+              entry.value != initialOtherDigits &&
+              entry.value.isNotEmpty,
+        ) ||
+        _exactByPocket.entries.any(
+          (entry) =>
+              entry.key != draft.pocket &&
+              entry.value.values.any((text) => text.isNotEmpty),
+        );
+    return cachedChanges ||
+        draft.pocket != _initial.pocket ||
+        draft.kind != _initial.kind ||
+        draft.digits != _initial.digits ||
+        draft.payer != _initial.payer ||
+        draft.beneficiary != _initial.beneficiary ||
+        draft.category != _initial.category ||
+        draft.mode != _initial.mode ||
+        draft.time != _initial.time ||
+        draft.evidence != _initial.evidence ||
+        !sameMap(draft.weights, _initial.weights) ||
+        !sameMap(draft.exact, _initial.exact) ||
+        !sameMap(draft.percentages, _initial.percentages) ||
+        draft.excludedFromPercentage.length !=
+            _initial.excludedFromPercentage.length ||
+        !draft.excludedFromPercentage.containsAll(
+          _initial.excludedFromPercentage,
+        );
+  }
 
   static SplitMode _originalMode(ExpenseRevision? expense) {
     final shares = expense?.participants;

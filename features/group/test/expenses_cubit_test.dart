@@ -245,6 +245,19 @@ void main() {
   });
 
   test(
+    'exact shares in the inactive pocket make an otherwise empty draft dirty',
+    () {
+      expect(cubit.hasDraftChanges, isFalse);
+      cubit.togglePocket();
+      cubit.setExact(MemberId('m1'), '12');
+      cubit.togglePocket();
+      expect(cubit.state.digits, isEmpty);
+      expect(cubit.state.exact, isEmpty);
+      expect(cubit.hasDraftChanges, isTrue);
+    },
+  );
+
+  test(
     'cancelling split after pasting a Lightning invoice restores the expense',
     () async {
       cubit.setDigits('100,00');
