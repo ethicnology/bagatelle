@@ -310,6 +310,97 @@ void main() {
         .load();
   });
 
+  testWidgets(
+    'each satoshi amount has one visible marker in feed, balance, entry, detail and settlement',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.workspace.saveUiPreferences(
+          brightness: 'oled',
+          bitcoinUnit: 'sats',
+        );
+        await trip.expense('Café du port', 2300, Pocket.sats, shares: [1]);
+        return trip;
+      }))!;
+
+      void checkVectorAmounts(Finder scope) {
+        final target = find.descendant(
+          of: scope,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is KitFormattedAmount && widget.amount.pocket.isSats,
+          ),
+          matchRoot: true,
+        );
+        expect(target, findsWidgets);
+        for (final element in target.evaluate()) {
+          final amount = find.byWidget(element.widget);
+          expect(
+            find.descendant(of: amount, matching: find.byType(KitSatoshiGlyph)),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: amount,
+              matching: find.textContaining(
+                RegExp(r'\bsats\b'),
+                findRichText: true,
+              ),
+            ),
+            findsNothing,
+          );
+        }
+      }
+
+      try {
+        await _mount(tester, trip);
+        final row = find.byType(KitOtherPocketRow);
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.textContaining(
+              RegExp(r'2\s300\ssats'),
+              findRichText: true,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.byType(KitSatoshiGlyph)),
+          findsNothing,
+        );
+        await _tap(tester, row);
+        checkVectorAmounts(_section(KitTab.expenses));
+        await _tap(tester, find.text('Café du port'));
+        checkVectorAmounts(
+          find
+              .ancestor(
+                of: find.text('Détail de la dépense'),
+                matching: find.byType(SizedBox),
+              )
+              .first,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Soldes'));
+        checkVectorAmounts(find.byType(KitPersonalBalance));
+        await _tap(tester, find.text('Jules te doit'));
+        checkVectorAmounts(find.byType(KitSettlementActionCard));
+        await _tap(tester, find.text('Détails / Bitcoin'));
+        checkVectorAmounts(find.byType(KitSettlementRecordSheet));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        await _tap(tester, find.text('2').hitTestable());
+        checkVectorAmounts(find.byType(KitKineticKeypadSheet));
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   test('debt and settlement labels use consistent familiar wording and named roles', () async {
     for (final (locale, youOwe, creditor, payer, receipt) in [
       (

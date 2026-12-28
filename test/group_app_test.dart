@@ -765,7 +765,7 @@ void main() {
           of: otherPocket,
           matching: find.byType(KitSatoshiGlyph),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.byType(KitBitcoinGlyph), findsNothing);
       expect(
@@ -827,6 +827,22 @@ void main() {
       await _tap(tester, find.bySemanticsLabel('Fermer'));
       await _tap(tester, find.text('Soldes'));
       expect(find.byType(KitTotemSculpture), findsOneWidget);
+      await _tap(tester, find.bySemanticsLabel('Voir les soldes en bitcoin'));
+      final amount = find.descendant(
+        of: find.byType(KitPersonalBalance),
+        matching: find.byType(KitFormattedAmount),
+      );
+      expect(
+        find.descendant(of: amount, matching: find.byType(KitSatoshiGlyph)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: amount,
+          matching: find.textContaining('sats', findRichText: true),
+        ),
+        findsNothing,
+      );
       await tester.binding.setSurfaceSize(const Size(1024, 768));
       await tester.pumpAndSettle();
       expect(find.text('Dépenses'), findsOneWidget);
