@@ -302,6 +302,21 @@ void main() {
             if (bitcoin) await _tap(tester, text('Bitcoin'));
             final done = text('Terminer');
             expect(done.hitTestable(), findsOneWidget);
+            if (scale == 2) {
+              final bitcoinLabel = text('Bitcoin');
+              expect(
+                tester.getBottomLeft(bitcoinLabel).dy,
+                lessThan(tester.getTopLeft(done).dy),
+              );
+              final keyLabel = bitcoin ? '000' : ',';
+              final key = tester.renderObject<RenderParagraph>(text(keyLabel));
+              final glyphs = key.getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: keyLabel.length),
+              );
+              expect(glyphs, hasLength(1));
+              expect(glyphs.single.bottom, lessThanOrEqualTo(key.size.height));
+              expect(glyphs.single.right, lessThanOrEqualTo(key.size.width));
+            }
             final title = bitcoin ? 'Café du port' : 'Brunch à Alfama';
             for (final digit
                 in bitcoin

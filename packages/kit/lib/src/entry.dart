@@ -464,6 +464,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final short = MediaQuery.sizeOf(context).height <= 700;
     final compact = short || scale >= 1.5;
     final showPad = _keypadOpen && inset == 0;
+    final separateFinish = showPad && scale >= 1.5;
     final showDate = !showPad || !compact;
     final unit = KitTheme.bitcoinUnitOf(context);
     final equivalent = widget.frozenEquivalent;
@@ -500,7 +501,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final finish = KitTextControl(
       mobile.finish,
       onTap: _closeKeypad,
-      secondary: true,
+      secondary: !separateFinish,
       fitSingleLine: true,
       size: 13,
     );
@@ -569,7 +570,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                           const SizedBox(width: 8),
                         ],
                         Expanded(flex: 2, child: currencies),
-                        if (showPad) ...[
+                        if (showPad && !separateFinish) ...[
                           const SizedBox(width: 8),
                           Flexible(child: finish),
                         ],
@@ -609,36 +610,51 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                           ),
                       ],
                     ),
-                    if (widget.provisionalOffline)
-                      Text(strings.provisionalOfflineRate, style: type.caption)
-                    else if (equivalent != null)
-                      KitFormattedAmount(
-                        amount: equivalent,
-                        prefix: '≈ ',
-                        style: type.caption,
+                    Offstage(
+                      key: const ValueKey('kit-mobile-description-section'),
+                      offstage: separateFinish,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.provisionalOffline)
+                            Text(
+                              strings.provisionalOfflineRate,
+                              style: type.caption,
+                            )
+                          else if (equivalent != null)
+                            KitFormattedAmount(
+                              amount: equivalent,
+                              prefix: '≈ ',
+                              style: type.caption,
+                            ),
+                          if (widget.rateLabel case final label?)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(label, style: type.caption),
+                            ),
+                          const SizedBox(height: 4),
+                          Text(
+                            mobile.title,
+                            style: type.style(13, weight: 700),
+                          ),
+                          const SizedBox(height: 4),
+                          KitTextInput(
+                            key: _descriptionKey,
+                            label: mobile.title,
+                            controller: widget.titleController,
+                            placeholder: strings.whatWasIt,
+                            focusNode: _description,
+                            outlined: true,
+                            onSubmitted: (_) {
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && _mobileScroll.hasClients) {
+                                  _mobileScroll.jumpTo(0);
+                                }
+                              });
+                            },
+                          ),
+                        ],
                       ),
-                    if (widget.rateLabel case final label?)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(label, style: type.caption),
-                      ),
-                    const SizedBox(height: 4),
-                    Text(mobile.title, style: type.style(13, weight: 700)),
-                    const SizedBox(height: 4),
-                    KitTextInput(
-                      key: _descriptionKey,
-                      label: mobile.title,
-                      controller: widget.titleController,
-                      placeholder: strings.whatWasIt,
-                      focusNode: _description,
-                      outlined: true,
-                      onSubmitted: (_) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted && _mobileScroll.hasClients) {
-                            _mobileScroll.jumpTo(0);
-                          }
-                        });
-                      },
                     ),
                     if (!showPad || !compact) ...[
                       const SizedBox(height: 8),
@@ -678,6 +694,11 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             ),
           ),
         ),
+        if (separateFinish)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: finish,
+          ),
         if (showPad)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -1370,6 +1391,21 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
               },
               child: key == null
                   ? const KitBackspaceIcon()
+                  : widget.mobile != null
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          key,
+                          maxLines: 1,
+                          style: type.style(28, weight: 800),
+                        ),
+                      ),
+                    )
                   : Text(key, style: type.style(28, weight: 600)),
             ),
           ),
