@@ -19,7 +19,8 @@ final class _Trip {
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
     MemoryLedgerStore? ledger,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
-  }) {
+    SecretsStore? store,
+  }) : secrets = store ?? InMemorySecretsStore() {
     workspace = GroupWorkspace(
       ledger: ledger ?? MemoryLedgerStore(),
       secrets: secrets,
@@ -35,7 +36,7 @@ final class _Trip {
   }
 
   final AccountingPolicy policy;
-  final secrets = InMemorySecretsStore();
+  final SecretsStore secrets;
   late final GroupWorkspace workspace;
   late final GroupId group;
 
@@ -63,6 +64,7 @@ final class _Trip {
     Map<int, int> weights = const {},
     ExpenseCategory category = ExpenseCategory.food,
     RateSnapshot? rate,
+    ExpenseKind kind = ExpenseKind.expense,
   }) async {
     final opening = FieldOpening.fresh(
       fieldId: CommitmentFieldId.label,
@@ -71,7 +73,7 @@ final class _Trip {
     await workspace.append(
       group,
       ExpenseAdded(
-        kind: ExpenseKind.expense,
+        kind: kind,
         pocket: pocket,
         amount: BigInt.from(amount),
         payerId: MemberId('m$payer'),
@@ -166,6 +168,24 @@ class _ReminderIo extends GroupIo {
 
   @override
   Future<void> share(String text, Rect? origin) async => reminders.add(text);
+}
+
+class _DurableFixtureSecrets extends SecretsStore {
+  final _store = InMemorySecretsStore();
+
+  @override
+  bool get isPersistent => true;
+  @override
+  Future<Uint8List?> read(String key) => _store.read(key);
+  @override
+  Future<void> write(String key, Uint8List value) => _store.write(key, value);
+  @override
+  Future<bool> writeIfAbsent(String key, Uint8List value) =>
+      _store.writeIfAbsent(key, value);
+  @override
+  Future<void> delete(String key) => _store.delete(key);
+  @override
+  void close() => _store.close();
 }
 
 Future<void> _mount(
@@ -290,6 +310,178 @@ void main() {
         .load();
   });
 
+  testWidgets('incoming requests open their own pocket from the feed', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    final (trip, peer) = (await tester.runAsync(() async {
+      final trip = _Trip();
+      await trip.create();
+      await trip.workspace.saveUiPreferences(
+        brightness: 'oled',
+        bitcoinUnit: 'sats',
+      );
+      await trip.expense(
+        'Bitcoin expense',
+        2300,
+        Pocket.sats,
+        payer: 1,
+        shares: [0],
+      );
+      final peer = _Trip();
+      peer.group = await peer.workspace.join(
+        (await trip.workspace.inviteLink(trip.group)).fragment,
+      );
+      await peer.workspace.claim(peer.group, MemberId('m1'));
+      await peer.workspace.ledger.merge(
+        (await trip.workspace.ledger.readOps(trip.group))
+            .map((row) => row.entry),
+      );
+      await peer.workspace.append(
+        peer.group,
+        SettlementRequested(
+          requestId: 'a' * 32,
+          creditorId: MemberId('m1'),
+          debtorId: MemberId('m0'),
+          pocket: Pocket.sats,
+          amount: BigInt.from(2300),
+        ),
+      );
+      await trip.workspace.ledger.merge(
+        (await peer.workspace.ledger.readOps(peer.group))
+            .map((row) => row.entry),
+      );
+      return (trip, peer);
+    }))!;
+    try {
+      await _mount(tester, trip);
+      await _tap(tester, find.text('1 demande à consulter'));
+      expect(find.textContaining('Jules te demande'), findsOneWidget);
+      expect(find.text('Tu dois à Jules'), findsOneWidget);
+    } finally {
+      await _tearDownTrip(tester, trip);
+      await tester.runAsync(peer.close);
+    }
+  });
+
+  for (final (kind, sign, label) in [
+    (ExpenseKind.refund, '-', 'Part remboursée'),
+    (ExpenseKind.advance, '+', 'Avance à un ami'),
+  ]) {
+    testWidgets('${kind.name} detail has a signed type-specific amount', (
+      tester,
+    ) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense(
+          'Adjustment',
+          1000,
+          _fiat,
+          kind: kind,
+          shares: kind == ExpenseKind.advance ? [1] : [0, 1],
+        );
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Adjustment'));
+        final detail = tester.widget<KitAmountRow>(
+          find.widgetWithText(KitAmountRow, label),
+        );
+        expect(
+          detail.amount.exactUnits,
+          BigInt.from(kind == ExpenseKind.advance ? 1000 : -500),
+        );
+        expect(detail.amount.sign.isNotEmpty, isTrue, reason: sign);
+        expect(find.text('Ta part'), findsNothing);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    });
+  }
+
+  testWidgets('the feed shows local durability without claiming sharing', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    final trip = (await tester.runAsync(() async {
+      final trip = _Trip(store: _DurableFixtureSecrets());
+      await trip.create();
+      await trip.expense('Recorded locally', 2400, _fiat);
+      return trip;
+    }))!;
+    try {
+      await _mount(tester, trip);
+      expect(
+        tester.widget<KitDurabilityPill>(find.byType(KitDurabilityPill)).state,
+        DurabilityState.savedLocally,
+      );
+      expect(find.text('Enregistré sur cet appareil'), findsOneWidget);
+      expect(find.text('Synchronisé avec les pairs'), findsNothing);
+    } finally {
+      await _tearDownTrip(tester, trip);
+    }
+  });
+
+  testWidgets(
+    'Bitcoin hero, row Totem and third-party repayment speak their intent',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.workspace.saveUiPreferences(
+          brightness: 'oled',
+          bitcoinUnit: 'sats',
+        );
+        await trip.expense('Personal', 2300, Pocket.sats, shares: [1]);
+        await trip.expense(
+          'Third party',
+          500,
+          Pocket.sats,
+          payer: 2,
+          shares: [3],
+        );
+        return trip;
+      }))!;
+      final semantics = tester.ensureSemantics();
+      try {
+        await _mount(tester, trip, scale: 2);
+        await _tap(tester, find.text('Soldes'));
+        await _tap(tester, find.text('Bitcoin').first);
+        expect(
+          find.bySemanticsLabel(RegExp(r'On te doit.*2\s300 sats.*BTC')),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'Jules.*Pourquoi ce montant')),
+          findsOneWidget,
+        );
+        final others = find.textContaining('règlement entre amis');
+        await tester.scrollUntilVisible(
+          others,
+          200,
+          scrollable: find
+              .descendant(
+                of: _section(KitTab.balances),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await _tap(tester, others);
+        expect(
+          find.bySemanticsLabel(RegExp(r'Théo doit 500 sats à Nadia')),
+          findsOneWidget,
+        );
+      } finally {
+        semantics.dispose();
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   for (final (currency, pocket) in [('EUR', _fiat), ('sats', Pocket.sats)]) {
     for (final (change, adjustment, payer, expected) in [
       ('extinguished', 7950, 1, 0),
@@ -357,8 +549,9 @@ void main() {
             try {
               await _mount(tester, trip, io: io);
               await _tap(tester, find.text('Soldes'));
-              if (pocket == Pocket.sats)
+              if (pocket == Pocket.sats) {
                 await _tap(tester, find.text('Bitcoin').first);
+              }
               await _tap(tester, find.text('Jules te doit'));
               if (replaced) {
                 expect(
@@ -452,8 +645,9 @@ void main() {
                 projection.openSettlementRequests,
                 hasLength(action == 'copy/share' || replaced ? 1 : 0),
               );
-              if (replaced)
+              if (replaced) {
                 expect(projection.openSettlementRequests.keys, ['b' * 32]);
+              }
               expect(io.reminders, isEmpty);
             } finally {
               await _tearDownTrip(tester, trip);
@@ -796,6 +990,17 @@ void main() {
       expect(
         {for (final row in rows) row.title: row.statusLabel},
         {'Brunch à Alfama': 'Cours provisoire', 'Marché de Campo': null},
+      );
+      await _tap(tester, find.bySemanticsLabel('Rechercher et filtrer'));
+      await _tap(tester, find.text('Rechercher'));
+      await tester.enterText(find.byType(EditableText).first, 'Alfama');
+      await tester.pumpAndSettle();
+      final filtered = tester.widget<KitExpenseListTile>(
+        find.byType(KitExpenseListTile),
+      );
+      expect(
+        (filtered.title, filtered.statusLabel),
+        ('Brunch à Alfama', 'Cours provisoire'),
       );
       final projection = await _drive(
         tester,

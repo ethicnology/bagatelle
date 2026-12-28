@@ -1695,6 +1695,24 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Category'**
   String get entryCategory;
+
+  /// No description provided for @refundedShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunded share'**
+  String get refundedShare;
+
+  /// No description provided for @debtBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'{debtor} owes {amount} to {creditor}.'**
+  String debtBetween(String debtor, String creditor, String amount);
+
+  /// No description provided for @repaymentBetween.
+  ///
+  /// In en, this message translates to:
+  /// **'{payer} paid {amount} to {payee}.'**
+  String repaymentBetween(String payer, String payee, String amount);
 }
 
 class _BagatelleLocalizationsDelegate

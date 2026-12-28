@@ -44,6 +44,11 @@ extension _SettlementView on _GroupScreenState {
       from: _memberLabel(data, transfer.debtorId),
       to: _memberLabel(data, transfer.creditorId),
       amount: kitAmount(transfer.amount, transfer.pocket),
+      transferLabel: t.debtBetween(
+        _memberLabel(data, transfer.debtorId),
+        _memberLabel(data, transfer.creditorId),
+        kitAmount(transfer.amount, transfer.pocket).spokenIn(context),
+      ),
       viewerIsPayer: party ? data.me == transfer.debtorId : null,
       recordLabel: t.settlementDetailsBitcoin,
       quickMarkPaidLabel: _quickWrites.contains(quickKey)
@@ -95,12 +100,14 @@ extension _SettlementView on _GroupScreenState {
                 return;
               }
               dismiss();
-              if (context.mounted)
+              if (context.mounted) {
                 await _recordSheet(context, data, expectation);
+              }
             }
           : null,
       onReminder: request != null && party
           ? () async {
+              final origin = _shareOrigin(context);
               final OpenSettlementRequest current;
               try {
                 current = (await revalidate())!;
@@ -108,7 +115,6 @@ extension _SettlementView on _GroupScreenState {
                 await dismissChanged();
                 return;
               }
-              final origin = _shareOrigin(context);
               dismiss();
               await _act(() async {
                 final copied = await io.shareSummary(
@@ -123,8 +129,9 @@ extension _SettlementView on _GroupScreenState {
                   ),
                   origin,
                 );
-                if (copied && mounted && _group == group)
+                if (copied && mounted && _group == group) {
                   _feedback(t.reminderCopied);
+                }
               });
             }
           : null,
@@ -232,6 +239,8 @@ extension _SettlementView on _GroupScreenState {
         KitAmountRow(
           title:
               '${_memberLabel(data, item.record.payerId)} → ${_memberLabel(data, item.record.payeeId)}',
+          label:
+              '${t.repaymentBetween(_memberLabel(data, item.record.payerId), _memberLabel(data, item.record.payeeId), kitAmount(item.record.amountDischarged, item.record.pocket).spokenIn(context))} ${_settlementStatus(item, t)}',
           amount: kitAmount(item.record.amountDischarged, item.record.pocket),
           subtitle: _settlementStatus(item, t),
           leading: _memberMark(data, item.record.payerId),

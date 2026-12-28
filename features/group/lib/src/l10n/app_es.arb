@@ -264,5 +264,8 @@
   "entryTitle": "Título del gasto",
   "entryForCount": "Para {count}",
   "expenseAdded": "Gasto añadido",
-  "entryCategory": "Categoría"
+  "entryCategory": "Categoría",
+  "refundedShare": "Parte reembolsada",
+  "debtBetween": "{debtor} le debe {amount} a {creditor}.",
+  "repaymentBetween": "{payer} ha pagado {amount} a {payee}."
 }

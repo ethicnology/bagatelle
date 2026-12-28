@@ -8,12 +8,14 @@ import 'icons.dart';
 import 'strings.dart';
 import 'theme.dart';
 
-String _recordLabel(bool? viewerIsPayer, [KitStrings strings = const KitStrings.fr()]) =>
-    switch (viewerIsPayer) {
-      true => strings.iPaid,
-      false => strings.iReceived,
-      null => strings.iSettled,
-    };
+String _recordLabel(
+  bool? viewerIsPayer, [
+  KitStrings strings = const KitStrings.fr(),
+]) => switch (viewerIsPayer) {
+  true => strings.iPaid,
+  false => strings.iReceived,
+  null => strings.iSettled,
+};
 
 /// Feature code provides the notification and recording actions separately.
 class KitSettlementActionCard extends StatelessWidget {
@@ -29,6 +31,7 @@ class KitSettlementActionCard extends StatelessWidget {
     this.onReminder,
     this.requestRemaining,
     this.viewerIsPayer,
+    this.transferLabel,
     String? recordLabel,
   }) : _customRecordLabel = recordLabel;
 
@@ -42,6 +45,7 @@ class KitSettlementActionCard extends StatelessWidget {
   final VoidCallback? onReminder;
   final KitAmount? requestRemaining;
   final bool? viewerIsPayer;
+  final String? transferLabel;
   final String? _customRecordLabel;
   String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
 
@@ -60,13 +64,17 @@ class KitSettlementActionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('$from → $to ·', style: type.body),
-                KitFormattedAmount(amount: amount),
-              ],
+            Semantics(
+              label: transferLabel,
+              excludeSemantics: transferLabel != null,
+              child: Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('$from → $to ·', style: type.body),
+                  KitFormattedAmount(amount: amount),
+                ],
+              ),
             ),
             if (requestRemaining case final remaining?)
               Semantics(
@@ -96,10 +104,7 @@ class KitSettlementActionCard extends StatelessWidget {
                     onTap: record,
                   ),
                 if (onReminder case final reminder?)
-                  KitTextControl(
-                    strings.copyOrShareReminder,
-                    onTap: reminder,
-                  ),
+                  KitTextControl(strings.copyOrShareReminder, onTap: reminder),
               ],
             ),
           ],
@@ -361,7 +366,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
     final type = KitTheme.typeOf(context);
     final strings = KitTheme.stringsOf(context);
     final effectiveRecordLabel =
-        widget._customRecordLabel ?? _recordLabel(widget.viewerIsPayer, strings);
+        widget._customRecordLabel ??
+        _recordLabel(widget.viewerIsPayer, strings);
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final matchingHash = _matchingHash(_text);
     final input = _input(matchingHash);
@@ -397,10 +403,12 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       textAlign: TextAlign.center,
                     ),
                     Center(
-                      child: widget.amount.pocket.isSats &&
+                      child:
+                          widget.amount.pocket.isSats &&
                               widget.onToggleBitcoinUnit != null
                           ? KitControl(
-                              label: KitTheme.bitcoinUnitOf(context) ==
+                              label:
+                                  KitTheme.bitcoinUnitOf(context) ==
                                       BitcoinUnit.sats
                                   ? strings.switchToBtc
                                   : strings.switchToSats,
@@ -431,7 +439,8 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         controller: controller,
                         label: strings.amountAlreadySettled,
                         keyboardType: TextInputType.numberWithOptions(
-                          decimal: widget.amount.pocket.decimals > 0 ||
+                          decimal:
+                              widget.amount.pocket.decimals > 0 ||
                               (widget.amount.pocket.isSats &&
                                   KitTheme.bitcoinUnitOf(context) ==
                                       BitcoinUnit.btc),

@@ -912,4 +912,17 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String get entryCategory => 'Categoría';
+
+  @override
+  String get refundedShare => 'Parte reembolsada';
+
+  @override
+  String debtBetween(String debtor, String creditor, String amount) {
+    return '$debtor le debe $amount a $creditor.';
+  }
+
+  @override
+  String repaymentBetween(String payer, String payee, String amount) {
+    return '$payer ha pagado $amount a $payee.';
+  }
 }

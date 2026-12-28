@@ -264,5 +264,8 @@
   "entryTitle": "Название расхода",
   "entryForCount": "Для {count}",
   "expenseAdded": "Расход добавлен",
-  "entryCategory": "Категория"
+  "entryCategory": "Категория",
+  "refundedShare": "Доля возврата",
+  "debtBetween": "Должник: {debtor}. Кредитор: {creditor}. Долг: {amount}.",
+  "repaymentBetween": "Плательщик: {payer}. Получатель: {payee}. Выплата: {amount}."
 }

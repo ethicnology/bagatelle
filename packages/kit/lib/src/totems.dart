@@ -439,6 +439,10 @@ class _TotemRow extends StatelessWidget {
         KitAmountRow(
           title: item.name,
           amount: item.amount,
+          label: KitTheme.stringsOf(context).participantBalanceExplainLabel(
+            item.name,
+            item.amount.spokenIn(context),
+          ),
           leading: KitParticipantMark(
             id: item.id,
             initials: item.initials,

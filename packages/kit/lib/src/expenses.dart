@@ -473,6 +473,8 @@ class KitPersonalBalance extends StatelessWidget {
   Widget build(BuildContext context) {
     final type = KitTheme.typeOf(context);
     final amount = balance;
+    final strings = KitTheme.stringsOf(context);
+    final interactive = amount != null && onTapBalance != null;
     final large = MediaQuery.textScalerOf(context).scale(15) > 22;
     final heroAmount = amount == null
         ? null
@@ -492,15 +494,25 @@ class KitPersonalBalance extends StatelessWidget {
         if (status case final status?)
           Text(status, style: type.style(large ? 15 : 21, weight: 800)),
         if (eyebrow case final eyebrow?)
-          Text(
-            eyebrow,
-            style: type.style(12, weight: 700, color: type.colors.secondary),
+          ExcludeSemantics(
+            excluding: interactive,
+            child: Text(
+              eyebrow,
+              style: type.style(12, weight: 700, color: type.colors.secondary),
+            ),
           ),
         if (heroAmount != null)
           if (onTapBalance case final tap?)
             KitControl(
               alignment: Alignment.centerLeft,
-              label: amount!.spokenIn(context),
+              label: [
+                ?eyebrow,
+                amount!.spokenIn(context),
+                if (amount.pocket.isSats)
+                  KitTheme.bitcoinUnitOf(context) == BitcoinUnit.sats
+                      ? strings.switchToBtc
+                      : strings.switchToSats,
+              ].join('. '),
               onTap: tap,
               child: heroAmount,
             )

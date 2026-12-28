@@ -267,6 +267,11 @@ extension _BalancesView on _GroupScreenState {
     };
     return KitAmountRow(
       title: title,
+      label: t.debtBetween(
+        _memberLabel(data, transfer.debtorId),
+        _memberLabel(data, transfer.creditorId),
+        kitAmount(transfer.amount, transfer.pocket).spokenIn(context),
+      ),
       leading: _memberMark(data, other),
       amount: kitAmount(transfer.amount, transfer.pocket),
       minHeight: 52,

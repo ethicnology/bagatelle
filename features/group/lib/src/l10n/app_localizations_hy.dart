@@ -905,4 +905,17 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get entryCategory => 'Կատեգորիա';
+
+  @override
+  String get refundedShare => 'Վերադարձված բաժին';
+
+  @override
+  String debtBetween(String debtor, String creditor, String amount) {
+    return 'Պարտապան՝ $debtor։ Պարտատեր՝ $creditor։ Պարտք՝ $amount։';
+  }
+
+  @override
+  String repaymentBetween(String payer, String payee, String amount) {
+    return 'Վճարող՝ $payer։ Ստացող՝ $payee։ Վճարում՝ $amount։';
+  }
 }

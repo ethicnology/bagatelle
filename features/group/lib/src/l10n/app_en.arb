@@ -1199,5 +1199,34 @@
     }
   },
   "expenseAdded": "Expense added",
-  "entryCategory": "Category"
+  "entryCategory": "Category",
+  "refundedShare": "Refunded share",
+  "debtBetween": "{debtor} owes {amount} to {creditor}.",
+  "@debtBetween": {
+    "placeholders": {
+      "debtor": {
+        "type": "String"
+      },
+      "creditor": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentBetween": "{payer} paid {amount} to {payee}.",
+  "@repaymentBetween": {
+    "placeholders": {
+      "payer": {
+        "type": "String"
+      },
+      "payee": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

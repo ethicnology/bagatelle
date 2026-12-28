@@ -264,5 +264,8 @@
   "entryTitle": "Назва витрати",
   "entryForCount": "Для {count}",
   "expenseAdded": "Витрату додано",
-  "entryCategory": "Категорія"
+  "entryCategory": "Категорія",
+  "refundedShare": "Частка повернення",
+  "debtBetween": "Боржник: {debtor}. Кредитор: {creditor}. Борг: {amount}.",
+  "repaymentBetween": "Платник: {payer}. Отримувач: {payee}. Виплата: {amount}."
 }

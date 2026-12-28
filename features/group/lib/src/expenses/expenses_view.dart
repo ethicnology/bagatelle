@@ -24,7 +24,8 @@ extension _ExpensesView on _GroupScreenState {
     final waiting = hasUnposted && (fiatBlocked || balance == BigInt.zero);
     final requests = data.projection.openSettlementRequests.values
         .where((item) => item.request.debtorId == data.me)
-        .length;
+        .toList();
+    final requestPockets = requests.map((item) => item.request.pocket).toSet();
     final type = KitTheme.typeOf(context);
     final query = _search.text.trim().toLowerCase();
     final filtered =
@@ -65,8 +66,10 @@ extension _ExpensesView on _GroupScreenState {
     final waitingLabel = provisional.isNotEmpty
         ? t.balanceWaitingForRate
         : KitTheme.stringsOf(context).provisionalBalances;
-    final markProvisional = visible.any(
-      (item) => !provisional.contains(item.effectiveOpId),
+    final markProvisional = expenses.any(
+      (item) =>
+          item.expense.pocket == selected &&
+          !provisional.contains(item.effectiveOpId),
     );
     final shares = workspace.stayShares(data.projection, selected);
     final large = MediaQuery.textScalerOf(context).scale(15) > 19.5;
@@ -133,13 +136,17 @@ extension _ExpensesView on _GroupScreenState {
             onTapBalance: selected == Pocket.sats
                 ? _settings.toggleBitcoinUnit
                 : null,
-            pendingLabel: requests == 0
+            pendingLabel: requests.isEmpty
                 ? null
-                : t.pendingSettlementRequests(requests),
-            onReview: requests == 0
+                : t.pendingSettlementRequests(requests.length),
+            onReview: requests.isEmpty
                 ? null
                 : () {
-                    if (fiatBlocked) _selectPocket(Pocket.sats);
+                    _selectPocket(
+                      requestPockets.contains(selected)
+                          ? selected
+                          : requestPockets.first,
+                    );
                     _change(() => _tab = KitTab.balances);
                   },
           ),
@@ -152,6 +159,11 @@ extension _ExpensesView on _GroupScreenState {
                 ? null
                 : kitAmount(otherBalance.abs(), other),
             onTap: () => _selectPocket(other),
+          ),
+        if (data.durability != DurabilityState.temporaryBrowserSession)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: KitDurabilityPill(state: data.durability),
           ),
         if (_filtersOpen)
           KitExpenseFilterBar(
@@ -637,11 +649,34 @@ extension _ExpensesView on _GroupScreenState {
     final type = KitTheme.typeOf(context);
     final strings = KitTheme.stringsOf(context);
     final categoryLabel = strings.categoryLabel(_kitCategory(expense.category));
+    final advance = expense.kind == ExpenseKind.advance;
+    final refund = expense.kind == ExpenseKind.refund;
+    final movements = advance
+        ? <MemberId, BigInt>{
+            expense.payerId: shares.entries
+                .where((entry) => entry.key != expense.payerId)
+                .fold(BigInt.zero, (sum, entry) => sum + entry.value),
+            for (final entry in shares.entries)
+              if (entry.key != expense.payerId) entry.key: -entry.value,
+          }
+        : {
+            for (final entry in shares.entries)
+              entry.key: refund ? -entry.value : entry.value,
+          };
+    final personalLabel = advance
+        ? strings.expenseKindAdvance
+        : refund
+        ? t.refundedShare
+        : t.shortShare;
+    final personalAmount = movements[data.me];
     final payer = _name(expense.payerId);
     final payerLabel = switch ((expense.payerId == data.me, expense.kind)) {
       (true, ExpenseKind.refund) => t.receivedByYou,
       (true, _) => t.paidByYou,
       (false, ExpenseKind.refund) => strings.receivedBy(payer),
+      (_, ExpenseKind.advance) => strings.fromPayer(
+        _memberLabel(data, expense.payerId),
+      ),
       _ => strings.paidBy(payer),
     };
     const gutter = EdgeInsets.symmetric(horizontal: 16);
@@ -735,25 +770,34 @@ extension _ExpensesView on _GroupScreenState {
                         Text(strings.provisionalBalances, style: type.caption)
                       else if (item.t0Rate?.finality == RateFinality.finalized)
                         Text(t.rateFrozen, style: type.caption),
-                      if (data.me case final me?) ...[
+                      if (data.me != null &&
+                          (!advance || personalAmount != null)) ...[
                         rule(),
                         KitAmountRow(
-                          title: t.shortShare,
+                          title: personalLabel,
                           amount: kitAmount(
-                            shares[me] ?? BigInt.zero,
+                            personalAmount ?? BigInt.zero,
                             sharePocket,
+                            signed: advance || refund,
                           ),
                         ),
                       ],
                       const SizedBox(height: 16),
-                      Text(t.splitLabel, style: type.caption),
+                      Text(
+                        advance ? strings.expenseKindAdvance : t.splitLabel,
+                        style: type.caption,
+                      ),
                       const SizedBox(height: 8),
-                      for (final entry in shares.entries) ...[
+                      for (final entry in movements.entries) ...[
                         rule(),
                         KitAmountRow(
                           title: _memberLabel(data, entry.key),
                           leading: _memberMark(data, entry.key),
-                          amount: kitAmount(entry.value, sharePocket),
+                          amount: kitAmount(
+                            entry.value,
+                            sharePocket,
+                            signed: advance || refund,
+                          ),
                         ),
                       ],
                       if (item.lastEditedByMemberId case final editor?)

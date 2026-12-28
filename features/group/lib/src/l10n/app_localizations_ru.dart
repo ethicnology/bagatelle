@@ -921,4 +921,17 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get entryCategory => 'Категория';
+
+  @override
+  String get refundedShare => 'Доля возврата';
+
+  @override
+  String debtBetween(String debtor, String creditor, String amount) {
+    return 'Должник: $debtor. Кредитор: $creditor. Долг: $amount.';
+  }
+
+  @override
+  String repaymentBetween(String payer, String payee, String amount) {
+    return 'Плательщик: $payer. Получатель: $payee. Выплата: $amount.';
+  }
 }
