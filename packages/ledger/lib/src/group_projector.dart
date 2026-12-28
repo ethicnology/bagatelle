@@ -31,6 +31,7 @@ final class ProjectedSettlement {
   const ProjectedSettlement._({
     required this.op,
     required this.evidence,
+    required this.evidenceSourceOpId,
     required this.verificationStatus,
     required this.isPosted,
     required this.contestReasonCode,
@@ -38,6 +39,9 @@ final class ProjectedSettlement {
   final SignedLedgerOp op;
   SettlementRecorded get record => op.payload as SettlementRecorded;
   final WirePaymentEvidence? evidence;
+
+  /// The signed declaration supplying the displayed proof, if one exists.
+  final OpId? evidenceSourceOpId;
   final VerificationStatus verificationStatus;
   final bool isPosted;
   final String? contestReasonCode;
@@ -1279,6 +1283,7 @@ final class _Settlement {
     final first = ranked.first;
     final original = _record(first).evidence;
     var evidence = original;
+    var evidenceSourceOpId = original == null ? null : first.opId;
     if (original is WireLightningEvidence && !original.hasMatchingPreimage) {
       for (final alias in ranked.skip(1)) {
         final supplied = _record(alias).evidence;
@@ -1289,6 +1294,7 @@ final class _Settlement {
             amountMsat: original.amountMsat,
             payeePubkeyHex: original.payeePubkeyHex,
           );
+          evidenceSourceOpId = alias.opId;
           break;
         }
       }
@@ -1306,6 +1312,7 @@ final class _Settlement {
     return ProjectedSettlement._(
       op: first,
       evidence: evidence,
+      evidenceSourceOpId: evidenceSourceOpId,
       verificationStatus: confirmed
           ? VerificationStatus.payeeConfirmed
           : contest != null

@@ -450,9 +450,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     group,
     SettlementConfirmed(
       settlementOpId: item.op.opId,
-      acceptedEvidenceOpId:
-          item.contestReasonCode != null && item.record.evidence != null
-          ? item.op.opId
+      acceptedEvidenceOpId: item.contestReasonCode != null
+          ? item.evidenceSourceOpId
           : null,
     ),
   );

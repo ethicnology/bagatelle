@@ -56,6 +56,83 @@ final class _PausedRepaymentPreparation extends _FailingReferenceStore {
 
 void main() {
   test(
+    'a dispute confirmation names the alias supplying the displayed proof',
+    () async {
+      final receiver = _openWorkspace();
+      final payer = _openWorkspace();
+      final group = await _newGroup(receiver);
+      final transfer = await _owe(
+        receiver,
+        group,
+        Pocket.sats,
+        BigInt.from(500),
+      );
+      await payer.join((await receiver.inviteLink(group)).fragment);
+      await payer.claim(group, transfer.debtorId);
+      await payer.ledger.merge(
+        (await receiver.ledger.readOps(group)).map((row) => row.entry),
+      );
+      const hash =
+          '66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925';
+      Future<SignedLedgerOp> declare(int n, int amount, {bool proof = false}) =>
+          payer.append(
+            group,
+            SettlementRecorded(
+              settlementId: n.toRadixString(16).padLeft(32, '0'),
+              payerId: transfer.debtorId,
+              payeeId: transfer.creditorId,
+              pocket: Pocket.sats,
+              amountDischarged: BigInt.from(amount),
+              evidence: WireLightningEvidence(
+                paymentHash: hash,
+                preimage: proof ? '0' * 64 : null,
+              ),
+            ),
+          );
+      (SignedLedgerOp, SignedLedgerOp)? chosen;
+      for (var n = 1; n <= 30 && chosen == null; n++) {
+        final hashOnly = await declare(2 * n, n);
+        final withProof = await declare(2 * n + 1, n, proof: true);
+        if (hashOnly.opId.compareTo(withProof.opId) < 0) {
+          chosen = (hashOnly, withProof);
+        }
+      }
+      final (canonical, source) = chosen!;
+      await receiver.ledger.merge(
+        (await payer.ledger.readOps(group)).map((row) => row.entry),
+      );
+      final snapshot = await receiver.project(group);
+      final item = snapshot.settlements[canonical.opId]!;
+      expect(
+        (item.evidence as WireLightningEvidence).hasMatchingPreimage,
+        isTrue,
+      );
+      await receiver.append(
+        group,
+        SettlementContested(
+          settlementOpId: canonical.opId,
+          reasonCode: 'disputed',
+        ),
+      );
+      final cubit = SettlementCubit(receiver, group);
+      addTearDown(cubit.close);
+      await cubit.confirm(
+        (await receiver.project(group)).settlements[canonical.opId]!,
+      );
+      final resolved = await receiver.project(group);
+      final confirmation = resolved.orderedOps
+          .map((op) => op.payload)
+          .whereType<SettlementConfirmed>()
+          .single;
+      expect(confirmation.acceptedEvidenceOpId, source.opId);
+      expect(resolved.settlements[canonical.opId]!.isPosted, isTrue);
+      expect(
+        resolved.netBalancesByPocket[Pocket.sats],
+        snapshot.netBalancesByPocket[Pocket.sats],
+      );
+    },
+  );
+  test(
     'closing waits for accepted repayment preparation and writes once',
     () async {
       final secrets = _PausedRepaymentPreparation();
