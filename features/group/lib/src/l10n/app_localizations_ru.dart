@@ -1249,6 +1249,59 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Подтверди переплату, чтобы продолжить.';
 
   @override
+  String get previousProofLightning => 'Доказательство Lightning';
+
+  @override
+  String get previousProofSharedReference => 'Общая ссылка Bitcoin';
+
+  @override
+  String get previousProofExternal => 'Внешняя квитанция';
+
+  @override
+  String get previousProofPrivateReference => 'Личная ссылка Bitcoin';
+
+  @override
+  String get previousProofChoose =>
+      'Реши, что делать с предыдущим доказательством.';
+
+  @override
+  String get previousProofEnterReplacement =>
+      'Введи новое действительное доказательство.';
+
+  @override
+  String previousProofType(String type) {
+    return 'Предыдущее доказательство: $type';
+  }
+
+  @override
+  String previousProofKept(String type) {
+    return 'Доказательство сохранено: $type';
+  }
+
+  @override
+  String get previousProofWillReplace =>
+      'Новое доказательство заменит предыдущее.';
+
+  @override
+  String get previousProofWillRemove => 'Доказательство не будет приложено.';
+
+  @override
+  String get previousProofPaymentChanged =>
+      'Сумма или способ оплаты изменились. Проверь доказательство.';
+
+  @override
+  String get previousProofKeep => 'Оставить';
+
+  @override
+  String get previousProofReplace => 'Заменить';
+
+  @override
+  String get previousProofRemove => 'Убрать';
+
+  @override
+  String get previousProofNew => 'Новое доказательство';
+
+  @override
   String get repaymentEvidence => 'Подтверждение платежа';
 
   @override

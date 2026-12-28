@@ -29,6 +29,7 @@ final class PendingRepayment {
   String? _authorPublicKey;
   final FieldOpening? opening;
   final String? privateReference;
+  bool get hasProof => record.evidence != null || privateReference != null;
   PendingRepaymentStatus _status = PendingRepaymentStatus.waiting;
   PendingRepaymentStatus get status => _status;
   bool get canUndo =>

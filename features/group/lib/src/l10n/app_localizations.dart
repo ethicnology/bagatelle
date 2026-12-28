@@ -2223,6 +2223,96 @@ abstract class BagatelleLocalizations {
   /// **'Confirm the excess to continue.'**
   String get repaymentConfirmExcessFirst;
 
+  /// No description provided for @previousProofLightning.
+  ///
+  /// In en, this message translates to:
+  /// **'Lightning proof'**
+  String get previousProofLightning;
+
+  /// No description provided for @previousProofSharedReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared Bitcoin reference'**
+  String get previousProofSharedReference;
+
+  /// No description provided for @previousProofExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'External receipt'**
+  String get previousProofExternal;
+
+  /// No description provided for @previousProofPrivateReference.
+  ///
+  /// In en, this message translates to:
+  /// **'Private Bitcoin reference'**
+  String get previousProofPrivateReference;
+
+  /// No description provided for @previousProofChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what to do with the previous proof.'**
+  String get previousProofChoose;
+
+  /// No description provided for @previousProofEnterReplacement.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter valid replacement proof.'**
+  String get previousProofEnterReplacement;
+
+  /// No description provided for @previousProofType.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous proof: {type}'**
+  String previousProofType(String type);
+
+  /// No description provided for @previousProofKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept proof: {type}'**
+  String previousProofKept(String type);
+
+  /// No description provided for @previousProofWillReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'The new proof replaces the previous proof.'**
+  String get previousProofWillReplace;
+
+  /// No description provided for @previousProofWillRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'No proof will be attached.'**
+  String get previousProofWillRemove;
+
+  /// No description provided for @previousProofPaymentChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The amount or payment method changed. Review the proof.'**
+  String get previousProofPaymentChanged;
+
+  /// No description provided for @previousProofKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep'**
+  String get previousProofKeep;
+
+  /// No description provided for @previousProofReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get previousProofReplace;
+
+  /// No description provided for @previousProofRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get previousProofRemove;
+
+  /// No description provided for @previousProofNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New proof'**
+  String get previousProofNew;
+
   /// No description provided for @repaymentEvidence.
   ///
   /// In en, this message translates to:

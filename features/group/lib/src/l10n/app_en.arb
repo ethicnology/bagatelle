@@ -1432,6 +1432,35 @@
     }
   },
   "repaymentConfirmExcessFirst": "Confirm the excess to continue.",
+  "previousProofLightning": "Lightning proof",
+  "previousProofSharedReference": "Shared Bitcoin reference",
+  "previousProofExternal": "External receipt",
+  "previousProofPrivateReference": "Private Bitcoin reference",
+  "previousProofChoose": "Choose what to do with the previous proof.",
+  "previousProofEnterReplacement": "Enter valid replacement proof.",
+  "previousProofType": "Previous proof: {type}",
+  "previousProofKept": "Kept proof: {type}",
+  "previousProofWillReplace": "The new proof replaces the previous proof.",
+  "previousProofWillRemove": "No proof will be attached.",
+  "previousProofPaymentChanged": "The amount or payment method changed. Review the proof.",
+  "previousProofKeep": "Keep",
+  "previousProofReplace": "Replace",
+  "previousProofRemove": "Remove",
+  "previousProofNew": "New proof",
+  "@previousProofType": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "@previousProofKept": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
   "repaymentEvidence": "Payment evidence",
   "repaymentRecordAction": "Record repayment",
   "repaymentNoLinkedRequest": "No request is linked.",

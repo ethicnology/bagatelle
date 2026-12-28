@@ -9,6 +9,8 @@ import '../amounts.dart';
 import '../l10n/app_localizations.dart';
 import '../workspace.dart';
 
+enum PreviousRepaymentProof { keep, replace, remove }
+
 typedef SettlementDraft = ({
   RateSnapshot? rate,
   bool bitcoin,
@@ -194,6 +196,23 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     }
   }
 
+  bool isValidEvidence(KitEvidenceInput? input) {
+    if (input == null || input.text.trim().isEmpty) return false;
+    try {
+      switch (input.kind) {
+        case KitEvidenceKind.lightning:
+          lightning(input.text, workspace.clock(), l10n: _l10n);
+        case KitEvidenceKind.onChainReference:
+          onChain(input.text, l10n: _l10n);
+        case KitEvidenceKind.externalReference:
+          return FieldOpening.isAllowedValue(input.text);
+      }
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
   Future<String> request(SuggestedTransfer transfer) async {
     workspace.pendingRepayment.guardRequest(group, transfer);
     final member = await workspace.currentMember(group);
@@ -233,10 +252,25 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     KitEvidenceInput? input, {
     bool pending = false,
     PendingRepayment? replacing,
+    PreviousRepaymentProof? previousProof,
     bool Function()? flushImmediately,
   }) async {
+    if (replacing?.hasProof == true) {
+      if (previousProof == null ||
+          (previousProof == PreviousRepaymentProof.replace
+              ? !isValidEvidence(input)
+              : input != null)) {
+        return false;
+      }
+    }
     if (!pending) {
-      return _record(transfer, amount, input, replacing: replacing);
+      return _record(
+        transfer,
+        amount,
+        input,
+        replacing: replacing,
+        previousProof: previousProof,
+      );
     }
     final preparation = workspace.pendingRepayment.prepare(
       (stage) => _record(
@@ -245,6 +279,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         input,
         stage: stage,
         replacing: replacing,
+        previousProof: previousProof,
         flushImmediately: flushImmediately,
       ),
     );
@@ -259,6 +294,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     KitEvidenceInput? input, {
     RepaymentStage? stage,
     PendingRepayment? replacing,
+    PreviousRepaymentProof? previousProof,
     bool Function()? flushImmediately,
   }) async {
     final pending = stage != null;
@@ -314,9 +350,12 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         amount,
         fiatDecimals: transfer.pocket.decimals,
       );
-      FieldOpening? opening = replacing?.opening;
-      WirePaymentEvidence? evidence = replacing?.record.evidence;
-      local = replacing?.privateReference;
+      final retained = previousProof == PreviousRepaymentProof.keep
+          ? replacing
+          : null;
+      FieldOpening? opening = retained?.opening;
+      WirePaymentEvidence? evidence = retained?.record.evidence;
+      local = retained?.privateReference;
       if (input case KitEvidenceInput(
         :final kind,
         :final text,

@@ -1237,6 +1237,58 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
       'Confirma el exceso para continuar.';
 
   @override
+  String get previousProofLightning => 'Prueba Lightning';
+
+  @override
+  String get previousProofSharedReference => 'Referencia de Bitcoin compartida';
+
+  @override
+  String get previousProofExternal => 'Recibo externo';
+
+  @override
+  String get previousProofPrivateReference => 'Referencia de Bitcoin privada';
+
+  @override
+  String get previousProofChoose => 'Elige qué hacer con la prueba anterior.';
+
+  @override
+  String get previousProofEnterReplacement =>
+      'Introduce una prueba nueva válida.';
+
+  @override
+  String previousProofType(String type) {
+    return 'Prueba anterior: $type';
+  }
+
+  @override
+  String previousProofKept(String type) {
+    return 'Prueba conservada: $type';
+  }
+
+  @override
+  String get previousProofWillReplace =>
+      'La prueba nueva sustituirá a la anterior.';
+
+  @override
+  String get previousProofWillRemove => 'No se adjuntará ninguna prueba.';
+
+  @override
+  String get previousProofPaymentChanged =>
+      'Cambió el importe o el método de pago. Revisa la prueba.';
+
+  @override
+  String get previousProofKeep => 'Conservar';
+
+  @override
+  String get previousProofReplace => 'Sustituir';
+
+  @override
+  String get previousProofRemove => 'Quitar';
+
+  @override
+  String get previousProofNew => 'Prueba nueva';
+
+  @override
   String get repaymentEvidence => 'Justificante de pago';
 
   @override

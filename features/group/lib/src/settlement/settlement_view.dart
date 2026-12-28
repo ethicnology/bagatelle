@@ -963,6 +963,16 @@ class _SettlementForm extends StatefulWidget {
 }
 
 class _SettlementFormState extends State<_SettlementForm> {
+  PreviousRepaymentProof? _previousProof;
+  bool _replacementValid = false;
+  bool _paymentChanged = false;
+
+  void _resetPreviousProof() {
+    _previousProof = null;
+    _replacementValid = false;
+    _paymentChanged = true;
+  }
+
   late final _amount = TextEditingController(
     text: formatAmountDraft(
       widget.replacing?.record.amountDischarged ??
@@ -996,6 +1006,24 @@ class _SettlementFormState extends State<_SettlementForm> {
     builder: (context, state) {
       final pocket = widget.transfer.pocket;
       final t = _l10n(context);
+      final previous = widget.replacing;
+      final proofType = switch (previous?.record.evidence) {
+        WireLightningEvidence() => t.previousProofLightning,
+        CommittedRefEvidence(fieldId: CommitmentFieldId.onChainRef) =>
+          t.previousProofSharedReference,
+        CommittedRefEvidence() => t.previousProofExternal,
+        _ when previous?.privateReference != null =>
+          t.previousProofPrivateReference,
+        _ => null,
+      };
+      final proofChoiceError = proofType == null
+          ? null
+          : switch (_previousProof) {
+              null => t.previousProofChoose,
+              PreviousRepaymentProof.replace when !_replacementValid =>
+                t.previousProofEnterReplacement,
+              _ => null,
+            };
       final bitcoinUnit = KitTheme.bitcoinUnitOf(context);
       String display(BigInt value) =>
           _settlementAmountText(value, pocket, bitcoinUnit, t);
@@ -1094,6 +1122,63 @@ class _SettlementFormState extends State<_SettlementForm> {
           overpaymentConfirmed: state.overpaymentConfirmed,
           onOverpaymentConfirmedChanged: widget.cubit.setOverpaymentConfirmed,
           onDismiss: () => Navigator.pop(context),
+          previousEvidence: proofType == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(switch (_previousProof) {
+                      PreviousRepaymentProof.keep => t.previousProofKept(
+                        proofType,
+                      ),
+                      PreviousRepaymentProof.replace =>
+                        t.previousProofWillReplace,
+                      PreviousRepaymentProof.remove =>
+                        t.previousProofWillRemove,
+                      null => t.previousProofType(proofType),
+                    }, style: KitTheme.typeOf(context).caption),
+                    if (_paymentChanged && _previousProof == null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        t.previousProofPaymentChanged,
+                        style: KitTheme.typeOf(context).caption,
+                      ),
+                    ],
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        for (final (choice, label) in [
+                          (PreviousRepaymentProof.keep, t.previousProofKeep),
+                          (
+                            PreviousRepaymentProof.replace,
+                            t.previousProofReplace,
+                          ),
+                          (
+                            PreviousRepaymentProof.remove,
+                            t.previousProofRemove,
+                          ),
+                        ])
+                          KitTextControl(
+                            label,
+                            selected: _previousProof == choice,
+                            padding: EdgeInsets.zero,
+                            alignment: Alignment.centerLeft,
+                            onTap: () {
+                              if (_previousProof == choice) return;
+                              setState(() {
+                                _previousProof = choice;
+                                _replacementValid = false;
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+          replacementEvidenceLabel:
+              _previousProof == PreviousRepaymentProof.replace
+              ? t.previousProofNew
+              : null,
           onRecord: (evidence) async {
             if (amount == null) return;
             final ok = await widget.cubit.record(
@@ -1102,6 +1187,7 @@ class _SettlementFormState extends State<_SettlementForm> {
               evidence,
               pending: true,
               replacing: widget.replacing,
+              previousProof: _previousProof,
               flushImmediately: widget.flushImmediately,
             );
             if (context.mounted && ok) {
@@ -1111,10 +1197,14 @@ class _SettlementFormState extends State<_SettlementForm> {
           amountController: _amount,
           onAmountChanged: (_) {
             widget.cubit.resetOverpaymentConfirmation();
-            setState(() {});
+            setState(_resetPreviousProof);
           },
           onUseBitcoin: widget.canConvert
-              ? (enabled) => unawaited(widget.cubit.convert(enabled, pocket))
+              ? (enabled) {
+                  if (state.bitcoin == enabled) return;
+                  setState(_resetPreviousProof);
+                  unawaited(widget.cubit.convert(enabled, pocket));
+                }
               : null,
           onToggleBitcoinUnit: pocket == Pocket.sats
               ? () {
@@ -1136,12 +1226,20 @@ class _SettlementFormState extends State<_SettlementForm> {
           recordStatus: state.unavailable || state.needsDebtConsent
               ? null
               : state.status,
-          onEvidenceChanged: widget.cubit.inspectEvidence,
+          onEvidenceChanged: (input) {
+            if (_previousProof == PreviousRepaymentProof.replace) {
+              setState(
+                () => _replacementValid = widget.cubit.isValidEvidence(input),
+              );
+            }
+            widget.cubit.inspectEvidence(input);
+          },
           canRecord:
               amount != null &&
               !state.busy &&
               !state.needsDebtConsent &&
               !state.unavailable &&
+              proofChoiceError == null &&
               (!isOverpayment || state.overpaymentConfirmed) &&
               (!state.bitcoin || (sats != null && sats > BigInt.zero)),
           recordError:
@@ -1151,7 +1249,7 @@ class _SettlementFormState extends State<_SettlementForm> {
               ? t.invalidAmount
               : isOverpayment && !state.overpaymentConfirmed
               ? t.repaymentConfirmExcessFirst
-              : t.waitForValidRate,
+              : proofChoiceError ?? t.waitForValidRate,
         ),
       );
     },

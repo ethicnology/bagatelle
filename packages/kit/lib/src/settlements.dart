@@ -389,6 +389,8 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.overpaymentConfirmed = false,
     this.onOverpaymentConfirmedChanged,
     this.presentation,
+    this.previousEvidence,
+    this.replacementEvidenceLabel,
     String? recordLabel,
   }) : _customRecordLabel = recordLabel;
 
@@ -419,6 +421,8 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final bool overpaymentConfirmed;
   final ValueChanged<bool>? onOverpaymentConfirmedChanged;
   final KitRepaymentPresentation? presentation;
+  final Widget? previousEvidence;
+  final String? replacementEvidenceLabel;
   final String? _customRecordLabel;
   String get recordLabel => _customRecordLabel ?? _recordLabel(viewerIsPayer);
 
@@ -447,11 +451,24 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
   final _evidence = TextEditingController();
   final _scroll = ScrollController();
   late bool _showBitcoinOptions =
-      widget.amount.pocket.isSats || widget.useBitcoin;
+      widget.amount.pocket.isSats ||
+      widget.useBitcoin ||
+      widget.previousEvidence != null;
   bool _showEvidence = false;
   bool _shareTxid = false;
   bool _triedRecord = false;
   _HexEvidence? _hexChoice;
+
+  @override
+  void didUpdateWidget(KitSettlementRecordSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.replacementEvidenceLabel != null &&
+        widget.replacementEvidenceLabel == null) {
+      _evidence.clear();
+      _hexChoice = null;
+      _shareTxid = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -520,10 +537,35 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
         _recordLabel(widget.viewerIsPayer, strings);
     final inset = MediaQuery.maybeOf(context)?.viewInsets.bottom ?? 0;
     final matchingHash = _matchingHash(_text);
-    final input = _input(matchingHash);
+    final previous = widget.previousEvidence;
+    final replacement = widget.replacementEvidenceLabel;
+    final input = previous == null || replacement != null
+        ? _input(matchingHash)
+        : null;
     final presentation = widget.presentation;
     final unit = KitTheme.bitcoinUnitOf(context);
     final size = MediaQuery.textScalerOf(context);
+    final method = switch (widget.onUseBitcoin) {
+      final choose? => Wrap(
+        spacing: 12,
+        alignment: previous == null
+            ? WrapAlignment.center
+            : WrapAlignment.start,
+        children: [
+          KitTextControl(
+            strings.inCurrency(widget.amount.pocket.code),
+            onTap: widget.busy ? null : () => choose(false),
+            selected: !widget.useBitcoin,
+          ),
+          KitTextControl(
+            strings.inSatsAtCurrentRate,
+            onTap: widget.busy ? null : () => choose(true),
+            selected: widget.useBitcoin,
+          ),
+        ],
+      ),
+      null => null,
+    };
     final validation = !widget.amount.hasPositiveAmount
         ? strings.enterPositiveAmount
         : widget.overpayment != null && !widget.overpaymentConfirmed
@@ -754,6 +796,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                           child: Text(status, style: type.body),
                         ),
                       if (presentation != null) const SizedBox(height: 12),
+                      if (previous != null && method != null) method,
                       KitTextControl(
                         presentation?.evidence ??
                             strings.bitcoinAndEvidenceOptions,
@@ -772,22 +815,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                         ),
                       ),
                       if (_showBitcoinOptions) ...[
-                        if (widget.onUseBitcoin case final choose?)
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            children: [
-                              KitTextControl(
-                                strings.inCurrency(widget.amount.pocket.code),
-                                onTap: widget.busy ? null : () => choose(false),
-                                selected: !widget.useBitcoin,
-                              ),
-                              KitTextControl(
-                                strings.inSatsAtCurrentRate,
-                                onTap: widget.busy ? null : () => choose(true),
-                                selected: widget.useBitcoin,
-                              ),
-                            ],
-                          ),
+                        if (previous == null && method != null) method,
                         if (widget.useBitcoin)
                           Center(
                             child: switch (widget.nowQuote) {
@@ -803,19 +831,22 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                               ),
                             },
                           ),
-                        KitTextControl(
-                          !_showEvidence && _text.isNotEmpty && input == null
-                              ? strings.evidenceToSpecify
-                              : strings.attachEvidence,
-                          trailing: KitChevronIcon(up: _showEvidence),
-                          toggled: _showEvidence,
-                          onTap: () =>
-                              setState(() => _showEvidence = !_showEvidence),
-                        ),
-                        if (_showEvidence) ...[
+                        if (previous != null) previous,
+                        if (previous == null)
+                          KitTextControl(
+                            !_showEvidence && _text.isNotEmpty && input == null
+                                ? strings.evidenceToSpecify
+                                : strings.attachEvidence,
+                            trailing: KitChevronIcon(up: _showEvidence),
+                            toggled: _showEvidence,
+                            onTap: () =>
+                                setState(() => _showEvidence = !_showEvidence),
+                          ),
+                        if ((previous == null && _showEvidence) ||
+                            replacement != null) ...[
                           KitTextInput(
                             controller: _evidence,
-                            label: strings.evidenceOptional,
+                            label: replacement ?? strings.evidenceOptional,
                             onChanged: (_) {
                               setState(() {
                                 _hexChoice = null;

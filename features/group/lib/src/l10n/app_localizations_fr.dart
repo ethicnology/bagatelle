@@ -1244,6 +1244,59 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Confirme l’excédent pour continuer.';
 
   @override
+  String get previousProofLightning => 'Preuve Lightning';
+
+  @override
+  String get previousProofSharedReference => 'Référence Bitcoin partagée';
+
+  @override
+  String get previousProofExternal => 'Reçu externe';
+
+  @override
+  String get previousProofPrivateReference => 'Référence Bitcoin privée';
+
+  @override
+  String get previousProofChoose =>
+      'Choisis quoi faire du justificatif précédent.';
+
+  @override
+  String get previousProofEnterReplacement =>
+      'Saisis un nouveau justificatif valide.';
+
+  @override
+  String previousProofType(String type) {
+    return 'Justificatif précédent : $type';
+  }
+
+  @override
+  String previousProofKept(String type) {
+    return 'Justificatif conservé : $type';
+  }
+
+  @override
+  String get previousProofWillReplace =>
+      'Le nouveau justificatif remplacera le précédent.';
+
+  @override
+  String get previousProofWillRemove => 'Aucun justificatif ne sera joint.';
+
+  @override
+  String get previousProofPaymentChanged =>
+      'Le montant ou le mode de paiement a changé. Vérifie le justificatif.';
+
+  @override
+  String get previousProofKeep => 'Garder';
+
+  @override
+  String get previousProofReplace => 'Remplacer';
+
+  @override
+  String get previousProofRemove => 'Retirer';
+
+  @override
+  String get previousProofNew => 'Nouveau justificatif';
+
+  @override
   String get repaymentEvidence => 'Justificatif de paiement';
 
   @override

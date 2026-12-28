@@ -1222,6 +1222,56 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Շարունակելու համար հաստատիր ավել վճարումը։';
 
   @override
+  String get previousProofLightning => 'Lightning ապացույց';
+
+  @override
+  String get previousProofSharedReference => 'Համօգտագործված բիթքոյնի հղում';
+
+  @override
+  String get previousProofExternal => 'Արտաքին անդորրագիր';
+
+  @override
+  String get previousProofPrivateReference => 'Մասնավոր բիթքոյնի հղում';
+
+  @override
+  String get previousProofChoose => 'Ընտրիր՝ ինչ անել նախորդ ապացույցի հետ։';
+
+  @override
+  String get previousProofEnterReplacement => 'Մուտքագրիր նոր վավեր ապացույց։';
+
+  @override
+  String previousProofType(String type) {
+    return 'Նախորդ ապացույցը՝ $type';
+  }
+
+  @override
+  String previousProofKept(String type) {
+    return 'Պահված ապացույցը՝ $type';
+  }
+
+  @override
+  String get previousProofWillReplace => 'Նոր ապացույցը կփոխարինի նախորդին։';
+
+  @override
+  String get previousProofWillRemove => 'Ապացույց չի կցվի։';
+
+  @override
+  String get previousProofPaymentChanged =>
+      'Գումարը կամ վճարման եղանակը փոխվել է։ Ստուգիր ապացույցը։';
+
+  @override
+  String get previousProofKeep => 'Պահել';
+
+  @override
+  String get previousProofReplace => 'Փոխարինել';
+
+  @override
+  String get previousProofRemove => 'Հեռացնել';
+
+  @override
+  String get previousProofNew => 'Նոր ապացույց';
+
+  @override
   String get repaymentEvidence => 'Վճարման ապացույց';
 
   @override
