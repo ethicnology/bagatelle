@@ -56,7 +56,7 @@ extension _SettlementView on _GroupScreenState {
     );
     final party =
         data.me == transfer.creditorId || data.me == transfer.debtorId;
-    final requestBlocked = workspace.pendingRepayment.blocksRequest(
+    final requestBlockStatus = workspace.pendingRepayment.requestBlockStatus(
       group,
       transfer,
     );
@@ -135,16 +135,16 @@ extension _SettlementView on _GroupScreenState {
           _canWrite &&
               data.me == transfer.creditorId &&
               request == null &&
-              (requestBlocked || previewOnly)
-          ? requestBlocked
-                ? t.repaymentRequestBlocked
+              (requestBlockStatus != null || previewOnly)
+          ? requestBlockStatus != null
+                ? _requestBlockMessage(t, requestBlockStatus)
                 : t.repaymentRequestWaitForBalance
           : null,
       onRequest:
           _canWrite &&
               data.me == transfer.creditorId &&
               request == null &&
-              !requestBlocked &&
+              requestBlockStatus == null &&
               !previewOnly
           ? () {
               dismiss();
@@ -281,13 +281,12 @@ extension _SettlementView on _GroupScreenState {
                       final projection = _data?.local.groupId == cubit.group
                           ? _data!.projection
                           : data.projection;
+                      final blockStatus = workspace.pendingRepayment
+                          .requestBlockStatus(cubit.group, updated);
                       final blockedReason = current != null
                           ? null
-                          : workspace.pendingRepayment.blocksRequest(
-                              cubit.group,
-                              updated,
-                            )
-                          ? t.repaymentRequestBlocked
+                          : blockStatus != null
+                          ? _requestBlockMessage(t, blockStatus)
                           : workspace.requestUsesUncountedDebt(
                               cubit.group,
                               projection,

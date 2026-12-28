@@ -966,12 +966,8 @@ final class GroupWorkspace {
     final key = signingKey ?? await _author(group, member);
     try {
       if (settlementExpectation != null) {
-        if (payload is SettlementRequested &&
-            pendingRepayment.blocksRequest(
-              group,
-              settlementExpectation.transfer,
-            )) {
-          throw const PendingRepaymentBlocksRequest();
+        if (payload is SettlementRequested) {
+          pendingRepayment.guardRequest(group, settlementExpectation.transfer);
         }
         final latest = await project(group);
         checkSettlement(latest, settlementExpectation);
@@ -1007,13 +1003,8 @@ final class GroupWorkspace {
       } else if (settlementExpectation != null) {
         checkSettlement(await project(group), settlementExpectation);
       }
-      if (payload is SettlementRequested &&
-          settlementExpectation != null &&
-          pendingRepayment.blocksRequest(
-            group,
-            settlementExpectation.transfer,
-          )) {
-        throw const PendingRepaymentBlocksRequest();
+      if (payload is SettlementRequested && settlementExpectation != null) {
+        pendingRepayment.guardRequest(group, settlementExpectation.transfer);
       }
       await _recordLocalWrite(op);
       await ledger.append(
@@ -1040,12 +1031,11 @@ final class GroupWorkspace {
                     op.authorXOnlyPubkeyHex) {
                   throw const SettlementRequestChanged();
                 }
-                if (payload is SettlementRequested &&
-                    pendingRepayment.blocksRequest(
-                      group,
-                      settlementExpectation.transfer,
-                    )) {
-                  throw const PendingRepaymentBlocksRequest();
+                if (payload is SettlementRequested) {
+                  pendingRepayment.guardRequest(
+                    group,
+                    settlementExpectation.transfer,
+                  );
                 }
                 return LedgerAppendDecision.allow;
               },
@@ -1457,7 +1447,8 @@ final class SettlementRequestChanged implements Exception {
 }
 
 final class PendingRepaymentBlocksRequest implements Exception {
-  const PendingRepaymentBlocksRequest();
+  const PendingRepaymentBlocksRequest(this.status);
+  final PendingRepaymentStatus status;
 }
 
 typedef SettlementExpectation = ({

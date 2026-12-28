@@ -191,9 +191,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   }
 
   Future<String> request(SuggestedTransfer transfer) async {
-    if (workspace.pendingRepayment.blocksRequest(group, transfer)) {
-      throw const PendingRepaymentBlocksRequest();
-    }
+    workspace.pendingRepayment.guardRequest(group, transfer);
     final member = await workspace.currentMember(group);
     if (member != transfer.creditorId) {
       throw StateError('Only the creditor can request');

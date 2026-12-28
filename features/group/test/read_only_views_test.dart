@@ -1083,6 +1083,69 @@ void main() {
     },
   );
 
+  for (final debtChanged in [false, true]) {
+    testWidgets(
+      'request blocker describes ${debtChanged ? 'a change to review' : 'a failed write'}',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        var failWrite = false;
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip(
+            ledger: MemoryLedgerStore(
+              persist: (_) async {
+                if (failWrite) throw StateError('Fixture: write failed');
+              },
+            ),
+          );
+          await trip.create();
+          await trip.expense('Train', 7950, _fiat, shares: [2]);
+          final projection = await trip.workspace.project(trip.group);
+          final cubit = SettlementCubit(trip.workspace, trip.group);
+          try {
+            final transfer = trip.workspace.transfers(projection, _fiat).single;
+            expect(
+              await cubit.record(
+                transfer,
+                BigInt.from(2000),
+                null,
+                pending: true,
+              ),
+              isTrue,
+            );
+            if (debtChanged) {
+              await trip.expense('Bus', 500, _fiat, shares: [2]);
+            } else {
+              failWrite = true;
+            }
+            expect(await trip.workspace.pendingRepayment.flush(), isFalse);
+          } finally {
+            await cubit.close();
+          }
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          await _tap(tester, find.text('Soldes'));
+          await _tap(tester, find.text('Nadia te doit'));
+          final card = tester.widget<KitSettlementActionCard>(
+            find.byType(KitSettlementActionCard),
+          );
+          expect(card.onRequest, isNull);
+          expect(
+            card.requestBlocked,
+            startsWith(
+              debtChanged
+                  ? 'Le règlement a changé'
+                  : 'Impossible d’enregistrer le règlement.',
+            ),
+          );
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'undoing a prior repayment preserves the amount and resets numeric consent',
     (tester) async {

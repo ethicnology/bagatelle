@@ -66,8 +66,9 @@ extension _RepaymentRequests on _GroupScreenState {
         owed: reviewed.transfer.amount,
         request: reviewed.request,
       ));
-    } on PendingRepaymentBlocksRequest {
-      if (mounted && _group == group) _feedback(t.repaymentRequestBlocked);
+    } on PendingRepaymentBlocksRequest catch (error) {
+      if (mounted && _group == group)
+        _feedback(_requestBlockMessage(t, error.status));
     } on Object {
       if (mounted && _group == group) _feedback(t.settlementChangedError);
     } finally {
@@ -75,6 +76,17 @@ extension _RepaymentRequests on _GroupScreenState {
     }
   }
 }
+
+String _requestBlockMessage(
+  BagatelleLocalizations t,
+  PendingRepaymentStatus status,
+) => switch (status) {
+  PendingRepaymentStatus.failed =>
+    '${t.settlementSaveError} ${t.pendingRepaymentFinishFirst}',
+  PendingRepaymentStatus.needsReview =>
+    '${t.settlementChangedError} ${t.pendingRepaymentFinishFirst}',
+  _ => t.repaymentRequestBlocked,
+};
 
 typedef _ReminderSnapshot = ({
   SuggestedTransfer transfer,
