@@ -1343,5 +1343,49 @@
   "repaymentConfirmExcessFirst": "Confirm the excess to continue.",
   "repaymentEvidence": "Payment evidence",
   "repaymentRecordAction": "Record repayment",
-  "repaymentNewDeclaration": "New declaration"
+  "repaymentNewDeclaration": "New declaration",
+  "repaymentRequestDebt": "Request {amount} from {name}",
+  "@repaymentRequestDebt": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentRequestBlocked": "A repayment for this debt is pending. Record it or undo it before requesting payment.",
+  "repaymentRequestAmount": "Amount requested",
+  "repaymentRequestHeading": "Request for {amount} from {name}",
+  "@repaymentRequestHeading": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentReminderText": "{name}, you owe me {amount} ({group}).",
+  "@repaymentReminderText": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "repaymentCopyReminder": "Copy reminder",
+  "repaymentShareReminder": "Share a reminder",
+  "repaymentBackToRecord": "Back to recording",
+  "repaymentReminderNotice": "This reminder does not record or send a payment.",
+  "repaymentViewRequest": "View request",
+  "repaymentReminderUnavailable": "You can only share a reminder for a current debt."
 }

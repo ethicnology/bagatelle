@@ -28,12 +28,18 @@ extension _BalancesView on _GroupScreenState {
         provisional &&
         (fiatBlocked ||
             (posted.values.every((amount) => amount == BigInt.zero)));
-    final requests = (preview?.requests ?? projection.openSettlementRequests)
-        .values
+    final openRequests = preview?.requests ?? projection.openSettlementRequests;
+    final requests = openRequests.values.where(
+      (item) =>
+          item.request.debtorId == data.me && item.request.pocket == pocket,
+    );
+    final outgoing = openRequests.values
         .where(
           (item) =>
-              item.request.debtorId == data.me && item.request.pocket == pocket,
-        );
+              item.request.creditorId == data.me &&
+              item.request.pocket == pocket,
+        )
+        .toList();
     final settlements = projection.settlements.values
         .where((item) => item.record.pocket == pocket)
         .toList();
@@ -150,6 +156,37 @@ extension _BalancesView on _GroupScreenState {
                   ),
                 ),
               ),
+            for (final item in outgoing)
+              if (outgoing
+                      .where(
+                        (other) =>
+                            other.request.debtorId == item.request.debtorId,
+                      )
+                      .length >
+                  1)
+                KitTextControl(
+                  t.repaymentRequestHeading(
+                    _settlementAmountText(
+                      item.remainingAmount,
+                      pocket,
+                      _settings.state.bitcoinUnit,
+                      t,
+                    ),
+                    _name(item.request.debtorId),
+                  ),
+                  alignment: Alignment.centerLeft,
+                  onTap: () => _openRepaymentRequest(
+                    context,
+                    data,
+                    SuggestedTransfer(
+                      creditorId: item.request.creditorId,
+                      debtorId: item.request.debtorId,
+                      pocket: pocket,
+                      amount: item.remainingAmount,
+                    ),
+                    request: item,
+                  ),
+                ),
             if (prioritize) ...repayments,
             if (optimistic)
               Semantics(

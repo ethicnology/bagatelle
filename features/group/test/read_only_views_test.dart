@@ -381,6 +381,120 @@ void main() {
     );
   }
 
+  for (final pocket in [_fiat, Pocket.sats]) {
+    final bitcoin = pocket == Pocket.sats;
+    final tag = bitcoin ? 'sats' : 'eur';
+    testWidgets(
+      '$tag reminder follows the linked pending repayment once and clears copied feedback',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final io = _ReminderIo();
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip();
+          await trip.create();
+          await trip.expense('Train', 7950, pocket, shares: [2]);
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip, io: io);
+          await _tap(tester, find.text('Soldes'));
+          if (bitcoin) await _tap(tester, find.text('Bitcoin').first);
+          await _tap(tester, find.text('Nadia te doit'));
+          await _tap(tester, find.text('Détails / Bitcoin'));
+          final form = find.byType(KitSettlementRecordSheet);
+          final amountField = find
+              .descendant(of: form, matching: find.byType(EditableText))
+              .first;
+          final entered = bitcoin ? '2000' : '20,00';
+          await tester.enterText(amountField, entered);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          final request = find.textContaining(
+            RegExp(
+              bitcoin
+                  ? r'Demander 7\s950\ssats à Nadia'
+                  : r'Demander 79,50\s€ à Nadia',
+            ),
+          );
+          await tester.scrollUntilVisible(
+            request,
+            160,
+            scrollable: find
+                .descendant(of: form, matching: find.byType(Scrollable))
+                .first,
+          );
+          await tester.tap(request);
+          await tester.pump();
+          final copy = find.text('Copier le rappel');
+          await _awaitWidget(tester, copy);
+          await _capture('settlement-request-$tag');
+          await _tap(tester, copy);
+          await _awaitWidget(tester, find.text('Rappel copié.'));
+          final initial = io.reminders.single;
+          expect(
+            initial,
+            matches(
+              bitcoin
+                  ? r'^Nadia, tu me dois 7\s950\ssats \(Séjour Lisbonne\)\.$'
+                  : r'^Nadia, tu me dois 79,50\s€ \(Séjour Lisbonne\)\.$',
+            ),
+          );
+          final projection = await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          );
+          final id = projection.openSettlementRequests.keys.single;
+          final transfer = trip.workspace.transfers(projection, pocket).single;
+          final cubit = SettlementCubit(trip.workspace, trip.group);
+          addTearDown(cubit.close);
+          await _drive(
+            tester,
+            cubit.record(transfer, BigInt.from(2000), null, pending: true),
+          );
+          expect(trip.workspace.pendingRepayment.active!.record.requestId, id);
+          final updated = find.textContaining(
+            RegExp(
+              bitcoin
+                  ? r'Nadia, tu me dois 5\s950\ssats'
+                  : r'Nadia, tu me dois 59,50\s€',
+            ),
+          );
+          await _awaitWidget(tester, updated);
+          expect(find.text('Rappel copié.'), findsNothing);
+          await _capture('existing-reminder-pending-$tag');
+          await _tap(tester, copy);
+          await _awaitWidget(tester, find.text('Rappel copié.'));
+          final partial = io.reminders.last;
+          expect(partial, isNot(initial));
+          await _drive(tester, trip.workspace.pendingRepayment.flush());
+          await _awaitWidget(tester, updated);
+          expect(
+            find.text('Rappel copié.'),
+            findsOneWidget,
+            reason: 'The text did not change at posting',
+          );
+          final posted = await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          );
+          expect(posted.settlements.values.single.record.requestId, id);
+          expect(
+            posted.openSettlementRequests[id]!.remainingAmount,
+            BigInt.from(5950),
+          );
+          await _capture('existing-reminder-after-commit-$tag');
+          await _tap(tester, find.text('Revenir à l’enregistrement'));
+          expect(
+            tester.widget<EditableText>(amountField).controller.text,
+            entered,
+          );
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'undoing a prior repayment preserves the amount and resets numeric consent',
     (tester) async {
@@ -805,7 +919,16 @@ void main() {
       final message = find.text(
         'Հարցումը գրանցված է · հաշվեկշիռները չեն փոխվել։',
       );
-      await _awaitWidget(tester, message);
+      final panel = find.widgetWithText(KitSheetHeader, t.repaymentTitle);
+      await _awaitWidget(tester, panel);
+      final list = find.byType(ListView).last;
+      await tester.scrollUntilVisible(
+        message,
+        110,
+        scrollable: find
+            .descendant(of: list, matching: find.byType(Scrollable))
+            .first,
+      );
       expect(message.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     } finally {

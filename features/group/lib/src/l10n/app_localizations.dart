@@ -1929,6 +1929,72 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'New declaration'**
   String get repaymentNewDeclaration;
+
+  /// No description provided for @repaymentRequestDebt.
+  ///
+  /// In en, this message translates to:
+  /// **'Request {amount} from {name}'**
+  String repaymentRequestDebt(String amount, String name);
+
+  /// No description provided for @repaymentRequestBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'A repayment for this debt is pending. Record it or undo it before requesting payment.'**
+  String get repaymentRequestBlocked;
+
+  /// No description provided for @repaymentRequestAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Amount requested'**
+  String get repaymentRequestAmount;
+
+  /// No description provided for @repaymentRequestHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Request for {amount} from {name}'**
+  String repaymentRequestHeading(String amount, String name);
+
+  /// No description provided for @repaymentReminderText.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, you owe me {amount} ({group}).'**
+  String repaymentReminderText(String amount, String name, String group);
+
+  /// No description provided for @repaymentCopyReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy reminder'**
+  String get repaymentCopyReminder;
+
+  /// No description provided for @repaymentShareReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a reminder'**
+  String get repaymentShareReminder;
+
+  /// No description provided for @repaymentBackToRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to recording'**
+  String get repaymentBackToRecord;
+
+  /// No description provided for @repaymentReminderNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This reminder does not record or send a payment.'**
+  String get repaymentReminderNotice;
+
+  /// No description provided for @repaymentViewRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'View request'**
+  String get repaymentViewRequest;
+
+  /// No description provided for @repaymentReminderUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'You can only share a reminder for a current debt.'**
+  String get repaymentReminderUnavailable;
 }
 
 class _BagatelleLocalizationsDelegate

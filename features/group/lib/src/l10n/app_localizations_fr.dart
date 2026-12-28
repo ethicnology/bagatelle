@@ -1065,4 +1065,46 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get repaymentNewDeclaration => 'Nouvelle déclaration';
+
+  @override
+  String repaymentRequestDebt(String amount, String name) {
+    return 'Demander $amount à $name';
+  }
+
+  @override
+  String get repaymentRequestBlocked =>
+      'Un remboursement est en attente pour cette dette. Enregistre-le ou annule-le avant de faire une demande.';
+
+  @override
+  String get repaymentRequestAmount => 'Montant demandé';
+
+  @override
+  String repaymentRequestHeading(String amount, String name) {
+    return 'Demande de $amount à $name';
+  }
+
+  @override
+  String repaymentReminderText(String amount, String name, String group) {
+    return '$name, tu me dois $amount ($group).';
+  }
+
+  @override
+  String get repaymentCopyReminder => 'Copier le rappel';
+
+  @override
+  String get repaymentShareReminder => 'Partager un rappel';
+
+  @override
+  String get repaymentBackToRecord => 'Revenir à l’enregistrement';
+
+  @override
+  String get repaymentReminderNotice =>
+      'Ce rappel n’enregistre ni n’envoie de paiement.';
+
+  @override
+  String get repaymentViewRequest => 'Voir la demande';
+
+  @override
+  String get repaymentReminderUnavailable =>
+      'Le rappel doit correspondre à une dette actuelle.';
 }

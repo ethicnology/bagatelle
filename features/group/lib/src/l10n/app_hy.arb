@@ -303,5 +303,16 @@
   "repaymentConfirmExcessFirst": "Շարունակելու համար հաստատիր ավել վճարումը։",
   "repaymentEvidence": "Վճարման ապացույց",
   "repaymentRecordAction": "Գրանցել մարումը",
-  "repaymentNewDeclaration": "Նոր հայտարարություն"
+  "repaymentNewDeclaration": "Նոր հայտարարություն",
+  "repaymentRequestDebt": "Պահանջել {amount} · պարտապան՝ {name}",
+  "repaymentRequestBlocked": "Այս պարտքի մարումը դեռ չի հաշվառվել։ Հարցումից առաջ գրանցիր կամ չեղարկիր այն։",
+  "repaymentRequestAmount": "Պահանջվող գումար",
+  "repaymentRequestHeading": "{amount} գումարի հարցում · պարտապան՝ {name}",
+  "repaymentReminderText": "{name}, ինձ պարտք ես {amount} ({group})։",
+  "repaymentCopyReminder": "Պատճենել հիշեցումը",
+  "repaymentShareReminder": "Կիսվել հիշեցմամբ",
+  "repaymentBackToRecord": "Վերադառնալ գրանցմանը",
+  "repaymentReminderNotice": "Հիշեցումը չի գրանցում կամ ուղարկում վճարում։",
+  "repaymentViewRequest": "Դիտել հարցումը",
+  "repaymentReminderUnavailable": "Հիշեցումը պետք է համապատասխանի ընթացիկ պարտքին։"
 }

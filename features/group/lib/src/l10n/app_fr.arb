@@ -303,5 +303,16 @@
   "repaymentConfirmExcessFirst": "Confirme l’excédent pour continuer.",
   "repaymentEvidence": "Justificatif de paiement",
   "repaymentRecordAction": "Enregistrer le remboursement",
-  "repaymentNewDeclaration": "Nouvelle déclaration"
+  "repaymentNewDeclaration": "Nouvelle déclaration",
+  "repaymentRequestDebt": "Demander {amount} à {name}",
+  "repaymentRequestBlocked": "Un remboursement est en attente pour cette dette. Enregistre-le ou annule-le avant de faire une demande.",
+  "repaymentRequestAmount": "Montant demandé",
+  "repaymentRequestHeading": "Demande de {amount} à {name}",
+  "repaymentReminderText": "{name}, tu me dois {amount} ({group}).",
+  "repaymentCopyReminder": "Copier le rappel",
+  "repaymentShareReminder": "Partager un rappel",
+  "repaymentBackToRecord": "Revenir à l’enregistrement",
+  "repaymentReminderNotice": "Ce rappel n’enregistre ni n’envoie de paiement.",
+  "repaymentViewRequest": "Voir la demande",
+  "repaymentReminderUnavailable": "Le rappel doit correspondre à une dette actuelle."
 }

@@ -1555,6 +1555,8 @@ void main() {
         find.text('Demande enregistrée · les soldes n’ont pas changé.'),
       );
       expect((await deps.ledger.project(group)).netBalancesByPocket, before);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       final fiatTransfer = find.byWidgetPredicate(
         (widget) =>
             widget is KitSettlementActionCard &&

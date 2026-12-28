@@ -30,6 +30,7 @@ class KitSettlementActionCard extends StatelessWidget {
     this.onRecord,
     this.onReminder,
     this.requestRemaining,
+    this.requestBlocked,
     this.viewerIsPayer,
     this.transferLabel,
     String? recordLabel,
@@ -44,6 +45,7 @@ class KitSettlementActionCard extends StatelessWidget {
   final VoidCallback? onRecord;
   final VoidCallback? onReminder;
   final KitAmount? requestRemaining;
+  final String? requestBlocked;
   final bool? viewerIsPayer;
   final String? transferLabel;
   final String? _customRecordLabel;
@@ -107,6 +109,11 @@ class KitSettlementActionCard extends StatelessWidget {
                   KitTextControl(strings.copyOrShareReminder, onTap: reminder),
               ],
             ),
+            if (requestBlocked case final reason?) ...[
+              const SizedBox(height: 8),
+              Text(reason, style: type.caption),
+              KitTextControl(strings.request, onTap: null),
+            ],
           ],
         ),
       ),

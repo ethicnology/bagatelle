@@ -1066,4 +1066,46 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get repaymentNewDeclaration => 'Нова заява';
+
+  @override
+  String repaymentRequestDebt(String amount, String name) {
+    return 'Запитати $amount · боржник: $name';
+  }
+
+  @override
+  String get repaymentRequestBlocked =>
+      'Платіж за цим боргом ще не враховано. Запиши або скасуй його перед запитом.';
+
+  @override
+  String get repaymentRequestAmount => 'Сума запиту';
+
+  @override
+  String repaymentRequestHeading(String amount, String name) {
+    return 'Запит на $amount · боржник: $name';
+  }
+
+  @override
+  String repaymentReminderText(String amount, String name, String group) {
+    return '$name, твій борг переді мною — $amount ($group).';
+  }
+
+  @override
+  String get repaymentCopyReminder => 'Скопіювати нагадування';
+
+  @override
+  String get repaymentShareReminder => 'Поділитися нагадуванням';
+
+  @override
+  String get repaymentBackToRecord => 'Повернутися до запису платежу';
+
+  @override
+  String get repaymentReminderNotice =>
+      'Нагадування не записує й не надсилає платіж.';
+
+  @override
+  String get repaymentViewRequest => 'Відкрити запит';
+
+  @override
+  String get repaymentReminderUnavailable =>
+      'Нагадування має відповідати поточному боргу.';
 }

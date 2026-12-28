@@ -1051,4 +1051,46 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get repaymentNewDeclaration => 'Նոր հայտարարություն';
+
+  @override
+  String repaymentRequestDebt(String amount, String name) {
+    return 'Պահանջել $amount · պարտապան՝ $name';
+  }
+
+  @override
+  String get repaymentRequestBlocked =>
+      'Այս պարտքի մարումը դեռ չի հաշվառվել։ Հարցումից առաջ գրանցիր կամ չեղարկիր այն։';
+
+  @override
+  String get repaymentRequestAmount => 'Պահանջվող գումար';
+
+  @override
+  String repaymentRequestHeading(String amount, String name) {
+    return '$amount գումարի հարցում · պարտապան՝ $name';
+  }
+
+  @override
+  String repaymentReminderText(String amount, String name, String group) {
+    return '$name, ինձ պարտք ես $amount ($group)։';
+  }
+
+  @override
+  String get repaymentCopyReminder => 'Պատճենել հիշեցումը';
+
+  @override
+  String get repaymentShareReminder => 'Կիսվել հիշեցմամբ';
+
+  @override
+  String get repaymentBackToRecord => 'Վերադառնալ գրանցմանը';
+
+  @override
+  String get repaymentReminderNotice =>
+      'Հիշեցումը չի գրանցում կամ ուղարկում վճարում։';
+
+  @override
+  String get repaymentViewRequest => 'Դիտել հարցումը';
+
+  @override
+  String get repaymentReminderUnavailable =>
+      'Հիշեցումը պետք է համապատասխանի ընթացիկ պարտքին։';
 }

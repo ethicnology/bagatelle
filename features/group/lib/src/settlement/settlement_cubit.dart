@@ -182,15 +182,19 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     }
   }
 
-  Future<void> request(SuggestedTransfer transfer) async {
+  Future<String> request(SuggestedTransfer transfer) async {
+    if (workspace.pendingRepayment.blocksRequest(group, transfer)) {
+      throw const PendingRepaymentBlocksRequest();
+    }
     final member = await workspace.currentMember(group);
     if (member != transfer.creditorId) {
       throw StateError('Only the creditor can request');
     }
+    final id = encodeLowerHex(randomBytes(16));
     await workspace.append(
       group,
       SettlementRequested(
-        requestId: encodeLowerHex(randomBytes(16)),
+        requestId: id,
         creditorId: transfer.creditorId,
         debtorId: transfer.debtorId,
         pocket: transfer.pocket,
@@ -202,7 +206,16 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         request: null,
       ),
     );
+    return id;
   }
+
+  void reviewKnownRequest(OpenSettlementRequest request) {
+    _reviewedRequest = request;
+    _update(unavailable: false, overpaymentConfirmed: false);
+  }
+
+  OpenSettlementRequest? get reviewedRequest =>
+      _reviewedRequest ?? expectation?.request;
 
   Future<bool> record(
     SuggestedTransfer transfer,

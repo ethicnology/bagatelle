@@ -1067,4 +1067,46 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get repaymentNewDeclaration => 'Новое заявление';
+
+  @override
+  String repaymentRequestDebt(String amount, String name) {
+    return 'Запросить $amount · должник: $name';
+  }
+
+  @override
+  String get repaymentRequestBlocked =>
+      'Платёж по этому долгу ещё не учтён. Запиши или отмени его перед запросом.';
+
+  @override
+  String get repaymentRequestAmount => 'Сумма запроса';
+
+  @override
+  String repaymentRequestHeading(String amount, String name) {
+    return 'Запрос на $amount · должник: $name';
+  }
+
+  @override
+  String repaymentReminderText(String amount, String name, String group) {
+    return '$name, твой долг передо мной — $amount ($group).';
+  }
+
+  @override
+  String get repaymentCopyReminder => 'Скопировать напоминание';
+
+  @override
+  String get repaymentShareReminder => 'Поделиться напоминанием';
+
+  @override
+  String get repaymentBackToRecord => 'Вернуться к записи платежа';
+
+  @override
+  String get repaymentReminderNotice =>
+      'Напоминание не записывает и не отправляет платёж.';
+
+  @override
+  String get repaymentViewRequest => 'Открыть запрос';
+
+  @override
+  String get repaymentReminderUnavailable =>
+      'Напоминание должно соответствовать текущему долгу.';
 }

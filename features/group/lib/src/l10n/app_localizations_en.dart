@@ -1051,4 +1051,46 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
 
   @override
   String get repaymentNewDeclaration => 'New declaration';
+
+  @override
+  String repaymentRequestDebt(String amount, String name) {
+    return 'Request $amount from $name';
+  }
+
+  @override
+  String get repaymentRequestBlocked =>
+      'A repayment for this debt is pending. Record it or undo it before requesting payment.';
+
+  @override
+  String get repaymentRequestAmount => 'Amount requested';
+
+  @override
+  String repaymentRequestHeading(String amount, String name) {
+    return 'Request for $amount from $name';
+  }
+
+  @override
+  String repaymentReminderText(String amount, String name, String group) {
+    return '$name, you owe me $amount ($group).';
+  }
+
+  @override
+  String get repaymentCopyReminder => 'Copy reminder';
+
+  @override
+  String get repaymentShareReminder => 'Share a reminder';
+
+  @override
+  String get repaymentBackToRecord => 'Back to recording';
+
+  @override
+  String get repaymentReminderNotice =>
+      'This reminder does not record or send a payment.';
+
+  @override
+  String get repaymentViewRequest => 'View request';
+
+  @override
+  String get repaymentReminderUnavailable =>
+      'You can only share a reminder for a current debt.';
 }

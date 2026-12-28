@@ -56,6 +56,10 @@ extension _SettlementView on _GroupScreenState {
     );
     final party =
         data.me == transfer.creditorId || data.me == transfer.debtorId;
+    final requestBlocked = workspace.pendingRepayment.blocksRequest(
+      group,
+      transfer,
+    );
     final quickKey = (
       data.local.groupId,
       transfer.pocket,
@@ -122,17 +126,21 @@ extension _SettlementView on _GroupScreenState {
       requestRemaining: request == null
           ? null
           : kitAmount(request.remainingAmount, transfer.pocket),
-      onRequest: _canWrite && data.me == transfer.creditorId && request == null
+      requestBlocked:
+          _canWrite &&
+              data.me == transfer.creditorId &&
+              request == null &&
+              requestBlocked
+          ? t.repaymentRequestBlocked
+          : null,
+      onRequest:
+          _canWrite &&
+              data.me == transfer.creditorId &&
+              request == null &&
+              !requestBlocked
           ? () {
               dismiss();
-              unawaited(
-                _quickWrite(
-                  (quickKey, 'request'),
-                  group,
-                  (cubit) => cubit.request(transfer),
-                  t.requestRecordedNoBalanceChange,
-                ),
-              );
+              unawaited(_openRepaymentRequest(context, data, transfer));
             }
           : null,
       onRecord: _canWrite && party
@@ -149,9 +157,8 @@ extension _SettlementView on _GroupScreenState {
               }
             }
           : null,
-      onReminder: request != null && party
+      onReminder: request != null && data.me == transfer.creditorId
           ? () async {
-              final origin = _shareOrigin(context);
               final OpenSettlementRequest current;
               try {
                 current = (await revalidate())!;
@@ -160,23 +167,13 @@ extension _SettlementView on _GroupScreenState {
                 return;
               }
               dismiss();
-              await _act(() async {
-                final copied = await io.shareSummary(
-                  t.settlementReminder(
-                    _name(transfer.debtorId),
-                    _name(transfer.creditorId),
-                    localizedAmountText(
-                      kitAmount(current.remainingAmount, transfer.pocket),
-                      _settings.state.bitcoinUnit,
-                      t,
-                    ),
-                  ),
-                  origin,
-                );
-                if (copied && mounted && _group == group) {
-                  _feedback(t.reminderCopied);
-                }
-              });
+              if (!context.mounted) return;
+              await _openRepaymentRequest(
+                context,
+                data,
+                transfer,
+                request: current,
+              );
             }
           : null,
     );
@@ -261,6 +258,62 @@ extension _SettlementView on _GroupScreenState {
           onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
           replacing: replacing,
           flushImmediately: () => _backgrounding || !mounted,
+          requestAction: data.me == transfer.creditorId && replacing == null
+              ? (context, owed) {
+                  final current = cubit.reviewedRequest;
+                  final updated = SuggestedTransfer(
+                    debtorId: transfer.debtorId,
+                    creditorId: transfer.creditorId,
+                    pocket: transfer.pocket,
+                    amount: owed,
+                  );
+                  return StreamBuilder<PendingRepayment>(
+                    stream: workspace.pendingRepayment.changes,
+                    builder: (context, _) {
+                      final blocked =
+                          current == null &&
+                          workspace.pendingRepayment.blocksRequest(
+                            cubit.group,
+                            transfer,
+                          );
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (blocked)
+                            Text(
+                              t.repaymentRequestBlocked,
+                              style: KitTheme.typeOf(context).caption,
+                            ),
+                          if (blocked) const SizedBox(height: 12),
+                          KitTextControl(
+                            current == null
+                                ? t.repaymentRequestDebt(
+                                    _settlementAmountText(
+                                      owed,
+                                      transfer.pocket,
+                                      KitTheme.bitcoinUnitOf(context),
+                                      t,
+                                    ),
+                                    _memberLabel(data, transfer.debtorId),
+                                  )
+                                : t.repaymentViewRequest,
+                            secondary: true,
+                            onTap: blocked || owed <= BigInt.zero
+                                ? null
+                                : () => _openRepaymentRequest(
+                                    context,
+                                    data,
+                                    updated,
+                                    request: current,
+                                    recording: cubit,
+                                  ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                }
+              : null,
         ),
       );
     } finally {
@@ -509,6 +562,7 @@ class _SettlementForm extends StatefulWidget {
     required this.onToggleBitcoinUnit,
     required this.replacing,
     required this.flushImmediately,
+    this.requestAction,
   });
   final SettlementCubit cubit;
   final SuggestedTransfer transfer;
@@ -520,6 +574,7 @@ class _SettlementForm extends StatefulWidget {
   final VoidCallback onToggleBitcoinUnit;
   final PendingRepayment? replacing;
   final bool Function() flushImmediately;
+  final Widget Function(BuildContext, BigInt)? requestAction;
 
   @override
   State<_SettlementForm> createState() => _SettlementFormState();
@@ -642,7 +697,9 @@ class _SettlementFormState extends State<_SettlementForm> {
               if (state.needsDebtConsent) widget.cubit.confirmUpdatedDebt();
             },
             evidence: t.repaymentEvidence,
-            secondaryAction: null,
+            secondaryAction: state.unavailable
+                ? null
+                : widget.requestAction?.call(context, suggested),
           ),
           amount: kitAmount(amount ?? BigInt.zero, pocket),
           viewerIsPayer: widget.viewerIsPayer,

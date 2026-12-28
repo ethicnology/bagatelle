@@ -51,6 +51,15 @@ final class PendingRepaymentOwner {
   bool _closed = false;
   int _flushGeneration = 0;
 
+  bool blocksRequest(GroupId group, SuggestedTransfer transfer) {
+    final pending = _active;
+    return pending != null &&
+        pending.group == group &&
+        pending.record.pocket == transfer.pocket &&
+        pending.record.payerId == transfer.debtorId &&
+        pending.record.payeeId == transfer.creditorId;
+  }
+
   Future<bool> stage(
     PendingRepayment draft, {
     PendingRepayment? replacing,

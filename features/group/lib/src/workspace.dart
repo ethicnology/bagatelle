@@ -924,6 +924,13 @@ final class GroupWorkspace {
     final key = signingKey ?? await _author(group, member);
     try {
       if (settlementExpectation != null) {
+        if (payload is SettlementRequested &&
+            pendingRepayment.blocksRequest(
+              group,
+              settlementExpectation.transfer,
+            )) {
+          throw const PendingRepaymentBlocksRequest();
+        }
         final latest = await project(group);
         checkSettlement(latest, settlementExpectation);
         // New causal parents may have arrived during key lookup.
@@ -966,6 +973,14 @@ final class GroupWorkspace {
         }
       } else if (settlementExpectation != null) {
         checkSettlement(await project(group), settlementExpectation);
+      }
+      if (payload is SettlementRequested &&
+          settlementExpectation != null &&
+          pendingRepayment.blocksRequest(
+            group,
+            settlementExpectation.transfer,
+          )) {
+        throw const PendingRepaymentBlocksRequest();
       }
       await _recordLocalWrite(op);
       await ledger.append(op, openings: openings);
@@ -1373,6 +1388,10 @@ final class SettlementDebtChanged implements Exception {
 
 final class SettlementRequestChanged implements Exception {
   const SettlementRequestChanged();
+}
+
+final class PendingRepaymentBlocksRequest implements Exception {
+  const PendingRepaymentBlocksRequest();
 }
 
 typedef SettlementExpectation = ({

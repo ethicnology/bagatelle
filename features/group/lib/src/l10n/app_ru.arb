@@ -303,5 +303,16 @@
   "repaymentConfirmExcessFirst": "Подтверди переплату, чтобы продолжить.",
   "repaymentEvidence": "Подтверждение платежа",
   "repaymentRecordAction": "Записать платёж",
-  "repaymentNewDeclaration": "Новое заявление"
+  "repaymentNewDeclaration": "Новое заявление",
+  "repaymentRequestDebt": "Запросить {amount} · должник: {name}",
+  "repaymentRequestBlocked": "Платёж по этому долгу ещё не учтён. Запиши или отмени его перед запросом.",
+  "repaymentRequestAmount": "Сумма запроса",
+  "repaymentRequestHeading": "Запрос на {amount} · должник: {name}",
+  "repaymentReminderText": "{name}, твой долг передо мной — {amount} ({group}).",
+  "repaymentCopyReminder": "Скопировать напоминание",
+  "repaymentShareReminder": "Поделиться напоминанием",
+  "repaymentBackToRecord": "Вернуться к записи платежа",
+  "repaymentReminderNotice": "Напоминание не записывает и не отправляет платёж.",
+  "repaymentViewRequest": "Открыть запрос",
+  "repaymentReminderUnavailable": "Напоминание должно соответствовать текущему долгу."
 }

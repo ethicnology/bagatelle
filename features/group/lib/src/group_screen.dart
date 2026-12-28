@@ -31,6 +31,7 @@ part 'expenses/expenses_view.dart';
 part 'invite/invite_view.dart';
 part 'settings/settings_view.dart';
 part 'settlement/settlement_view.dart';
+part 'settlement/request_view.dart';
 part 'onboarding.dart';
 
 BagatelleLocalizations _l10n(BuildContext context) =>

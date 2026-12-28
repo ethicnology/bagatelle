@@ -303,5 +303,16 @@
   "repaymentConfirmExcessFirst": "Confirma el exceso para continuar.",
   "repaymentEvidence": "Justificante de pago",
   "repaymentRecordAction": "Registrar el reembolso",
-  "repaymentNewDeclaration": "Nueva declaración"
+  "repaymentNewDeclaration": "Nueva declaración",
+  "repaymentRequestDebt": "Pedir {amount} a {name}",
+  "repaymentRequestBlocked": "Hay un reembolso pendiente para esta deuda. Regístralo o deshazlo antes de solicitar un pago.",
+  "repaymentRequestAmount": "Importe solicitado",
+  "repaymentRequestHeading": "Solicitud de {amount} a {name}",
+  "repaymentReminderText": "{name}, me debes {amount} ({group}).",
+  "repaymentCopyReminder": "Copiar el recordatorio",
+  "repaymentShareReminder": "Compartir un recordatorio",
+  "repaymentBackToRecord": "Volver al registro",
+  "repaymentReminderNotice": "Este recordatorio no registra ni envía ningún pago.",
+  "repaymentViewRequest": "Ver la solicitud",
+  "repaymentReminderUnavailable": "Solo puedes compartir recordatorios de deudas vigentes."
 }

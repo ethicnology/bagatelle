@@ -39,6 +39,58 @@ final class _FailingReferenceStore extends SecretsStore {
 }
 
 void main() {
+  test('a pending draft blocks requests only for its directional pair, pocket and group', () async {
+    final workspace = _openWorkspace();
+    final a = await _newGroup(workspace);
+    final b = await _newGroup(workspace);
+    final nadia = await workspace.addOpenMember(a, 'Nadia');
+    final eur = Pocket.fiat(Currency.eur);
+    final original = await _owe(workspace, a, eur, BigInt.from(7950));
+    final inSats = await _owe(workspace, a, Pocket.sats, BigInt.from(2300));
+    final anotherGroup = await _owe(workspace, b, eur, BigInt.from(1500));
+    await workspace.append(
+      a,
+      ExpenseAdded(
+        kind: ExpenseKind.expense,
+        pocket: eur,
+        amount: BigInt.from(1100),
+        payerId: original.creditorId,
+        participants: [ExpenseShareSpec(memberId: nadia)],
+        occurredAtUtcMinute: workspace.nowMinute,
+      ),
+    );
+    final form = SettlementCubit(workspace, a);
+    final otherGroup = SettlementCubit(workspace, b);
+    addTearDown(form.close);
+    addTearDown(otherGroup.close);
+    expect(
+      await form.record(original, BigInt.from(2000), null, pending: true),
+      isTrue,
+    );
+    final projection = await workspace.project(a);
+    final offers = workspace.offeredTransfers(a, projection, eur);
+    final partial = offers.singleWhere(
+      (item) => item.debtorId == original.debtorId,
+    );
+    await expectLater(
+      form.request(partial),
+      throwsA(isA<PendingRepaymentBlocksRequest>()),
+    );
+    await form.request(offers.singleWhere((item) => item.debtorId == nadia));
+    await form.request(inSats);
+    await otherGroup.request(anotherGroup);
+    expect((await workspace.project(a)).openSettlementRequests, hasLength(2));
+    expect((await workspace.project(b)).openSettlementRequests, hasLength(1));
+    expect(await workspace.pendingRepayment.flush(), isTrue);
+    final id = await form.request(partial);
+    final posted = await workspace.project(a);
+    expect(posted.settlements.values.single.record.requestId, isNull);
+    expect(
+      posted.openSettlementRequests[id]!.remainingAmount,
+      BigInt.from(5950),
+    );
+  });
+
   test('offers match the real projection after each partial repayment without changing posted debt', () async {
     final workspace = _openWorkspace();
     final group = await _newGroup(workspace);

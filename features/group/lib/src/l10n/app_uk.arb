@@ -303,5 +303,16 @@
   "repaymentConfirmExcessFirst": "Підтвердь переплату, щоб продовжити.",
   "repaymentEvidence": "Підтвердження платежу",
   "repaymentRecordAction": "Записати платіж",
-  "repaymentNewDeclaration": "Нова заява"
+  "repaymentNewDeclaration": "Нова заява",
+  "repaymentRequestDebt": "Запитати {amount} · боржник: {name}",
+  "repaymentRequestBlocked": "Платіж за цим боргом ще не враховано. Запиши або скасуй його перед запитом.",
+  "repaymentRequestAmount": "Сума запиту",
+  "repaymentRequestHeading": "Запит на {amount} · боржник: {name}",
+  "repaymentReminderText": "{name}, твій борг переді мною — {amount} ({group}).",
+  "repaymentCopyReminder": "Скопіювати нагадування",
+  "repaymentShareReminder": "Поділитися нагадуванням",
+  "repaymentBackToRecord": "Повернутися до запису платежу",
+  "repaymentReminderNotice": "Нагадування не записує й не надсилає платіж.",
+  "repaymentViewRequest": "Відкрити запит",
+  "repaymentReminderUnavailable": "Нагадування має відповідати поточному боргу."
 }
