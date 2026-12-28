@@ -493,15 +493,19 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             protectCleanExpense || key.currentState?.hasUnsavedInput == true,
       );
 
+  bool get _incomingInviteBlocked =>
+      _openingGroupSheets != 0 ||
+      _groupSheets.isNotEmpty ||
+      _protectedInviteSheets != 0 ||
+      _groupTransitionBlocked(protectCleanExpense: true);
+
   void _retainInvite(String fragment) {
     _waitingInvite = fragment;
     _inviteWaiting.value = true;
   }
 
   void _openWaitingInvite() {
-    if (!mounted ||
-        _openingInvite ||
-        _groupTransitionBlocked(protectCleanExpense: true)) {
+    if (!mounted || _openingInvite || _incomingInviteBlocked) {
       return;
     }
     if (_waitingInvite case final fragment?) {
@@ -848,6 +852,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
 
   final _groupSheets = <ModalRoute<Object?>>{};
   final _expenseForms = <GlobalKey<_ExpenseFormState>>{};
+  int _openingGroupSheets = 0;
   int _protectedInviteSheets = 0;
 
   Future<T?> _protectedInviteSheet<T>(
@@ -857,7 +862,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     var ownsProtection = false;
     Future<void> release() async {
       if (--_protectedInviteSheets == 0) {
-        await platformSetInviteProtected(false);
+        try {
+          await platformSetInviteProtected(false);
+        } finally {
+          _openWaitingInvite();
+        }
       }
     }
 
@@ -879,93 +888,109 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     BuildContext anchor,
     WidgetBuilder content, {
     bool hideWhenCovered = false,
-  }) {
+  }) async {
     if (_message != null) _feedback(null);
     _flushPendingVoid();
-    return showModalBottomSheet<T>(
-      context: anchor,
-      isScrollControlled: true,
-      backgroundColor: const Color(0x00000000),
-      elevation: 0,
-      constraints: const BoxConstraints(maxWidth: 560),
-      useSafeArea: true,
-      builder: (context) => BlocBuilder<GroupSettingsCubit, GroupSettingsState>(
-        bloc: _settings,
-        builder: (context, settings) => KitTheme(
-          brightness: settings.brightness,
-          bitcoinUnit: settings.bitcoinUnit,
-          strings: KitStrings.forLocale(
-            Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
-          ),
-          child: Builder(
-            builder: (context) {
-              final route = ModalRoute.of(context);
-              if (route != null && _groupSheets.add(route)) {
-                unawaited(
-                  route.completed.then<void>((_) => _groupSheets.remove(route)),
-                );
-              }
-              final type = KitTheme.typeOf(context);
-              final panel = DecoratedBox(
-                position: hideWhenCovered
-                    ? DecorationPosition.foreground
-                    : DecorationPosition.background,
-                decoration: BoxDecoration(
-                  color: hideWhenCovered ? null : type.colors.field,
-                  border: Border(
-                    top: BorderSide(
-                      color: hideWhenCovered
-                          ? type.colors.secondary
-                          : type.colors.hairline,
-                    ),
-                  ),
+    _openingGroupSheets++;
+    var registered = false;
+    try {
+      return await showModalBottomSheet<T>(
+        context: anchor,
+        isScrollControlled: true,
+        backgroundColor: const Color(0x00000000),
+        elevation: 0,
+        constraints: const BoxConstraints(maxWidth: 560),
+        useSafeArea: true,
+        builder: (context) =>
+            BlocBuilder<GroupSettingsCubit, GroupSettingsState>(
+              bloc: _settings,
+              builder: (context, settings) => KitTheme(
+                brightness: settings.brightness,
+                bitcoinUnit: settings.bitcoinUnit,
+                strings: KitStrings.forLocale(
+                  Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
                 ),
-                child: SafeArea(
-                  top: false,
-                  child: DefaultTextStyle(
-                    style: type.body,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _pendingRepaymentNotice(context),
-                        ValueListenableBuilder(
-                          valueListenable: _inviteWaiting,
-                          builder: (context, waiting, _) => waiting
-                              ? Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    4,
-                                    16,
-                                    4,
-                                  ),
-                                  child: Semantics(
-                                    liveRegion: true,
-                                    child: Text(
-                                      _l10n(context).waitingInvitation,
-                                      style: type.caption,
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
+                child: Builder(
+                  builder: (context) {
+                    final route = ModalRoute.of(context);
+                    if (route != null && !registered) {
+                      registered = true;
+                      _openingGroupSheets--;
+                      _groupSheets.add(route);
+                      unawaited(
+                        route.completed.then<void>((_) {
+                          _groupSheets.remove(route);
+                          _openWaitingInvite();
+                        }),
+                      );
+                    }
+                    final type = KitTheme.typeOf(context);
+                    final panel = DecoratedBox(
+                      position: hideWhenCovered
+                          ? DecorationPosition.foreground
+                          : DecorationPosition.background,
+                      decoration: BoxDecoration(
+                        color: hideWhenCovered ? null : type.colors.field,
+                        border: Border(
+                          top: BorderSide(
+                            color: hideWhenCovered
+                                ? type.colors.secondary
+                                : type.colors.hairline,
+                          ),
                         ),
-                        Flexible(child: Builder(builder: content)),
-                      ],
-                    ),
-                  ),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: DefaultTextStyle(
+                          style: type.body,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _pendingRepaymentNotice(context),
+                              ValueListenableBuilder(
+                                valueListenable: _inviteWaiting,
+                                builder: (context, waiting, _) => waiting
+                                    ? Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          4,
+                                          16,
+                                          4,
+                                        ),
+                                        child: Semantics(
+                                          liveRegion: true,
+                                          child: Text(
+                                            _l10n(context).waitingInvitation,
+                                            style: type.caption,
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                              Flexible(child: Builder(builder: content)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                    return hideWhenCovered
+                        ? Visibility.maintain(
+                            visible: ModalRoute.of(context)?.isCurrent ?? true,
+                            child: panel,
+                          )
+                        : panel;
+                  },
                 ),
-              );
-              return hideWhenCovered
-                  ? Visibility.maintain(
-                      visible: ModalRoute.of(context)?.isCurrent ?? true,
-                      child: panel,
-                    )
-                  : panel;
-            },
-          ),
-        ),
-      ),
-    );
+              ),
+            ),
+      );
+    } finally {
+      if (!registered) {
+        _openingGroupSheets--;
+        _openWaitingInvite();
+      }
+    }
   }
 
   Future<T?> _listSheet<T>(

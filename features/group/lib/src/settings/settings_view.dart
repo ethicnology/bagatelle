@@ -330,12 +330,14 @@ extension _SettingsView on _GroupScreenState {
         ),
         for (final id in data.projection.members.keys)
           KitTextControl(
-            t.renameParticipant(_name(id)),
+            t.renameParticipant(data.names[id] ?? id.value),
             onTap: () => Navigator.pop(sheet, id),
           ),
       ],
     );
-    if (!context.mounted || member == null) return;
+    if (!context.mounted || member == null || _group != data.local.groupId) {
+      return;
+    }
     final name = await _sheet<String>(
       context,
       (_) => _TextForm(
@@ -343,7 +345,7 @@ extension _SettingsView on _GroupScreenState {
             ? t.addParticipantLabel
             : t.renameParticipantTitle,
         label: t.firstNameLabel,
-        initial: member is MemberId ? _name(member) : '',
+        initial: member is MemberId ? data.names[member] ?? member.value : '',
         action: t.saveAction,
         autofocus: true,
       ),

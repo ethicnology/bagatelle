@@ -1104,9 +1104,9 @@ void main() {
     }
   });
 
-  for (final filledExpense in [false, true]) {
+  for (final sheet in ['none', 'filled expense', 'invite', 'participant']) {
     testWidgets(
-      'an Android invite arriving while open joins its group (filled expense: $filledExpense)',
+      'an Android invite arriving while open joins its group (sheet: $sheet)',
       (tester) async {
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
         await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -1138,7 +1138,7 @@ void main() {
               ),
             ))!;
             GroupId? original;
-            if (filledExpense) {
+            if (sheet != 'none') {
               original = (await tester.runAsync(
                 () => joined.workspace.create(
                   title: 'Autre voyage',
@@ -1148,6 +1148,7 @@ void main() {
                   ],
                   currency: Currency.eur,
                   policy: AccountingPolicy.twoPocketFiatPreserved,
+                  reserveSlots: true,
                 ),
               ))!;
             }
@@ -1157,8 +1158,10 @@ void main() {
                 dependencies: joined,
               ),
             );
-            if (filledExpense) {
+            if (sheet != 'none') {
               await _tap(tester, find.text('Autre voyage'));
+            }
+            if (sheet == 'filled expense') {
               await _tap(tester, find.text('+ Première dépense'));
               await _tap(tester, find.text('4').hitTestable());
               final title = find
@@ -1170,6 +1173,18 @@ void main() {
               await _awaitWidget(tester, title);
               await tester.enterText(title, 'Train à garder');
               await tester.pumpAndSettle();
+            } else if (sheet == 'invite') {
+              await _tap(tester, find.bySemanticsLabel('Menu'));
+              await _tap(tester, find.text('Inviter des amis').last);
+              await _awaitWidget(tester, find.byType(KitInvitePass));
+              await _tap(tester, find.text('Avancé'));
+              expect(find.text('Lien réservé · Zoe'), findsOneWidget);
+            } else if (sheet == 'participant') {
+              await _tap(tester, find.bySemanticsLabel('Menu'));
+              await _tap(tester, find.text('Participants').hitTestable());
+              await _tap(tester, find.text('Renommer Zoe').hitTestable());
+              await _awaitWidget(tester, find.text('Renommer le participant'));
+              await tester.enterText(find.byType(EditableText), 'Zoé à garder');
             } else {
               await _awaitWidget(tester, find.text('+ Créer un groupe'));
             }
@@ -1180,16 +1195,24 @@ void main() {
               ),
               null,
             );
-            if (filledExpense) {
-              await _awaitWidget(tester, find.text('Invitation en attente.'));
-              expect(await joined.ledger.readLocalGroup(group), isNull);
-              expect(
-                tester
-                    .widget<EditableText>(find.byType(EditableText))
-                    .controller
-                    .text,
-                'Train à garder',
+            if (sheet != 'none') {
+              await _awaitWidget(
+                tester,
+                find.text('Invitation en attente.').hitTestable(),
               );
+              expect(await joined.ledger.readLocalGroup(group), isNull);
+              if (sheet == 'invite') {
+                expect(find.text('Lien réservé · Zoe'), findsOneWidget);
+                expect(find.text('Lien réservé · Bob'), findsNothing);
+              } else {
+                expect(
+                  tester
+                      .widget<EditableText>(find.byType(EditableText))
+                      .controller
+                      .text,
+                  sheet == 'participant' ? 'Zoé à garder' : 'Train à garder',
+                );
+              }
               await tester.binding.handlePopRoute();
               await tester.pumpAndSettle();
               expect(

@@ -70,7 +70,8 @@ extension _InviteView on _GroupScreenState {
                                         member == null
                                             ? t.groupLink
                                             : t.reservedGroupLink(
-                                                _name(member),
+                                                data.names[member] ??
+                                                    member.value,
                                               ),
                                         selected:
                                             invite != null &&

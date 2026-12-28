@@ -222,7 +222,7 @@ extension _Onboarding on _GroupScreenState {
 
   Future<void> _openInvite(BuildContext context, String fragment) async {
     if (!mounted) return;
-    if (_openingInvite || _groupTransitionBlocked(protectCleanExpense: true)) {
+    if (_openingInvite || _incomingInviteBlocked) {
       _retainInvite(fragment);
       return;
     }
@@ -230,8 +230,7 @@ extension _Onboarding on _GroupScreenState {
     try {
       final id = await workspace.join(fragment);
       if (!mounted) return;
-      if (_groupTransitionBlocked(protectCleanExpense: true) ||
-          !await _select(id)) {
+      if (_incomingInviteBlocked || !await _select(id)) {
         if (mounted && _waitingInvite == null) _retainInvite(fragment);
         return;
       }
