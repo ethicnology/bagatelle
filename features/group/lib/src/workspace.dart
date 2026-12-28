@@ -88,6 +88,52 @@ final class GroupWorkspace {
     () => projection.simplifyPocketDebts(pocket),
   );
 
+  OpenSettlementRequest? settlementRequest(
+    GroupProjection projection,
+    SuggestedTransfer transfer, {
+    String? id,
+  }) {
+    bool matches(OpenSettlementRequest item) =>
+        item.request.debtorId == transfer.debtorId &&
+        item.request.creditorId == transfer.creditorId &&
+        item.request.pocket == transfer.pocket;
+    if (id != null) {
+      final item = projection.openSettlementRequests[id];
+      return item != null && matches(item) ? item : null;
+    }
+    return projection.openSettlementRequests.values.where(matches).firstOrNull;
+  }
+
+  OpenSettlementRequest? checkSettlement(
+    GroupProjection projection,
+    SettlementExpectation expected,
+  ) {
+    final transfer = expected.transfer;
+    final owed =
+        transfers(projection, transfer.pocket)
+            .where(
+              (item) =>
+                  item.debtorId == transfer.debtorId &&
+                  item.creditorId == transfer.creditorId,
+            )
+            .firstOrNull
+            ?.amount ??
+        BigInt.zero;
+    final request = settlementRequest(
+      projection,
+      transfer,
+      id: expected.request?.request.requestId,
+    );
+    if (request?.op.opId != expected.request?.op.opId ||
+        request?.remainingAmount != expected.request?.remainingAmount) {
+      throw const SettlementRequestChanged();
+    }
+    if (owed == BigInt.zero || owed != expected.owed) {
+      throw SettlementDebtChanged(owed);
+    }
+    return request;
+  }
+
   List<ProjectedExpense> expenses(GroupProjection projection) =>
       _expenseOrder[projection] ??= List.unmodifiable(
         projection.expenses.toList()..sort((a, b) {
@@ -794,7 +840,7 @@ final class GroupWorkspace {
     MemberId? demoAuthor,
     GroupProjection? expenseFrontier,
     CoarseHlc? expenseClock,
-    BigInt? minimumSettlementOwed,
+    SettlementExpectation? settlementExpectation,
   }) => _serial(() async {
     final projection = await project(group);
     final member = demoAuthor ?? await currentMember(group);
@@ -820,7 +866,7 @@ final class GroupWorkspace {
       projection: projection,
       openings: openings,
       clockOverride: expenseClock,
-      minimumSettlementOwed: minimumSettlementOwed,
+      settlementExpectation: settlementExpectation,
     );
   });
 
@@ -832,7 +878,7 @@ final class GroupWorkspace {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
     Uint8List? signingKey,
     CoarseHlc? clockOverride,
-    BigInt? minimumSettlementOwed,
+    SettlementExpectation? settlementExpectation,
     bool notify = true,
   }) async {
     final key = signingKey ?? await _author(group, member);
@@ -872,20 +918,8 @@ final class GroupWorkspace {
         if (expense?.effectiveOpId != replacesOpId) {
           throw const StaleExpenseEdit();
         }
-      } else if (minimumSettlementOwed != null &&
-          payload is SettlementRecorded) {
-        final latest = await project(group);
-        final owed =
-            transfers(latest, payload.pocket)
-                .where(
-                  (transfer) =>
-                      transfer.debtorId == payload.payerId &&
-                      transfer.creditorId == payload.payeeId,
-                )
-                .firstOrNull
-                ?.amount ??
-            BigInt.zero;
-        if (owed < minimumSettlementOwed) throw SettlementDebtChanged(owed);
+      } else if (settlementExpectation != null) {
+        checkSettlement(await project(group), settlementExpectation);
       }
       await _recordLocalWrite(op);
       await ledger.append(op, openings: openings);
@@ -1288,6 +1322,16 @@ final class SettlementDebtChanged implements Exception {
 
   final BigInt owed;
 }
+
+final class SettlementRequestChanged implements Exception {
+  const SettlementRequestChanged();
+}
+
+typedef SettlementExpectation = ({
+  SuggestedTransfer transfer,
+  BigInt owed,
+  OpenSettlementRequest? request,
+});
 
 Future<String> _publicKey(Uint8List private) {
   final copy = Uint8List.fromList(private);

@@ -26,6 +26,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     this.workspace,
     this.group, {
     BagatelleLocalizations? l10n,
+    this.expectation,
   }) : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
        super((
          rate: null,
@@ -41,6 +42,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
 
   final GroupWorkspace workspace;
   final GroupId group;
+  final SettlementExpectation? expectation;
   final BagatelleLocalizations _l10n;
 
   void _update({
@@ -129,8 +131,6 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     if (member != transfer.creditorId) {
       throw StateError('Only the creditor can request');
     }
-    final projection = await workspace.project(group);
-    if (openRequest(projection, transfer) != null) return;
     await workspace.append(
       group,
       SettlementRequested(
@@ -140,20 +140,13 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         pocket: transfer.pocket,
         amount: transfer.amount,
       ),
+      settlementExpectation: (
+        transfer: transfer,
+        owed: transfer.amount,
+        request: null,
+      ),
     );
   }
-
-  static OpenSettlementRequest? openRequest(
-    GroupProjection projection,
-    SuggestedTransfer transfer,
-  ) => projection.openSettlementRequests.values
-      .where(
-        (item) =>
-            item.request.creditorId == transfer.creditorId &&
-            item.request.debtorId == transfer.debtorId &&
-            item.request.pocket == transfer.pocket,
-      )
-      .firstOrNull;
 
   Future<bool> record(
     SuggestedTransfer transfer,
@@ -180,7 +173,14 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         throw FormatException(_l10n.onlySettlementParties);
       }
       final projection = await workspace.project(group);
-      final request = openRequest(projection, transfer)?.request;
+      final reviewed = (
+        transfer: transfer,
+        owed: suggested,
+        request: expectation == null
+            ? workspace.settlementRequest(projection, transfer)
+            : expectation!.request,
+      );
+      final request = workspace.checkSettlement(projection, reviewed)?.request;
       final rate = useBitcoin ? quote : null;
       final paidSats = rate?.fiatMinorToSatsExact(
         amount,
@@ -243,18 +243,21 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
           requestId: request?.requestId,
         ),
         openings: {?opening?.fieldId: ?opening},
-        // Consent covers the displayed excess, not a larger one caused by
-        // a remote write while this sheet or its signing work was pending.
-        minimumSettlementOwed: confirmed && suggested < amount
-            ? suggested
-            : amount,
+        settlementExpectation: reviewed,
       );
     } on SettlementDebtChanged catch (e) {
       _update(
         busy: false,
         suggestedAmount: e.owed,
         overpaymentConfirmed: false,
-        status: _l10n.debtChangedConfirmOverpayment,
+        status: _l10n.settlementChangedError,
+      );
+      return false;
+    } on SettlementRequestChanged {
+      _update(
+        busy: false,
+        overpaymentConfirmed: false,
+        status: _l10n.settlementChangedError,
       );
       return false;
     } on FormatException catch (e) {

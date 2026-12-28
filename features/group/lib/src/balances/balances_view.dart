@@ -281,6 +281,8 @@ extension _BalancesView on _GroupScreenState {
               data,
               transfer,
               dismiss: () => Navigator.pop(sheet),
+              isOpen: () =>
+                  sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true,
             ),
           ],
         ),

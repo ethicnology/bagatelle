@@ -18,6 +18,7 @@ final class _Trip {
   _Trip({
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
     MemoryLedgerStore? ledger,
+    Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
   }) {
     workspace = GroupWorkspace(
       ledger: ledger ?? MemoryLedgerStore(),
@@ -29,6 +30,7 @@ final class _Trip {
       spotQuote: (_) async =>
           demoRate(Currency.eur, DateTime.utc(2026, 6, 13, 12), spot: true),
       inviteBase: Uri.https('example.invalid'),
+      synchronizeGroup: synchronizeGroup,
     );
   }
 
@@ -156,7 +158,22 @@ final class _Trip {
   }
 }
 
-Future<void> _mount(WidgetTester tester, _Trip trip, {double scale = 1}) async {
+class _ReminderIo extends GroupIo {
+  final reminders = <String>[];
+
+  @override
+  Future<void> copy(String text) async => reminders.add(text);
+
+  @override
+  Future<void> share(String text, Rect? origin) async => reminders.add(text);
+}
+
+Future<void> _mount(
+  WidgetTester tester,
+  _Trip trip, {
+  double scale = 1,
+  GroupIo io = const GroupIo(),
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('fr'),
@@ -174,7 +191,11 @@ Future<void> _mount(WidgetTester tester, _Trip trip, {double scale = 1}) async {
           child: child!,
         ),
       ),
-      home: GroupScreen(workspace: trip.workspace, initialGroup: trip.group),
+      home: GroupScreen(
+        workspace: trip.workspace,
+        initialGroup: trip.group,
+        io: io,
+      ),
     ),
   );
   for (var i = 0; i < 100; i++) {
@@ -268,6 +289,181 @@ void main() {
           ..addFont(rootBundle.load('packages/kit/assets/fonts/GolosText.ttf')))
         .load();
   });
+
+  for (final (currency, pocket) in [('EUR', _fiat), ('sats', Pocket.sats)]) {
+    for (final (change, adjustment, payer, expected) in [
+      ('extinguished', 7950, 1, 0),
+      ('reduced', 3950, 1, 4000),
+      ('increased', 2000, 0, 9950),
+      ('reversed', 9950, 1, -2000),
+      ('same amount, replaced request id', 7950, 0, 7950),
+    ]) {
+      final replaced = change.startsWith('same amount');
+      for (final action in ['request', 'copy/share', 'record', 'mark paid']) {
+        if (replaced && action == 'request') continue;
+        testWidgets(
+          'stale $currency $action refuses $change debt after a merge',
+          (tester) async {
+            _viewport(tester, const Size(390, 844));
+            final io = _ReminderIo();
+            Future<void> Function()? pull;
+            final (trip, peer) = (await tester.runAsync(() async {
+              final trip = _Trip(
+                synchronizeGroup: (_, {bool force = false}) async {
+                  final merge = pull;
+                  pull = null;
+                  if (merge != null) await merge();
+                  return PublishResult.unchanged;
+                },
+              );
+              await trip.create();
+              await trip.workspace.saveUiPreferences(
+                brightness: KitBrightness.oled.name,
+                bitcoinUnit: 'sats',
+              );
+              await trip.expense('Initial debt', 7950, pocket, shares: [1]);
+              if (action == 'copy/share' || replaced) {
+                for (final (id, amount) in [
+                  ('a', 7950),
+                  if (replaced) ('b', 5500),
+                ]) {
+                  await trip.workspace.append(
+                    trip.group,
+                    SettlementRequested(
+                      requestId: id * 32,
+                      creditorId: MemberId('m0'),
+                      debtorId: MemberId('m1'),
+                      pocket: pocket,
+                      amount: BigInt.from(amount),
+                    ),
+                  );
+                }
+              }
+              final peer = _Trip();
+              peer.group = await peer.workspace.join(
+                (await trip.workspace.inviteLink(trip.group)).fragment,
+              );
+              await peer.workspace.claim(peer.group, MemberId('m1'));
+              await trip.workspace.ledger.merge(
+                (await peer.workspace.ledger.readOps(peer.group))
+                    .map((row) => row.entry),
+              );
+              await peer.workspace.ledger.merge(
+                (await trip.workspace.ledger.readOps(trip.group))
+                    .map((row) => row.entry),
+              );
+              return (trip, peer);
+            }))!;
+            try {
+              await _mount(tester, trip, io: io);
+              await _tap(tester, find.text('Soldes'));
+              if (pocket == Pocket.sats)
+                await _tap(tester, find.text('Bitcoin').first);
+              await _tap(tester, find.text('Jules te doit'));
+              if (replaced) {
+                expect(
+                  tester
+                      .widget<KitSettlementActionCard>(
+                        find.byType(KitSettlementActionCard),
+                      )
+                      .requestRemaining
+                      ?.exactUnits,
+                  BigInt.from(7950),
+                );
+              }
+              final record = find.byType(KitSettlementRecordSheet);
+              final amountField = find
+                  .descendant(of: record, matching: find.byType(EditableText))
+                  .first;
+              final typed = pocket == Pocket.sats ? '2000' : '20,00';
+              if (action == 'record') {
+                await _tap(tester, find.text('Détails / Bitcoin'));
+                await tester.enterText(amountField, typed);
+                await tester.testTextInput.receiveAction(TextInputAction.done);
+                await tester.pumpAndSettle();
+              }
+              await tester.runAsync(() async {
+                if (replaced) {
+                  await peer.workspace.append(
+                    peer.group,
+                    SettlementRecorded(
+                      settlementId: 'f' * 32,
+                      payerId: MemberId('m1'),
+                      payeeId: MemberId('m0'),
+                      pocket: pocket,
+                      amountDischarged: BigInt.from(7950),
+                      requestId: 'a' * 32,
+                    ),
+                  );
+                }
+                await peer.expense(
+                  'Synced adjustment',
+                  adjustment,
+                  pocket,
+                  payer: payer,
+                  shares: [1 - payer],
+                );
+                final rows = await peer.workspace.ledger.readOps(peer.group);
+                pull = () async {
+                  await trip.workspace.ledger.merge(
+                    rows.map((row) => row.entry),
+                  );
+                };
+                await trip.workspace.synchronize(trip.group, force: true);
+              });
+              final changed = await _drive(
+                tester,
+                trip.workspace.project(trip.group),
+              );
+              expect(
+                changed.netBalancesByPocket[pocket]?[MemberId('m0')] ??
+                    BigInt.zero,
+                BigInt.from(expected),
+              );
+              if (replaced) {
+                expect(changed.openSettlementRequests.keys, ['b' * 32]);
+              }
+              final button = switch (action) {
+                'request' => 'Demander',
+                'copy/share' => 'Copier / partager un rappel',
+                'record' => "J'ai reçu",
+                _ => 'Marquer comme payé',
+              };
+              await tester.tap(find.text(button).hitTestable().last);
+              await _awaitWidget(
+                tester,
+                find.text(
+                  'Le règlement a changé ou n’a pas pu être enregistré.',
+                ),
+              );
+              if (action == 'record') {
+                expect(record, findsOneWidget);
+                expect(
+                  tester.widget<EditableText>(amountField).controller.text,
+                  typed,
+                );
+              }
+              final projection = await _drive(
+                tester,
+                trip.workspace.project(trip.group),
+              );
+              expect(projection.settlements, hasLength(replaced ? 1 : 0));
+              expect(
+                projection.openSettlementRequests,
+                hasLength(action == 'copy/share' || replaced ? 1 : 0),
+              );
+              if (replaced)
+                expect(projection.openSettlementRequests.keys, ['b' * 32]);
+              expect(io.reminders, isEmpty);
+            } finally {
+              await _tearDownTrip(tester, trip);
+              await tester.runAsync(peer.close);
+            }
+          },
+        );
+      }
+    }
+  }
 
   for (final theme in KitBrightness.values) {
     for (final (width, height, scale) in [

@@ -6,9 +6,16 @@ extension _SettlementView on _GroupScreenState {
     _GroupData data,
     SuggestedTransfer transfer, {
     required VoidCallback dismiss,
+    required bool Function() isOpen,
   }) {
     final t = _l10n(context);
-    final request = SettlementCubit.openRequest(data.projection, transfer);
+    final group = data.local.groupId;
+    final request = workspace.settlementRequest(data.projection, transfer);
+    final expectation = (
+      transfer: transfer,
+      owed: transfer.amount,
+      request: request,
+    );
     final party =
         data.me == transfer.creditorId || data.me == transfer.debtorId;
     final quickKey = (
@@ -17,6 +24,22 @@ extension _SettlementView on _GroupScreenState {
       transfer.debtorId,
       transfer.creditorId,
     );
+    Future<OpenSettlementRequest?> revalidate() async {
+      final member = await workspace.currentMember(group);
+      final latest = await workspace.project(group);
+      if (!mounted || _group != group || !isOpen() || member != data.me) {
+        throw const SettlementRequestChanged();
+      }
+      return workspace.checkSettlement(latest, expectation);
+    }
+
+    Future<void> dismissChanged() async {
+      if (!mounted || _group != group || !isOpen()) return;
+      dismiss();
+      await _refresh();
+      if (mounted && _group == group) _feedback(t.settlementChangedError);
+    }
+
     return KitSettlementActionCard(
       from: _memberLabel(data, transfer.debtorId),
       to: _memberLabel(data, transfer.creditorId),
@@ -34,24 +57,15 @@ extension _SettlementView on _GroupScreenState {
                   quickKey,
                   data.local.groupId,
                   (cubit) async {
-                    final latest = await workspace.project(data.local.groupId);
-                    final stillSuggested = workspace
-                        .transfers(latest, transfer.pocket)
-                        .any(
-                          (item) =>
-                              item.debtorId == transfer.debtorId &&
-                              item.creditorId == transfer.creditorId &&
-                              item.amount == transfer.amount,
-                        );
-                    if (!stillSuggested ||
-                        !await cubit.record(transfer, transfer.amount, null)) {
+                    if (!await cubit.record(transfer, transfer.amount, null)) {
                       throw StateError(
                         'The suggestion changed or could not be recorded',
                       );
                     }
                   },
                   t.repaymentRecorded,
-                  optimistic: (data.projection, transfer),
+                  preview: true,
+                  expectation: expectation,
                 ),
               );
             }
@@ -63,46 +77,55 @@ extension _SettlementView on _GroupScreenState {
           ? () {
               dismiss();
               unawaited(
-                _act(() async {
-                  final cubit = SettlementCubit(
-                    workspace,
-                    data.local.groupId,
-                    l10n: _t,
-                  );
-                  try {
-                    await cubit.request(transfer);
-                  } finally {
-                    await cubit.close();
-                  }
-                }, done: t.requestRecordedNoBalanceChange),
+                _quickWrite(
+                  (quickKey, 'request'),
+                  group,
+                  (cubit) => cubit.request(transfer),
+                  t.requestRecordedNoBalanceChange,
+                ),
               );
             }
           : null,
       onRecord: _canWrite && party
-          ? () {
+          ? () async {
+              try {
+                await revalidate();
+              } on Object {
+                await dismissChanged();
+                return;
+              }
               dismiss();
-              unawaited(_recordSheet(context, data, transfer));
+              if (context.mounted)
+                await _recordSheet(context, data, expectation);
             }
           : null,
       onReminder: request != null && party
-          ? () {
+          ? () async {
+              final OpenSettlementRequest current;
+              try {
+                current = (await revalidate())!;
+              } on Object {
+                await dismissChanged();
+                return;
+              }
+              final origin = _shareOrigin(context);
               dismiss();
-              unawaited(
-                _act(
-                  () => io.copy(
-                    t.settlementReminder(
-                      _name(transfer.debtorId),
-                      _name(transfer.creditorId),
-                      localizedAmountText(
-                        kitAmount(request.remainingAmount, transfer.pocket),
-                        _settings.state.bitcoinUnit,
-                        t,
-                      ),
+              await _act(() async {
+                final copied = await io.shareSummary(
+                  t.settlementReminder(
+                    _name(transfer.debtorId),
+                    _name(transfer.creditorId),
+                    localizedAmountText(
+                      kitAmount(current.remainingAmount, transfer.pocket),
+                      _settings.state.bitcoinUnit,
+                      t,
                     ),
                   ),
-                  done: t.reminderCopied,
-                ),
-              );
+                  origin,
+                );
+                if (copied && mounted && _group == group)
+                  _feedback(t.reminderCopied);
+              });
             }
           : null,
     );
@@ -113,14 +136,22 @@ extension _SettlementView on _GroupScreenState {
     GroupId group,
     Future<void> Function(SettlementCubit) action,
     String message, {
-    (GroupProjection, SuggestedTransfer)? optimistic,
+    bool preview = false,
+    SettlementExpectation? expectation,
   }) async {
     if (!_quickWrites.add(key)) return;
-    _change(() {
-      if (optimistic != null) _pendingTransfers[key] = optimistic;
-    });
-    final cubit = SettlementCubit(workspace, group, l10n: _t);
+    final cubit = SettlementCubit(
+      workspace,
+      group,
+      l10n: _t,
+      expectation: expectation,
+    );
     try {
+      if (preview && expectation != null) {
+        final latest = await workspace.project(group);
+        workspace.checkSettlement(latest, expectation);
+        _change(() => _pendingTransfers[key] = (latest, expectation.transfer));
+      }
       await action(cubit);
       if (mounted && _group == group) {
         await _refresh();
@@ -128,6 +159,7 @@ extension _SettlementView on _GroupScreenState {
       }
     } on Object {
       if (mounted && _group == group) {
+        await _refresh();
         _feedback(_t.settlementChangedError);
       }
     } finally {
@@ -140,11 +172,17 @@ extension _SettlementView on _GroupScreenState {
   Future<void> _recordSheet(
     BuildContext context,
     _GroupData data,
-    SuggestedTransfer transfer,
+    SettlementExpectation expectation,
   ) async {
+    final transfer = expectation.transfer;
     _feedback(null);
     final t = _l10n(context);
-    final cubit = SettlementCubit(workspace, data.local.groupId, l10n: t);
+    final cubit = SettlementCubit(
+      workspace,
+      data.local.groupId,
+      l10n: t,
+      expectation: expectation,
+    );
     try {
       final message = await _sheet<String>(
         context,
