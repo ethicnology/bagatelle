@@ -375,6 +375,13 @@ extension _SettlementView on _GroupScreenState {
         !_canWrite) {
       return;
     }
+    if (pending.status == PendingRepaymentStatus.failed) {
+      if (await workspace.pendingRepayment.flush()) return;
+      if (!context.mounted ||
+          _group != pending.group ||
+          !identical(workspace.pendingRepayment.active, pending))
+        return;
+    }
     final old = pending.expectation.transfer;
     final fresh = workspace
         .transfers(current.projection, old.pocket)

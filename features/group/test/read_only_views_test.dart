@@ -18,7 +18,7 @@ final _fiat = Pocket.fiat(Currency.eur);
 final class _Trip {
   _Trip({
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
-    MemoryLedgerStore? ledger,
+    GroupLedgerStore? ledger,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
     SecretsStore? store,
   }) : secrets = store ?? InMemorySecretsStore() {
@@ -158,6 +158,44 @@ final class _Trip {
     await workspace.ledger.close();
     await workspace.syncStore.close();
     secrets.close();
+  }
+}
+
+final class _LostRepaymentResult implements GroupLedgerStore {
+  final _store = MemoryLedgerStore();
+  int writes = 0;
+
+  @override
+  String get instanceUuid => _store.instanceUuid;
+  @override
+  Future<void> close() => _store.close();
+  @override
+  Future<void> saveLocalGroup(LocalLedgerGroup group) =>
+      _store.saveLocalGroup(group);
+  @override
+  Future<LocalLedgerGroup?> readLocalGroup(GroupId id) =>
+      _store.readLocalGroup(id);
+  @override
+  Future<List<LocalLedgerGroup>> listGroups() => _store.listGroups();
+  @override
+  Future<void> merge(Iterable<LedgerOpEntry> entries) => _store.merge(entries);
+  @override
+  Future<List<StoredLedgerOp>> readOps(
+    GroupId groupId, {
+    int afterLocalSeq = 0,
+    int? limit,
+  }) => _store.readOps(groupId, afterLocalSeq: afterLocalSeq, limit: limit);
+  @override
+  Future<GroupProjection> project(GroupId id) => _store.project(id);
+  @override
+  Future<void> append(
+    SignedLedgerOp op, {
+    Map<CommitmentFieldId, FieldOpening> openings = const {},
+    LedgerAppendValidator? validate,
+  }) async {
+    await _store.append(op, openings: openings, validate: validate);
+    if (op.payload is SettlementRecorded && ++writes == 1)
+      throw StateError('Result lost after persistence');
   }
 }
 
@@ -657,6 +695,33 @@ void main() {
       },
     );
   }
+
+  test(
+    'retry recovers a persisted repayment whose write result was lost',
+    () async {
+      final store = _LostRepaymentResult();
+      final trip = _Trip(ledger: store);
+      addTearDown(trip.close);
+      await trip.create();
+      await trip.expense('Train', 7950, _fiat, shares: [2]);
+      final projection = await trip.workspace.project(trip.group);
+      final transfer = trip.workspace.transfers(projection, _fiat).single;
+      final cubit = SettlementCubit(trip.workspace, trip.group);
+      addTearDown(cubit.close);
+      final owner = trip.workspace.pendingRepayment;
+      expect(
+        await cubit.record(transfer, transfer.amount, null, pending: true),
+        isTrue,
+      );
+      expect(await owner.flush(), isFalse);
+      expect(owner.active!.status, PendingRepaymentStatus.failed);
+      expect((await store.project(trip.group)).settlements, hasLength(1));
+      expect(await owner.flush(), isTrue);
+      expect(owner.active, isNull);
+      expect(store.writes, 1);
+      expect((await store.project(trip.group)).settlements, hasLength(1));
+    },
+  );
 
   testWidgets(
     'failed repayment survives remount and reviewing from another group closes its sheet',
@@ -1323,12 +1388,12 @@ void main() {
           if (size.width < 840) await _tap(tester, find.text('Soldes'));
           await _tap(tester, find.text('Jules te doit'));
           await _tap(tester, find.text('Marquer comme payé'));
-          await _awaitWidget(
-            tester,
-            find.textContaining(
-              RegExp('· En attente|Remboursement enregistré'),
-            ),
+          await _awaitWidget(tester, find.textContaining('· En attente'));
+          final waitingBanner = tester.widget<KitPendingRepaymentBanner>(
+            find.byType(KitPendingRepaymentBanner),
           );
+          expect(waitingBanner.spokenStatus, 'Pas encore compté');
+          expect(find.text('Remboursement enregistré'), findsNothing);
           expect(
             (await _drive(
               tester,

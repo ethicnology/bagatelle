@@ -204,6 +204,9 @@ final class PendingRepaymentOwner {
     if (_write case final writing?) return writing;
     final draft = _active;
     if (draft == null) return Future.value(true);
+    if (draft.status == PendingRepaymentStatus.failed) {
+      return _write = _recoverWritten(draft).whenComplete(() => _write = null);
+    }
     if (draft.status != PendingRepaymentStatus.waiting) {
       return Future.value(false);
     }
@@ -217,6 +220,38 @@ final class PendingRepaymentOwner {
     if (!_closed) _updates.add(draft);
   }
 
+  ({SignedLedgerOp? op, bool conflictingId}) _findWritten(
+    GroupProjection projection,
+    PendingRepayment draft,
+  ) {
+    final expected = LedgerOpCodec.encodePayloadForSigning(draft.record);
+    var conflictingId = false;
+    for (final candidate in projection.orderedOps) {
+      if (candidate.payload case final SettlementRecorded record
+          when record.settlementId == draft.record.settlementId) {
+        if (candidate.authorXOnlyPubkeyHex == draft._authorPublicKey &&
+            LedgerOpCodec.encodePayloadForSigning(record) == expected) {
+          return (op: candidate, conflictingId: false);
+        }
+        conflictingId = true;
+      }
+    }
+    return (op: null, conflictingId: conflictingId);
+  }
+
+  Future<bool> _recoverWritten(PendingRepayment draft) async {
+    final SignedLedgerOp? op;
+    try {
+      op = _findWritten(await _workspace.project(draft.group), draft).op;
+    } on Object {
+      return false;
+    }
+    if (op == null || !identical(_active, draft)) return false;
+    _emit(draft, PendingRepaymentStatus.writing);
+    _workspace._localWriteChanged(draft.group);
+    return _finishWritten(draft, op);
+  }
+
   Future<bool> _commit(PendingRepayment draft) async {
     final SignedLedgerOp op;
     try {
@@ -224,19 +259,9 @@ final class PendingRepaymentOwner {
       // was lost after persistence. Never sign another operation in that case.
       op = await _workspace._serial(() async {
         final projection = await _workspace.project(draft.group);
-        final expected = LedgerOpCodec.encodePayloadForSigning(draft.record);
-        var conflictingId = false;
-        for (final candidate in projection.orderedOps) {
-          if (candidate.payload case final SettlementRecorded record
-              when record.settlementId == draft.record.settlementId) {
-            if (candidate.authorXOnlyPubkeyHex == draft._authorPublicKey &&
-                LedgerOpCodec.encodePayloadForSigning(record) == expected) {
-              return candidate;
-            }
-            conflictingId = true;
-          }
-        }
-        if (conflictingId) throw const SettlementRequestChanged();
+        final written = _findWritten(projection, draft);
+        if (written.op case final posted?) return posted;
+        if (written.conflictingId) throw const SettlementRequestChanged();
         final member = await _workspace.currentMember(draft.group);
         if (member != draft.actor) throw const SettlementRequestChanged();
         return _workspace._append(
@@ -258,6 +283,10 @@ final class PendingRepaymentOwner {
       );
       return false;
     }
+    return _finishWritten(draft, op);
+  }
+
+  Future<bool> _finishWritten(PendingRepayment draft, SignedLedgerOp op) async {
     if (draft.privateReference case final reference?) {
       for (var attempt = 0; attempt < 2; attempt++) {
         try {

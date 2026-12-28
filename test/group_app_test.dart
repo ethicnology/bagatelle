@@ -1301,7 +1301,34 @@ void main() {
         await _awaitDismissal(tester, keypad);
         final original = (await deps.workspace.project(group)).expenses.single;
         expect(original.t0Rate?.finality, RateFinality.finalized);
-        await _tap(tester, find.text('Pizzas'));
+        await tester.runAsync(() async {
+          final expense = original.expense;
+          final stored = (await deps.ledger.readOps(group))
+              .singleWhere((row) => row.op.opId == original.effectiveOpId);
+          await deps.workspace.append(
+            group,
+            ExpenseUpdated(
+              targetExpenseOpId: original.rootOpId,
+              replacesOpId: original.effectiveOpId,
+              kind: expense.kind,
+              pocket: expense.pocket,
+              amount: expense.amount,
+              payerId: expense.payerId,
+              participants: expense.participants,
+              occurredAtUtcMinute: expense.occurredAtUtcMinute,
+              category: expense.category,
+              t0Rate: original.t0Rate,
+              labelCommitmentHex: expense.labelCommitmentHex,
+              evidence: WireLightningEvidence(paymentHash: 'ab' * 32),
+            ),
+            openings: stored.openings,
+          );
+        });
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
+        );
+        await _tap(tester, find.text('Pizzas').hitTestable());
         await _tap(tester, find.text('Modifier'));
         await _awaitWidget(tester, find.text('Modifier la dépense'));
         await tester.enterText(
@@ -1315,6 +1342,8 @@ void main() {
         );
         await _tap(tester, find.text('5'));
         await _tap(tester, find.text('Terminer la saisie'));
+        await _tap(tester, find.bySemanticsLabel('Date : 22 décembre 2026'));
+        await _tap(tester, find.text('23'));
         await _tap(tester, find.text('Pour 3'));
         await _tap(tester, find.text('Égal'));
         await _tap(tester, find.text('Appliquer'));
@@ -1348,10 +1377,13 @@ void main() {
         expect(revised.effectiveOpId, isNot(original.effectiveOpId));
         expect(
           revised.expense.occurredAtUtcMinute,
-          original.expense.occurredAtUtcMinute,
+          original.expense.occurredAtUtcMinute + 1440,
         );
-        expect(revised.t0Rate?.observedAtUtc, original.t0Rate!.observedAtUtc);
-        expect(revised.t0Rate?.btcToFiat, original.t0Rate!.btcToFiat);
+        expect(
+          revised.t0Rate?.observedAtUtc,
+          original.t0Rate!.observedAtUtc.add(const Duration(days: 1)),
+        );
+        expect(revised.expense.evidence is WireLightningEvidence, isTrue);
         expect(copied.rootOpId, isNot(original.rootOpId));
         expect(copied.expense.occurredAtUtcMinute, deps.workspace.nowMinute);
         expect(copied.expense.amount, revised.expense.amount);
