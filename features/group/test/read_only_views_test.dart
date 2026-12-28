@@ -1744,6 +1744,16 @@ void main() {
             )).settlements,
             hasLength(1),
           );
+          if (size.width >= 840) {
+            final history = find.text('Voir l’historique (1)');
+            await tester.ensureVisible(history);
+            await _tap(tester, history);
+            final row = find.widgetWithText(KitAmountRow, 'Jules → Toi').last;
+            await tester.ensureVisible(row);
+            await _tap(tester, row);
+            await _awaitWidget(tester, find.text('Détail du remboursement'));
+            expect(find.text('Noté').hitTestable(), findsOneWidget);
+          }
         } finally {
           await _tearDownTrip(tester, trip);
         }
@@ -2020,8 +2030,24 @@ void main() {
                 .first,
           );
           await tester.pumpAndSettle();
+          final disclosure = find.widgetWithText(
+            KitDisclosureControl,
+            t.showSettlementHistory(1),
+          );
+          expect(tester.getSize(disclosure).height, greaterThanOrEqualTo(48));
+          expect(tester.getTopLeft(history).dx, 16);
           await _tap(tester, history);
-          expect(find.text(withdrawn), findsOneWidget);
+          final date = names.formatCalendarDayLabel(13, 6, 2026);
+          final row = find.widgetWithText(KitAmountRow, '$withdrawn · $date');
+          await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
+          await tester.pumpAndSettle();
+          const rowTop = Alignment(0, -0.75);
+          expect(row.hitTestable(at: rowTop), findsOneWidget);
+          await tester.tapAt(rowTop.withinRect(tester.getRect(row)));
+          await _awaitWidget(tester, find.text(t.repaymentHistoryDetail));
+          final status = find.text(withdrawn);
+          await tester.ensureVisible(status);
+          expect(status.hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
         } finally {
           await _tearDownTrip(tester, trip);
