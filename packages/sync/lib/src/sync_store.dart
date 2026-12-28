@@ -156,19 +156,29 @@ final class SyncStore {
     Future<Set<String>> Function() journalIds,
   ) => _run(() async {
     final key = _localWritesKey(group);
-    final local = await _readLocalWrites(key, ledgerUuid);
-    if (local.unverified != null && local.pending.isEmpty) return;
+    final initial = await _readLocalWrites(key, ledgerUuid);
+    // Native storage has no application-wide writer lease. A different
+    // process may still be committing a reservation absent from our journal.
+    final canPrune = _sql?.nativeFile != true;
+    if (initial.unverified != null && (!canPrune || initial.pending.isEmpty)) {
+      return;
+    }
     final journal = await journalIds();
-    final pending = local.pending.intersection(journal);
-    if (local.unverified == null || pending.length != local.pending.length) {
-      await _durably(
-        () => _putLocalWrites(
+    await _durably(() async {
+      // Journal reads yield to other owners. Preserve changes they made
+      // before our transaction began.
+      final local = await _readLocalWrites(key, ledgerUuid);
+      final pending = canPrune
+          ? local.pending.intersection(journal)
+          : local.pending;
+      if (local.unverified == null || pending.length != local.pending.length) {
+        await _putLocalWrites(
           key,
           ledgerUuid,
           _LocalWrites(pending, local.unverified ?? journal),
-        ),
-      );
-    }
+        );
+      }
+    });
   });
 
   /// Reserve the origin before committing the operation to the ledger. A
