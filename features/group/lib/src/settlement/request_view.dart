@@ -39,7 +39,7 @@ extension _RepaymentRequests on _GroupScreenState {
           recording.reviewKnownRequest(saved);
         }
       }
-      if (!context.mounted || _group != group) return;
+      if (!mounted || !context.mounted || _group != group) return;
       FocusManager.instance.primaryFocus?.unfocus();
       final reviewed = await _sheet<_ReminderSnapshot>(
         this.context,
@@ -170,8 +170,9 @@ class _RepaymentRequestPanelState extends State<_RepaymentRequestPanel> {
         .firstOrNull;
     if (request == null ||
         offered == null ||
-        request.remainingAmount > offered.amount)
+        request.remainingAmount > offered.amount) {
       return null;
+    }
     final name = names[transfer.debtorId] ?? transfer.debtorId.value;
     final amount = _settlementAmountText(
       request.remainingAmount,
@@ -249,8 +250,10 @@ class _RepaymentRequestPanelState extends State<_RepaymentRequestPanel> {
     final t = _l10n(context);
     final type = KitTheme.typeOf(context);
     final snapshot = _snapshot;
+    final media = MediaQuery.of(context);
+    final short = media.size.height < 700 || media.textScaler.scale(15) > 20;
     return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.75,
+      height: media.size.height * (short ? 0.85 : 0.62),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

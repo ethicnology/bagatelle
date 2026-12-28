@@ -315,6 +315,7 @@ extension _SettlementView on _GroupScreenState {
                 }
               : null,
         ),
+        hideWhenCovered: true,
       );
     } finally {
       await writes.cancel();
@@ -434,6 +435,22 @@ extension _SettlementView on _GroupScreenState {
         (item.isPosted || contested) &&
         item.verificationStatus != VerificationStatus.payeeConfirmed;
     final hasProof = item.evidence != null;
+    final canRecreate =
+        _canWrite &&
+        contested &&
+        !hasProof &&
+        (mine || counterparty) &&
+        workspace
+            .offeredTransfers(
+              data.local.groupId,
+              data.projection,
+              item.record.pocket,
+            )
+            .any(
+              (transfer) =>
+                  transfer.debtorId == item.record.payerId &&
+                  transfer.creditorId == item.record.payeeId,
+            );
     final publicRef =
         data.ops[item.op.opId]?.openings[CommitmentFieldId.onChainRef]?.value ??
         data.ops[item.op.opId]?.openings[CommitmentFieldId.externalRef]?.value;
@@ -443,7 +460,7 @@ extension _SettlementView on _GroupScreenState {
       (sheet) => [
         Text(_settlementStatus(item, t)),
         if (contested && !hasProof) Text(t.recreateWithProof),
-        if (_canWrite && contested && !hasProof && (mine || counterparty))
+        if (canRecreate)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: KitTextControl(
@@ -712,7 +729,7 @@ class _SettlementFormState extends State<_SettlementForm> {
                 ? 0.91
                 : adjustment == null
                 ? 0.68
-                : 0.79),
+                : 0.72),
         child: KitSettlementRecordSheet(
           transfer: widget.other,
           recordLabel: t.repaymentRecordAction,
@@ -747,10 +764,11 @@ class _SettlementFormState extends State<_SettlementForm> {
                 state.overpaymentConfirmed &&
                 !state.needsDebtConsent,
             confirmConsent: () {
-              if (isOverpayment)
+              if (isOverpayment) {
                 widget.cubit.setOverpaymentConfirmed(
                   !state.overpaymentConfirmed,
                 );
+              }
               if (state.needsDebtConsent) widget.cubit.confirmUpdatedDebt();
             },
             evidence: t.repaymentEvidence,

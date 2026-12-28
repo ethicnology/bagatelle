@@ -162,13 +162,25 @@ final class MemoryLedgerStore implements GroupLedgerStore {
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
-  }) => merge([LedgerOpEntry(op, openings: openings)]);
+    void Function(Iterable<SignedLedgerOp> current)? validate,
+  }) => _merge([LedgerOpEntry(op, openings: openings)], validate: validate);
 
   @override
-  Future<void> merge(Iterable<LedgerOpEntry> entries) {
+  Future<void> merge(Iterable<LedgerOpEntry> entries) => _merge(entries);
+
+  Future<void> _merge(
+    Iterable<LedgerOpEntry> entries, {
+    void Function(Iterable<SignedLedgerOp> current)? validate,
+  }) {
     final input = entries.toList();
     return _write(() async {
       if (input.isEmpty) return;
+      if (validate != null) {
+        final group = input.single.op.groupId;
+        validate(
+          _ops.where((row) => row.op.groupId == group).map((row) => row.op),
+        );
+      }
       final journal = _ops.toList();
       final indices = {
         for (var i = 0; i < journal.length; i++) journal[i].op.opId: i,

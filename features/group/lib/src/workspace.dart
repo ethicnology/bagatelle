@@ -99,8 +99,9 @@ final class GroupWorkspace {
     if (draft == null ||
         draft.group != group ||
         (draft.status != PendingRepaymentStatus.waiting &&
-            draft.status != PendingRepaymentStatus.writing))
+            draft.status != PendingRepaymentStatus.writing)) {
       return null;
+    }
     try {
       checkSettlement(projection, draft.expectation);
       return projection.previewRepayment(draft.record);
@@ -983,7 +984,29 @@ final class GroupWorkspace {
         throw const PendingRepaymentBlocksRequest();
       }
       await _recordLocalWrite(op);
-      await ledger.append(op, openings: openings);
+      await ledger.append(
+        op,
+        openings: openings,
+        validate: settlementExpectation == null
+            ? null
+            : (current) {
+                // Run under the same writer lock/transaction as the insertion.
+                // A relay merge can finish after signing or origin reservation.
+                final latest = GroupProjector.project(current);
+                checkSettlement(latest, settlementExpectation);
+                if (latest.members[member]?.authorXOnlyPubkeyHex !=
+                    op.authorXOnlyPubkeyHex) {
+                  throw const SettlementRequestChanged();
+                }
+                if (payload is SettlementRequested &&
+                    pendingRepayment.blocksRequest(
+                      group,
+                      settlementExpectation.transfer,
+                    )) {
+                  throw const PendingRepaymentBlocksRequest();
+                }
+              },
+      );
       if (notify) _localWriteChanged(group);
       return op;
     } finally {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:group/group.dart';
@@ -39,6 +40,214 @@ final class _FailingReferenceStore extends SecretsStore {
 }
 
 void main() {
+  test('a signed peer merge holding the journal writer wins over a queued repayment', () async {
+    Completer<void>? mergeEntered;
+    Completer<void>? originRecorded;
+    final mergeRelease = Completer<void>();
+    final workspace = _openWorkspace(
+      syncStore: SyncStore.memory(
+        persist: (_) async {
+          if (originRecorded case final recorded? when !recorded.isCompleted) {
+            recorded.complete();
+          }
+        },
+      ),
+      ledger: MemoryLedgerStore(
+        persist: (_) async {
+          if (mergeEntered case final entered? when !entered.isCompleted) {
+            entered.complete();
+            await mergeRelease.future;
+          }
+        },
+      ),
+    );
+    final peer = _openWorkspace();
+    final group = await _newGroup(workspace);
+    final original = await _owe(
+      workspace,
+      group,
+      Pocket.sats,
+      BigInt.from(500),
+    );
+    await peer.join((await workspace.inviteLink(group)).fragment);
+    await peer.claim(group, original.debtorId);
+    await peer.ledger.merge(
+      (await workspace.ledger.readOps(group)).map((row) => row.entry),
+    );
+    final remote = await peer.append(
+      group,
+      SettlementRecorded(
+        settlementId: 'f' * 32,
+        payerId: original.debtorId,
+        payeeId: original.creditorId,
+        pocket: original.pocket,
+        amountDischarged: BigInt.from(100),
+      ),
+    );
+    final cubit = SettlementCubit(workspace, group);
+    addTearDown(cubit.close);
+    expect(
+      await cubit.record(original, BigInt.from(450), null, pending: true),
+      isTrue,
+    );
+    mergeEntered = Completer<void>();
+    final merge = workspace.ledger.merge(
+      (await peer.ledger.readOps(group)).map((row) => row.entry),
+    );
+    await mergeEntered.future;
+    originRecorded = Completer<void>();
+    final flush = workspace.pendingRepayment.flush();
+    try {
+      await originRecorded.future.timeout(const Duration(seconds: 3));
+    } finally {
+      mergeRelease.complete();
+    }
+    await merge;
+    expect(await flush, isFalse);
+    final pending = workspace.pendingRepayment.active!;
+    expect(pending.writeError, isA<SettlementDebtChanged>());
+    expect(pending.record.amountDischarged, BigInt.from(450));
+    expect((await workspace.project(group)).settlements.keys, [remote.opId]);
+  });
+
+  test('two signed peers count fiat debt paid in sats once through confirm, dispute, resolution and withdrawal', () async {
+    final rate = demoRate(Currency.eur, DateTime.utc(2026), spot: true);
+    final creditor = _openWorkspace();
+    final debtor = _openWorkspace(quote: rate);
+    final group = await _newGroup(creditor);
+    final pocket = Pocket.fiat(Currency.eur);
+    final original = await _owe(creditor, group, pocket, BigInt.from(7950));
+    final receiver = SettlementCubit(creditor, group);
+    addTearDown(receiver.close);
+    final requestId = await receiver.request(original);
+    await debtor.join((await creditor.inviteLink(group)).fragment);
+    await debtor.claim(group, original.debtorId);
+
+    Future<void> sync(GroupWorkspace source, GroupWorkspace destination) async {
+      final rows = await source.ledger.readOps(group);
+      await destination.ledger.merge(rows.map((row) => row.entry));
+    }
+
+    Future<ProjectedSettlement> declare(int value, {bool proof = true}) async {
+      await sync(creditor, debtor);
+      final current = debtor
+          .transfers(await debtor.project(group), pocket)
+          .single;
+      final cubit = SettlementCubit(debtor, group);
+      addTearDown(cubit.close);
+      await cubit.convert(true, pocket);
+      final amount = BigInt.from(value);
+      expect(
+        await cubit.record(
+          current,
+          amount,
+          proof
+              ? KitEvidenceInput(
+                  kind: KitEvidenceKind.lightning,
+                  text:
+                      '66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925 ${'0' * 64}',
+                  shareTxid: false,
+                )
+              : null,
+          pending: true,
+        ),
+        isTrue,
+      );
+      expect(await debtor.pendingRepayment.flush(), isTrue);
+      await sync(debtor, creditor);
+      final item = (await creditor.project(group)).settlements.values
+          .singleWhere((item) => item.record.amountDischarged == amount);
+      expect(item.record.pocket, pocket);
+      expect(item.record.requestId, requestId);
+      expect(
+        item.record.paidSats,
+        rate.fiatMinorToSatsExact(amount, fiatDecimals: 2),
+      );
+      expect(item.record.settlementRate?.btcToFiat, rate.btcToFiat);
+      if (proof) {
+        expect(item.verificationStatus, VerificationStatus.preimageVerified);
+      }
+      return item;
+    }
+
+    Future<GroupProjection> checkDebt(int amount) async {
+      await sync(creditor, debtor);
+      final view = await creditor.project(group);
+      for (final projection in [view, await debtor.project(group)]) {
+        expect(
+          projection.netBalancesByPocket[pocket]?[original.creditorId],
+          BigInt.from(amount),
+        );
+        expect(
+          projection.netBalancesByPocket[pocket]?[original.debtorId],
+          BigInt.from(-amount),
+        );
+        expect(projection.netBalancesByPocket[Pocket.sats], isNull);
+        expect(
+          projection.openSettlementRequests[requestId]?.remainingAmount,
+          BigInt.from(amount),
+        );
+      }
+      return view;
+    }
+
+    final first = await declare(2000);
+    final alias = first.record;
+    await debtor.append(
+      group,
+      SettlementRecorded(
+        settlementId: 'e' * 32,
+        payerId: alias.payerId,
+        payeeId: alias.payeeId,
+        pocket: alias.pocket,
+        amountDischarged: alias.amountDischarged,
+        paidSats: alias.paidSats,
+        settlementRate: alias.settlementRate,
+        evidence: alias.evidence,
+        requestId: alias.requestId,
+      ),
+    );
+    await sync(debtor, creditor);
+    var view = await checkDebt(5950);
+    final canonical = view.settlements.values.single;
+    await receiver.confirm(canonical);
+    await receiver.confirm(canonical);
+    view = await checkDebt(5950);
+    expect(
+      view.settlements.values.single.verificationStatus,
+      VerificationStatus.payeeConfirmed,
+    );
+
+    final second = await declare(1000);
+    await checkDebt(4950);
+    await receiver.contest(second);
+    await receiver.contest(second);
+    view = await checkDebt(5950);
+    final contested = view.settlements[second.op.opId]!;
+    expect(contested.verificationStatus, VerificationStatus.contested);
+    expect(contested.isPosted, isFalse);
+    await receiver.confirm(contested);
+    await receiver.confirm(contested);
+    view = await checkDebt(4950);
+    expect(
+      view.settlements[second.op.opId]!.verificationStatus,
+      VerificationStatus.payeeConfirmed,
+    );
+
+    final third = await declare(500, proof: false);
+    await checkDebt(4450);
+    await receiver.contest(third);
+    await checkDebt(4950);
+    final sender = SettlementCubit(debtor, group);
+    addTearDown(sender.close);
+    await sender.withdraw(third);
+    await sender.withdraw(third);
+    await sync(debtor, creditor);
+    view = await checkDebt(4950);
+    expect(view.settlements[third.op.opId]!.isPosted, isFalse);
+    expect(view.settlements[third.op.opId]!.contestReasonCode, isNull);
+  });
+
   test('a pending draft blocks requests only for its directional pair, pocket and group', () async {
     final workspace = _openWorkspace();
     final a = await _newGroup(workspace);
@@ -437,15 +646,19 @@ void main() {
   );
 }
 
-GroupWorkspace _openWorkspace({MemoryLedgerStore? ledger}) {
+GroupWorkspace _openWorkspace({
+  MemoryLedgerStore? ledger,
+  RateSnapshot? quote,
+  SyncStore? syncStore,
+}) {
   final secrets = InMemorySecretsStore();
   final workspace = GroupWorkspace(
     ledger: ledger ?? MemoryLedgerStore(),
     secrets: secrets,
     keys: BagatelleKeyManager(secrets),
-    syncStore: SyncStore.memory(),
+    syncStore: syncStore ?? SyncStore.memory(),
     historicalQuote: (_, _) async => null,
-    spotQuote: (_) async => null,
+    spotQuote: (_) async => quote,
     inviteBase: Uri.https('bagatelle.app'),
   );
   addTearDown(() async {

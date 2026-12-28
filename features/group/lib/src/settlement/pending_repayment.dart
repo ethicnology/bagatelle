@@ -72,8 +72,9 @@ final class PendingRepaymentOwner {
   bool takeAnnouncement(PendingRepayment draft) {
     if (draft._announced ||
         !identical(_active, draft) ||
-        draft.status != PendingRepaymentStatus.waiting)
+        draft.status != PendingRepaymentStatus.waiting) {
       return false;
+    }
     draft._announced = true;
     return true;
   }

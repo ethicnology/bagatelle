@@ -90,21 +90,22 @@ class KitSettlementActionCard extends StatelessWidget {
             Wrap(
               spacing: 4,
               children: [
-                if (onQuickMarkPaid case final quick?)
-                  KitTextControl(
-                    quickMarkPaidLabel ?? strings.markAsPaid,
-                    primary: true,
-                    onTap: quick,
-                  ),
-                if (onRequest case final request?)
-                  KitTextControl(strings.request, onTap: request),
                 if (onRecord case final record?)
                   KitTextControl(
                     onQuickMarkPaid != null
                         ? strings.detailsOrBitcoin
                         : effectiveRecordLabel,
+                    primary: true,
                     onTap: record,
                   ),
+                if (onQuickMarkPaid case final quick?)
+                  KitTextControl(
+                    quickMarkPaidLabel ?? strings.markAsPaid,
+                    primary: onRecord == null,
+                    onTap: quick,
+                  ),
+                if (onRequest case final request?)
+                  KitTextControl(strings.request, onTap: request),
                 if (onReminder case final reminder?)
                   KitTextControl(strings.copyOrShareReminder, onTap: reminder),
               ],
@@ -286,7 +287,7 @@ class KitPendingRepaymentBanner extends StatelessWidget {
                   label: [
                     summary,
                     status,
-                    if (group != null) group!,
+                    ?group,
                     if (!animate && maximum != null) maximum!,
                   ].join(' · '),
                   excludeSemantics: true,
@@ -294,7 +295,7 @@ class KitPendingRepaymentBanner extends StatelessWidget {
                     [
                       summary,
                       status,
-                      if (group != null) group!,
+                      ?group,
                       if (!animate && maximum != null) maximum!,
                     ].join(' · '),
                     style: type.caption,
@@ -582,6 +583,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                               children: [
                                 Expanded(
                                   child: KitTextInput(
+                                    key: const ValueKey('kit-repayment-amount'),
                                     controller: controller,
                                     label: layout.amountLabel,
                                     height: size.scale(22) > 33 ? 68 : 56,
@@ -923,8 +925,9 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                                 setState(() => _triedRecord = true);
                                 return;
                               }
-                              if (_triedRecord)
+                              if (_triedRecord) {
                                 setState(() => _triedRecord = false);
+                              }
                               widget.onRecord(input);
                             },
                     ),

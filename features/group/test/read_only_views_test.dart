@@ -162,12 +162,19 @@ final class _Trip {
 
 class _ReminderIo extends GroupIo {
   final reminders = <String>[];
+  final shared = <String>[];
 
   @override
   Future<void> copy(String text) async => reminders.add(text);
 
   @override
   Future<void> share(String text, Rect? origin) async => reminders.add(text);
+
+  @override
+  Future<bool> shareSummary(String text, Rect? origin) async {
+    shared.add(text);
+    return false;
+  }
 }
 
 class _DurableFixtureSecrets extends SecretsStore {
@@ -562,6 +569,36 @@ void main() {
           await _awaitWidget(tester, find.text('Rappel copié.'));
           final partial = io.reminders.last;
           expect(partial, isNot(initial));
+          await _tap(tester, find.text('Partager un rappel'));
+          await _awaitWidget(tester, updated);
+          expect(io.shared, [partial]);
+          if (!bitcoin) {
+            expect(
+              trip.workspace.pendingRepayment.undo(
+                trip.workspace.pendingRepayment.active!,
+              ),
+              isTrue,
+            );
+            await _awaitWidget(tester, find.text(initial));
+            expect(find.text('Rappel copié.'), findsNothing);
+            expect(
+              (await _drive(
+                tester,
+                trip.workspace.project(trip.group),
+              )).settlements,
+              isEmpty,
+            );
+            await _capture('existing-reminder-after-undo-eur');
+            final retry = SettlementCubit(trip.workspace, trip.group);
+            addTearDown(retry.close);
+            await _drive(
+              tester,
+              retry.record(transfer, BigInt.from(2000), null, pending: true),
+            );
+            await _awaitWidget(tester, updated);
+            await _tap(tester, copy);
+            await _awaitWidget(tester, find.text('Rappel copié.'));
+          }
           await _drive(tester, trip.workspace.pendingRepayment.flush());
           await _awaitWidget(tester, updated);
           expect(
@@ -590,6 +627,72 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'same-pair request is disabled while pending and enabled for the posted remainder',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Soldes'));
+        final projection = await _drive(
+          tester,
+          trip.workspace.project(trip.group),
+        );
+        final cubit = SettlementCubit(trip.workspace, trip.group);
+        addTearDown(cubit.close);
+        await _drive(
+          tester,
+          cubit.record(
+            trip.workspace.transfers(projection, _fiat).single,
+            BigInt.from(2000),
+            null,
+            pending: true,
+          ),
+        );
+        await _tap(tester, find.text('Nadia te doit'));
+        await _tap(tester, find.text('Détails / Bitcoin'));
+        final request = find.widgetWithText(
+          KitTextControl,
+          'Demander 59,50\u00a0€ à Nadia',
+        );
+        final scrollable = find
+            .descendant(
+              of: find.byType(KitSettlementRecordSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(request, 120, scrollable: scrollable);
+        expect(tester.widget<KitTextControl>(request).onTap, isNull);
+        await _capture('request-blocked-while-pending-oled');
+        await _drive(tester, trip.workspace.pendingRepayment.flush());
+        await _awaitWidget(tester, request);
+        expect(tester.widget<KitTextControl>(request).onTap, isNotNull);
+        await _capture('request-enabled-after-posting-oled');
+        await tester.tap(request);
+        await tester.pump();
+        await _awaitWidget(
+          tester,
+          find.text('Demande de 59,50\u00a0€ à Nadia'),
+        );
+        expect(
+          (await _drive(
+            tester,
+            trip.workspace.project(trip.group),
+          )).openSettlementRequests.values.single.remainingAmount,
+          BigInt.from(5950),
+        );
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
 
   testWidgets(
     'undoing a prior repayment preserves the amount and resets numeric consent',
@@ -622,6 +725,17 @@ void main() {
         await tester.pumpAndSettle();
         await _tap(tester, row);
         await _tap(tester, find.text('Détails / Bitcoin'));
+        final scrollable = find
+            .descendant(
+              of: find.byType(KitSettlementRecordSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('kit-repayment-amount')),
+          90,
+          scrollable: scrollable,
+        );
         final input = find
             .descendant(
               of: find.byType(KitSettlementRecordSheet),
@@ -635,12 +749,6 @@ void main() {
         final excess = find.textContaining(
           RegExp(r'Confirmer 12,50\s€ de trop'),
         );
-        final scrollable = find
-            .descendant(
-              of: find.byType(KitSettlementRecordSheet),
-              matching: find.byType(Scrollable),
-            )
-            .first;
         await tester.scrollUntilVisible(excess, 140, scrollable: scrollable);
         await tester.pumpAndSettle();
         await _tap(tester, excess);
@@ -667,11 +775,15 @@ void main() {
     },
   );
 
-  for (final dispose in [false, true]) {
+  for (final (dispose, size) in [
+    (false, const Size(390, 844)),
+    (true, const Size(390, 844)),
+    (false, const Size(1024, 800)),
+  ]) {
     testWidgets(
-      'mark paid leaves the signed journal unchanged until ${dispose ? 'normal disposal' : 'the window ends'}',
+      'mark paid leaves the signed journal unchanged until ${dispose ? 'normal disposal' : 'the window ends'} at ${size.width.toInt()} dp',
       (tester) async {
-        _viewport(tester, const Size(390, 844));
+        _viewport(tester, size);
         final trip = (await tester.runAsync(() async {
           final trip = _Trip();
           await trip.create();
@@ -680,7 +792,7 @@ void main() {
         }))!;
         try {
           await _mount(tester, trip);
-          await _tap(tester, find.text('Soldes'));
+          if (size.width < 840) await _tap(tester, find.text('Soldes'));
           await _tap(tester, find.text('Jules te doit'));
           await _tap(tester, find.text('Marquer comme payé'));
           await _awaitWidget(
@@ -1650,6 +1762,7 @@ void main() {
                 expect(projection.openSettlementRequests.keys, ['b' * 32]);
               }
               expect(io.reminders, isEmpty);
+              expect(io.shared, isEmpty);
             } finally {
               await _tearDownTrip(tester, trip);
               await tester.runAsync(peer.close);
@@ -2086,10 +2199,17 @@ void main() {
       (tester) async {
         _viewport(tester, const Size(390, 844));
         Completer<void>? writeGate;
+        Completer<void>? writeEntered;
         final (trip, peer) = (await tester.runAsync(() async {
           final trip = _Trip(
             ledger: MemoryLedgerStore(
-              persist: (_) async => await writeGate?.future,
+              persist: (_) async {
+                if (writeEntered case final entered?
+                    when !entered.isCompleted) {
+                  entered.complete();
+                }
+                await writeGate?.future;
+              },
             ),
           );
           await trip.create();
@@ -2114,6 +2234,7 @@ void main() {
           await _tap(tester, find.text('Soldes'));
           await _tap(tester, find.text('Jules te doit'));
           writeGate = Completer<void>();
+          writeEntered = Completer<void>();
           await _tap(tester, find.text('Marquer comme payé'));
           final preview = find.text(
             'Aperçu · remboursement en cours d’enregistrement',
@@ -2146,6 +2267,7 @@ void main() {
             tester,
             find.textContaining('Enregistrement du remboursement…'),
           );
+          await _drive(tester, writeEntered.future);
           expect(
             (await _drive(
               tester,

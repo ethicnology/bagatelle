@@ -509,7 +509,7 @@ void main() {
       () => AppDependencies.open(inMemory: true),
     ))!;
     try {
-      await tester.runAsync(() async {
+      final group = (await tester.runAsync(() async {
         final workspace = deps.workspace;
         final group = await workspace.create(
           title: 'Historique',
@@ -528,6 +528,17 @@ void main() {
         }
 
         await merge(peer.workspace, workspace);
+        await workspace.append(
+          group,
+          ExpenseAdded(
+            kind: ExpenseKind.expense,
+            pocket: Pocket.fiat(Currency.eur),
+            amount: BigInt.from(7950),
+            payerId: bob,
+            participants: [ExpenseShareSpec(memberId: alice)],
+            occurredAtUtcMinute: workspace.nowMinute,
+          ),
+        );
         SettlementRecorded record(int number) => SettlementRecorded(
           settlementId: '$number' * 32,
           payerId: alice,
@@ -555,7 +566,8 @@ void main() {
             reasonCode: 'disputed',
           ),
         );
-      });
+        return group;
+      }))!;
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -564,7 +576,11 @@ void main() {
       await _tap(tester, find.text('Historique'));
       await _tap(tester, find.text('Soldes'));
       await _tap(tester, find.text('Voir l’historique (2)'));
-      Future<void> check(int amount, String message) async {
+      Future<void> check(
+        int amount,
+        String message, {
+        bool recreate = false,
+      }) async {
         await _tap(
           tester,
           find.byWidgetPredicate(
@@ -579,13 +595,22 @@ void main() {
         expect(find.text('Confirmer réception'), findsNothing);
         expect(find.text('Contester'), findsNothing);
         expect(find.text('Retirer'), findsNothing);
+        if (recreate) {
+          final before = (await deps.ledger.readOps(group)).length;
+          await _tap(tester, find.text('Nouvelle déclaration'));
+          await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));
+          expect((await deps.ledger.readOps(group)).length, before);
+          expect(deps.workspace.pendingRepayment.active, isNull);
+        } else {
+          expect(find.text('Nouvelle déclaration'), findsNothing);
+        }
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
       }
 
       await check(100, 'Retiré');
       await check(200, 'Réception confirmée');
-      await check(300, 'À retirer puis recréer avec preuve');
+      await check(300, 'À retirer puis recréer avec preuve', recreate: true);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);

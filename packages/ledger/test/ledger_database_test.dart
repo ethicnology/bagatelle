@@ -15,6 +15,43 @@ import 'tricount_cases.dart' show edit, lucas;
 
 void main() {
   test(
+    'a rejected repayment append leaves the SQLite journal unchanged',
+    () async {
+      final repo = LedgerRepository(
+        await LedgerDatabase.open(NativeDatabase.memory()),
+      );
+      addTearDown(repo.close);
+      final root = genesis();
+      final bill = sign(root, expense(amount: BigInt.from(100)));
+      final merged = sign(
+        root,
+        settlement(1, amount: 50),
+        author: 4,
+        parents: [bill],
+      );
+      final draft = sign(root, settlement(2, amount: 100), parents: [bill]);
+      await repo.merge([root, bill, merged].map(LedgerOpEntry.new));
+      await expectLater(
+        repo.append(
+          draft,
+          validate: (current) {
+            final projection = GroupProjector.project(current);
+            expect(balance(projection, alice, Pocket.sats), BigInt.from(50));
+            throw StateError('The reviewed debt changed');
+          },
+        ),
+        throwsStateError,
+      );
+      final posted = await repo.project(root.groupId);
+      expect(posted.settlements.keys, [merged.opId]);
+      expect(
+        (await repo.readOps(root.groupId)).map((row) => row.op.opId),
+        isNot(contains(draft.opId)),
+      );
+    },
+  );
+
+  test(
     'member alias openings are verified and kept across an open-slot claim',
     () async {
       final database = await LedgerDatabase.open(NativeDatabase.memory());

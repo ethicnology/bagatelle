@@ -128,8 +128,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     final owed = fresh?.amount ?? BigInt.zero;
     if (unavailable == state.unavailable &&
         owed == (state.suggestedAmount ?? expected.owed) &&
-        request?.remainingAmount == priorRequest?.remainingAmount)
+        request?.remainingAmount == priorRequest?.remainingAmount) {
       return;
+    }
     if (!unavailable) _reviewedRequest = request;
     _update(
       suggestedAmount: owed,

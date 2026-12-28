@@ -114,6 +114,7 @@ abstract interface class GroupLedgerStore {
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings,
+    void Function(Iterable<SignedLedgerOp> current)? validate,
   });
   Future<void> merge(Iterable<LedgerOpEntry> entries);
   Future<List<StoredLedgerOp>> readOps(
@@ -189,10 +190,16 @@ final class LedgerRepository implements GroupLedgerStore {
   Future<void> append(
     SignedLedgerOp op, {
     Map<CommitmentFieldId, FieldOpening> openings = const {},
-  }) => merge([LedgerOpEntry(op, openings: openings)]);
+    void Function(Iterable<SignedLedgerOp> current)? validate,
+  }) => _merge([LedgerOpEntry(op, openings: openings)], validate: validate);
 
   @override
-  Future<void> merge(Iterable<LedgerOpEntry> entries) async {
+  Future<void> merge(Iterable<LedgerOpEntry> entries) => _merge(entries);
+
+  Future<void> _merge(
+    Iterable<LedgerOpEntry> entries, {
+    void Function(Iterable<SignedLedgerOp> current)? validate,
+  }) async {
     final byGroup = <GroupId, List<LedgerOpEntry>>{};
     for (final entry in entries.toList()) {
       final op = entry.op;
@@ -209,6 +216,7 @@ final class LedgerRepository implements GroupLedgerStore {
     await _sql.transaction(() async {
       for (final group in byGroup.entries) {
         final existing = await readOps(group.key);
+        validate?.call(existing.map((stored) => stored.op));
         final known = {for (final stored in existing) stored.op.opId: stored};
         final arriving = <OpId, SignedLedgerOp>{};
         final newOpenings = <OpId, Map<CommitmentFieldId, FieldOpening>>{};

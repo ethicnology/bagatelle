@@ -735,7 +735,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     );
   }
 
-  Future<T?> _sheet<T>(BuildContext anchor, WidgetBuilder content) {
+  Future<T?> _sheet<T>(
+    BuildContext anchor,
+    WidgetBuilder content, {
+    bool hideWhenCovered = false,
+  }) {
     if (_message != null) _feedback(null);
     _flushPendingVoid();
     return showModalBottomSheet<T>(
@@ -756,7 +760,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           child: Builder(
             builder: (context) {
               final type = KitTheme.typeOf(context);
-              return DecoratedBox(
+              final panel = DecoratedBox(
                 decoration: BoxDecoration(
                   color: type.colors.field,
                   border: Border(top: BorderSide(color: type.colors.hairline)),
@@ -776,6 +780,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                   ),
                 ),
               );
+              return hideWhenCovered
+                  ? Visibility.maintain(
+                      visible: ModalRoute.of(context)?.isCurrent ?? true,
+                      child: panel,
+                    )
+                  : panel;
             },
           ),
         ),

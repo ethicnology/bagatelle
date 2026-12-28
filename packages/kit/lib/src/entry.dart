@@ -654,8 +654,9 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             thumbColor: type.colors.secondary,
             child: NotificationListener<ScrollStartNotification>(
               onNotification: (notification) {
-                if (!inlinePad && notification.dragDetails != null)
+                if (!inlinePad && notification.dragDetails != null) {
                   _closeKeypad();
+                }
                 return false;
               },
               child: SingleChildScrollView(
