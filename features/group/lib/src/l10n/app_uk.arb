@@ -267,5 +267,7 @@
   "entryCategory": "Категорія",
   "refundedShare": "Частка повернення",
   "debtBetween": "Боржник: {debtor}. Кредитор: {creditor}. Борг: {amount}.",
-  "repaymentBetween": "Платник: {payer}. Отримувач: {payee}. Виплата: {amount}."
+  "repaymentBetween": "Платник: {payer}. Отримувач: {payee}. Виплата: {amount}.",
+  "entryFinishLong": "Завершити введення",
+  "entryPerPerson": "{amount}/особу"
 }

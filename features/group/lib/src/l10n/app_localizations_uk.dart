@@ -934,4 +934,12 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String repaymentBetween(String payer, String payee, String amount) {
     return 'Платник: $payer. Отримувач: $payee. Виплата: $amount.';
   }
+
+  @override
+  String get entryFinishLong => 'Завершити введення';
+
+  @override
+  String entryPerPerson(String amount) {
+    return '$amount/особу';
+  }
 }

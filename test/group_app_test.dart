@@ -1217,7 +1217,7 @@ void main() {
         );
         await _tap(tester, find.text('4'));
         await _tap(tester, find.text('2'));
-        await _tap(tester, find.text('Terminer'));
+        await _tap(tester, find.text('Terminer la saisie'));
         await _tap(
           tester,
           find.descendant(
@@ -1448,7 +1448,7 @@ void main() {
       await _awaitWidget(tester, find.text('Train'));
       final group = (await deps.ledger.listGroups()).single.groupId;
       await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
-      await _tap(tester, find.text('Terminer'));
+      await _tap(tester, find.text('Terminer la saisie'));
       await _tap(tester, find.text('Pour 2'));
       expect(find.text('Options & Répartition'), findsOneWidget);
       expect(find.bySemanticsLabel('Retour'), findsOneWidget);

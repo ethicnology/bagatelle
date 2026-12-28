@@ -918,4 +918,12 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String repaymentBetween(String payer, String payee, String amount) {
     return 'Վճարող՝ $payer։ Ստացող՝ $payee։ Վճարում՝ $amount։';
   }
+
+  @override
+  String get entryFinishLong => 'Ավարտել մուտքագրումը';
+
+  @override
+  String entryPerPerson(String amount) {
+    return '$amount՝ մեկ հոգու համար';
+  }
 }

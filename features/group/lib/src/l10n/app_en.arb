@@ -1228,5 +1228,14 @@
         "type": "String"
       }
     }
+  },
+  "entryFinishLong": "Finish entering amount",
+  "entryPerPerson": "{amount}/person",
+  "@entryPerPerson": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
   }
 }

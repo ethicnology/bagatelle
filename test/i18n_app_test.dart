@@ -263,7 +263,7 @@ void main() {
         find.descendant(of: keypad, matching: find.text('000')),
       );
 
-      await _tap(tester, find.text('Finish'));
+      await _tap(tester, find.text('Finish entering amount'));
       Finder options() =>
           find.descendant(of: keypad, matching: find.text('For 2'));
       Finder shareField(String member) => find.descendant(

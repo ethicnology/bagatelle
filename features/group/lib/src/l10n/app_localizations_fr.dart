@@ -932,4 +932,12 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String repaymentBetween(String payer, String payee, String amount) {
     return 'Remboursement de $payer à $payee : $amount.';
   }
+
+  @override
+  String get entryFinishLong => 'Terminer la saisie';
+
+  @override
+  String entryPerPerson(String amount) {
+    return '$amount/pers.';
+  }
 }

@@ -66,12 +66,16 @@ class KitMobileEntry {
     required this.amount,
     required this.enterAmount,
     required this.finish,
+    required this.finishLong,
+    required this.provisionalRate,
     required this.title,
     required this.payer,
     required this.payerCaption,
     required this.split,
     required this.categoryLabel,
     required this.calendar,
+    required this.payerMark,
+    this.perPerson,
   });
 
   final KitPocket fiat;
@@ -79,11 +83,15 @@ class KitMobileEntry {
   final KitAmount? amount;
   final String enterAmount,
       finish,
+      finishLong,
+      provisionalRate,
       title,
       payer,
       payerCaption,
       split,
       categoryLabel;
+  final Widget payerMark;
+  final String? perPerson;
   final Widget Function(VoidCallback onBack) calendar;
 }
 
@@ -464,9 +472,10 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final short = MediaQuery.sizeOf(context).height <= 700;
     final compact = short || scale >= 1.5;
     final showPad = _keypadOpen && inset == 0;
-    final separateFinish = showPad && scale >= 1.5;
+    final separateFinish = showPad && (!short || scale >= 1.5);
+    final keypadOnly = showPad && scale >= 1.5;
     final showDate = !showPad || !compact;
-    final separateDate = showDate && (compact || showPad || scale > 1.2);
+    final separateDate = showDate && scale > 1.2;
     final unit = KitTheme.bitcoinUnitOf(context);
     final equivalent = widget.frozenEquivalent;
     final validation = _validation(strings);
@@ -500,7 +509,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
       segmentLabels: mobile.segmentLabels,
     );
     final finish = KitTextControl(
-      mobile.finish,
+      separateFinish ? mobile.finishLong : mobile.finish,
       onTap: _closeKeypad,
       secondary: !separateFinish,
       fitSingleLine: true,
@@ -508,6 +517,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     );
     final payer = KitTextControl(
       mobile.payerCaption,
+      leading: mobile.payerMark,
       onTap: widget.onPayer == null
           ? null
           : () {
@@ -517,16 +527,46 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
       secondary: true,
       size: 13,
     );
-    final split = KitTextControl(
-      advance
-          ? (widget.beneficiary == null
-                ? strings.toWhom
-                : strings.toBeneficiary(widget.beneficiary!))
-          : mobile.split,
-      onTap: advance ? widget.onBeneficiary : () => _show(_EntryPage.options),
-      secondary: true,
-      size: 13,
-    );
+    final split = switch (mobile.perPerson) {
+      final share? when !advance => ColoredBox(
+        color: type.colors.ink.withValues(alpha: .09),
+        child: KitControl(
+          label: '${mobile.split} · $share',
+          onTap: () => _show(_EntryPage.options),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Wrap(
+            spacing: 4,
+            alignment: WrapAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      mobile.split,
+                      style: type.style(13, weight: 700),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text('·', style: type.style(13, weight: 700)),
+                ],
+              ),
+              Text(share, style: type.style(13, weight: 700)),
+            ],
+          ),
+        ),
+      ),
+      _ => KitTextControl(
+        advance
+            ? (widget.beneficiary == null
+                  ? strings.toWhom
+                  : strings.toBeneficiary(widget.beneficiary!))
+            : mobile.split,
+        onTap: advance ? widget.onBeneficiary : () => _show(_EntryPage.options),
+        secondary: true,
+        size: 13,
+      ),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -570,7 +610,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                         Expanded(flex: 2, child: currencies),
                         if (showPad && !separateFinish) ...[
                           const SizedBox(width: 8),
-                          Flexible(child: finish),
+                          Expanded(child: finish),
                         ],
                       ],
                     ),
@@ -610,25 +650,36 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                     ),
                     Offstage(
                       key: const ValueKey('kit-mobile-description-section'),
-                      offstage: separateFinish,
+                      offstage: keypadOnly,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (widget.provisionalOffline)
-                            Text(
-                              strings.provisionalOfflineRate,
-                              style: type.caption,
-                            )
-                          else if (equivalent != null)
-                            KitFormattedAmount(
-                              amount: equivalent,
-                              prefix: '≈ ',
-                              style: type.caption,
-                            ),
-                          if (widget.rateLabel case final label?)
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(label, style: type.caption),
+                          if (widget.provisionalOffline ||
+                              equivalent != null ||
+                              widget.rateLabel != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (widget.provisionalOffline)
+                                    Text(
+                                      mobile.provisionalRate,
+                                      style: type.caption,
+                                    )
+                                  else if (equivalent != null)
+                                    KitFormattedAmount(
+                                      amount: equivalent,
+                                      prefix: '≈ ',
+                                      style: type.caption,
+                                    ),
+                                  if (widget.rateLabel case final label?)
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: Text(label, style: type.caption),
+                                    ),
+                                ],
+                              ),
                             ),
                           const SizedBox(height: 4),
                           Text(
@@ -672,6 +723,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                       if (widget.category case final category?)
                         KitTextControl(
                           strings.categoryLabel(category),
+                          leading: KitCategoryIcon(category: category),
                           label:
                               '${mobile.categoryLabel} : ${strings.categoryLabel(category)}',
                           trailing: const KitNextIcon(),

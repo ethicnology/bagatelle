@@ -450,6 +450,32 @@ void main() {
       await _tap(tester, find.text('1 demande à consulter'));
       expect(find.textContaining('Jules te demande'), findsOneWidget);
       expect(find.text('Tu dois à Jules'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await peer.expense('Euro expense', 1200, _fiat, payer: 1, shares: [0]);
+        await peer.workspace.append(
+          peer.group,
+          SettlementRequested(
+            requestId: 'b' * 32,
+            creditorId: MemberId('m1'),
+            debtorId: MemberId('m0'),
+            pocket: _fiat,
+            amount: BigInt.from(1200),
+          ),
+        );
+        await trip.workspace.ledger.merge(
+          (await peer.workspace.ledger.readOps(peer.group))
+              .map((row) => row.entry),
+        );
+      });
+      await _mount(tester, trip);
+      await _tap(tester, find.text('2 demandes à consulter'));
+      expect(find.text('Jules te demande 12,00 €.'), findsOneWidget);
+      await _tap(tester, find.bySemanticsLabel('Voir les soldes en bitcoin'));
+      expect(
+        find.textContaining(RegExp(r'Jules te demande 2\s300 sats')),
+        findsOneWidget,
+      );
     } finally {
       await _tearDownTrip(tester, trip);
       await tester.runAsync(peer.close);
@@ -521,7 +547,7 @@ void main() {
     'Bitcoin hero, row Totem and third-party repayment speak their intent',
     (tester) async {
       _viewport(tester, const Size(390, 844));
-      final trip = (await tester.runAsync(() async {
+      final (trip, peer) = (await tester.runAsync(() async {
         final trip = _Trip();
         await trip.create();
         await trip.workspace.saveUiPreferences(
@@ -531,12 +557,35 @@ void main() {
         await trip.expense('Personal', 2300, Pocket.sats, shares: [1]);
         await trip.expense(
           'Third party',
-          500,
+          800,
           Pocket.sats,
           payer: 2,
           shares: [3],
         );
-        return trip;
+        final peer = _Trip();
+        peer.group = await peer.workspace.join(
+          (await trip.workspace.inviteLink(trip.group)).fragment,
+        );
+        await peer.workspace.claim(peer.group, MemberId('m3'));
+        await peer.workspace.ledger.merge(
+          (await trip.workspace.ledger.readOps(trip.group))
+              .map((row) => row.entry),
+        );
+        await peer.workspace.append(
+          peer.group,
+          SettlementRecorded(
+            settlementId: 'c' * 32,
+            payerId: MemberId('m3'),
+            payeeId: MemberId('m2'),
+            pocket: Pocket.sats,
+            amountDischarged: BigInt.from(300),
+          ),
+        );
+        await trip.workspace.ledger.merge(
+          (await peer.workspace.ledger.readOps(peer.group))
+              .map((row) => row.entry),
+        );
+        return (trip, peer);
       }))!;
       final semantics = tester.ensureSemantics();
       try {
@@ -567,9 +616,28 @@ void main() {
           find.bySemanticsLabel(RegExp(r'Théo doit 500 sats à Nadia')),
           findsOneWidget,
         );
+        final history = find.text('Voir l’historique (1)');
+        await tester.scrollUntilVisible(
+          history,
+          200,
+          scrollable: find
+              .descendant(
+                of: _section(KitTab.balances),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        await _tap(tester, history);
+        expect(
+          find.bySemanticsLabel(
+            RegExp(r'Remboursement de Théo à Nadia : 300 sats'),
+          ),
+          findsOneWidget,
+        );
       } finally {
         semantics.dispose();
         await _tearDownTrip(tester, trip);
+        await tester.runAsync(peer.close);
       }
     },
   );
@@ -782,8 +850,23 @@ void main() {
             Finder text(String label) =>
                 find.descendant(of: entry, matching: find.text(label));
             if (bitcoin) await _tap(tester, text('Bitcoin'));
-            final done = text('Terminer');
+            final shortFinish = height <= 700 && scale < 1.5;
+            final done = text(shortFinish ? 'Terminer' : 'Terminer la saisie');
             expect(done.hitTestable(), findsOneWidget);
+            if (width == 390) {
+              expect(
+                tester.getCenter(text('Aujourd’hui')).dy,
+                closeTo(tester.getCenter(text('Euros')).dy, 2),
+              );
+            }
+            if (shortFinish) {
+              expect(
+                tester
+                    .getRect(find.widgetWithText(KitTextControl, 'Terminer'))
+                    .right,
+                closeTo(width - 16, 1),
+              );
+            }
             if (scale == 2) {
               final bitcoinLabel = text('Bitcoin');
               expect(
@@ -809,6 +892,24 @@ void main() {
             await _tap(tester, done);
             expect(text(bitcoin ? '000' : ','), findsNothing);
             expect(text('Pour 4'), findsWidgets);
+            expect(
+              find.descendant(
+                of: entry,
+                matching: find.byType(KitParticipantMark),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: entry,
+                matching: find.byType(KitCategoryIcon),
+              ),
+              findsOneWidget,
+            );
+            expect(text('Taux provisoire hors-ligne'), findsNothing);
+            if (!bitcoin) {
+              expect(find.textContaining('12,15 €/pers.'), findsOneWidget);
+            }
             if (width == 360 && scale == 1.3) {
               expect(
                 tester.getBottomLeft(text('Aujourd’hui')).dy,
@@ -926,7 +1027,7 @@ void main() {
         Finder text(String label) =>
             find.descendant(of: entry, matching: find.text(label));
         await _tap(tester, text('2'));
-        await _tap(tester, text('Terminer'));
+        await _tap(tester, text('Terminer la saisie'));
         await _tap(tester, text('Aujourd’hui'));
         await _tap(tester, text('Hier'));
         final editable = find.descendant(
@@ -963,6 +1064,38 @@ void main() {
       } finally {
         fail = false;
         semantics.dispose();
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  testWidgets(
+    'only fiat in the sats standard shows the provisional entry rate',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip(policy: AccountingPolicy.satsStandardAtT0);
+        await trip.create();
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.bySemanticsLabel('Ajouter une dépense'));
+        final entry = find.byType(KitKineticKeypadSheet);
+        Finder text(String label) =>
+            find.descendant(of: entry, matching: find.text(label));
+        await _tap(tester, text('Euros'));
+        await _tap(tester, text('2'));
+        final rate = text('Cours provisoire');
+        await _awaitWidget(tester, rate);
+        final amount = find.byKey(const ValueKey('kit-mobile-amount-control'));
+        expect(
+          tester.getTopLeft(rate).dy - tester.getBottomLeft(amount).dy,
+          inInclusiveRange(8.0, 12.0),
+        );
+        await _tap(tester, text('Bitcoin'));
+        expect(rate, findsNothing);
+      } finally {
         await _tearDownTrip(tester, trip);
       }
     },
@@ -1278,6 +1411,22 @@ void main() {
               RegExp(r'Bitcoin · Tu dois .*sats'),
             );
             expect(otherPocket.hitTestable(), findsOneWidget);
+            if (width == 390 && scale == 1) {
+              final summaryText = find.textContaining('Groupe 397,50 €');
+              final otherText = find.textContaining(
+                RegExp(r'Bitcoin · Tu dois.*2\s300\ssats'),
+                findRichText: true,
+              );
+              expect(
+                tester.getCenter(otherText).dy -
+                    tester.getCenter(summaryText).dy,
+                inInclusiveRange(30.0, 38.0),
+              );
+              expect(
+                tester.getSize(otherPocket).height,
+                greaterThanOrEqualTo(48),
+              );
+            }
             final feedSelector = tester.getRect(find.byType(KitPocketSelector));
             if (capture) {
               await _capture('matrix-$viewport-${theme.name}-feed-$scale');

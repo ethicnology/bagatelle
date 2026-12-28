@@ -267,5 +267,7 @@
   "entryCategory": "Կատեգորիա",
   "refundedShare": "Վերադարձված բաժին",
   "debtBetween": "Պարտապան՝ {debtor}։ Պարտատեր՝ {creditor}։ Պարտք՝ {amount}։",
-  "repaymentBetween": "Վճարող՝ {payer}։ Ստացող՝ {payee}։ Վճարում՝ {amount}։"
+  "repaymentBetween": "Վճարող՝ {payer}։ Ստացող՝ {payee}։ Վճարում՝ {amount}։",
+  "entryFinishLong": "Ավարտել մուտքագրումը",
+  "entryPerPerson": "{amount}՝ մեկ հոգու համար"
 }

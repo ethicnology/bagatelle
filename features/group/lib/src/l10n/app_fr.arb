@@ -267,5 +267,7 @@
   "entryCategory": "Catégorie",
   "refundedShare": "Part remboursée",
   "debtBetween": "{debtor} doit {amount} à {creditor}.",
-  "repaymentBetween": "Remboursement de {payer} à {payee} : {amount}."
+  "repaymentBetween": "Remboursement de {payer} à {payee} : {amount}.",
+  "entryFinishLong": "Terminer la saisie",
+  "entryPerPerson": "{amount}/pers."
 }

@@ -935,4 +935,12 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String repaymentBetween(String payer, String payee, String amount) {
     return 'Плательщик: $payer. Получатель: $payee. Выплата: $amount.';
   }
+
+  @override
+  String get entryFinishLong => 'Завершить ввод';
+
+  @override
+  String entryPerPerson(String amount) {
+    return '$amount/чел.';
+  }
 }

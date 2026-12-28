@@ -267,5 +267,7 @@
   "entryCategory": "Категория",
   "refundedShare": "Доля возврата",
   "debtBetween": "Должник: {debtor}. Кредитор: {creditor}. Долг: {amount}.",
-  "repaymentBetween": "Плательщик: {payer}. Получатель: {payee}. Выплата: {amount}."
+  "repaymentBetween": "Плательщик: {payer}. Получатель: {payee}. Выплата: {amount}.",
+  "entryFinishLong": "Завершить ввод",
+  "entryPerPerson": "{amount}/чел."
 }

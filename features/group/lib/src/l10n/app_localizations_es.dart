@@ -925,4 +925,12 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String repaymentBetween(String payer, String payee, String amount) {
     return 'Pago de $payer a $payee: $amount.';
   }
+
+  @override
+  String get entryFinishLong => 'Terminar la entrada';
+
+  @override
+  String entryPerPerson(String amount) {
+    return '$amount/pers.';
+  }
 }

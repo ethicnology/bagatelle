@@ -1056,6 +1056,28 @@ class _ExpenseFormState extends State<_ExpenseForm> {
           .decimalSeparator;
       final self = draft.payer == widget.viewer;
       final strings = KitTheme.stringsOf(context);
+      final showAccountingRate =
+          widget.mobileFiat == null ||
+          cubit.policy == AccountingPolicy.satsStandardAtT0;
+      String? perPerson() {
+        if (draft.kind != ExpenseKind.expense ||
+            draft.mode != SplitMode.equal ||
+            preview == null) {
+          return null;
+        }
+        final shares = preview.amounts.values.toList()..sort();
+        if (shares.isEmpty) return null;
+        final low = kitAmount(shares.first, preview.pocket);
+        final high = kitAmount(shares.last, preview.pocket);
+        final shown = localizedAmountText(high, cubit.bitcoinUnit, t);
+        return t.entryPerPerson(
+          shares.first == shares.last
+              ? shown
+              : '${low.digitsFor(cubit.bitcoinUnit, strings.groupSeparator, strings.decimalSeparator)}–$shown',
+        );
+      }
+
+      final payerName = name(draft.payer).trim();
       final amount = parseAmount(
         draft.digits,
         draft.pocket,
@@ -1081,8 +1103,16 @@ class _ExpenseFormState extends State<_ExpenseForm> {
             amount: amount == null ? null : kitAmount(amount, draft.pocket),
             enterAmount: t.entryAmount,
             finish: t.entryFinish,
+            finishLong: t.entryFinishLong,
+            provisionalRate: t.provisionalRate,
             title: t.entryTitle,
             payer: self ? t.youMember : name(draft.payer),
+            payerMark: KitParticipantMark(
+              id: draft.payer,
+              initials: payerName.isEmpty
+                  ? '?'
+                  : String.fromCharCode(payerName.runes.first).toUpperCase(),
+            ),
             payerCaption: switch ((draft.kind, self)) {
               (ExpenseKind.expense, true) => t.paidByYou,
               (ExpenseKind.refund, true) => t.receivedByYou,
@@ -1093,6 +1123,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
               _ => strings.paidBy(name(draft.payer)),
             },
             split: t.entryForCount(included),
+            perPerson: perPerson(),
             categoryLabel: t.entryCategory,
             segmentLabels: (pocket) {
               final title = pocket.isSats
@@ -1236,19 +1267,18 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         onResetWeights: percentageMode ? null : cubit.resetWeights,
         onClearWeights: percentageMode ? null : cubit.clearWeights,
         frozenEquivalent: switch (cubit.equivalent) {
-          (sats: final BigInt sats, finalized: true) => kitAmount(
-            sats,
-            Pocket.sats,
-          ),
+          (sats: final BigInt sats, finalized: true) when showAccountingRate =>
+            kitAmount(sats, Pocket.sats),
           _ => null,
         },
         provisionalOffline:
+            showAccountingRate &&
             draft.pocket != Pocket.sats &&
             draft.checkedQuote &&
             draft.quote?.finality != RateFinality.finalized,
         rateLabel:
             draft.message ??
-            (draft.pocket == Pocket.sats
+            (!showAccountingRate || draft.pocket == Pocket.sats
                 ? null
                 : draft.quote?.finality == RateFinality.finalized
                 ? t.rateFrozen

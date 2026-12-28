@@ -31,13 +31,15 @@ class KitStaySummaryStrip extends StatelessWidget {
       decimalSeparator: strings.decimalSeparator,
     );
     final (groupLabel, shareLabel) = compactLabels;
+    final compact = MediaQuery.textScalerOf(context).scale(15) <= 19.5;
     return KitControl(
       label: strings.groupTotalAndShareLabel(
         groupTotal.spokenIn(context),
         share.spokenIn(context),
       ),
       onTap: onOpenBreakdown,
-      alignment: Alignment.centerLeft,
+      alignment: compact ? Alignment.topLeft : Alignment.centerLeft,
+      padding: compact ? const EdgeInsets.only(top: 11) : EdgeInsets.zero,
       child: Text(
         '$groupLabel ${compactAmount(groupTotal)}\u00a0· $shareLabel ${compactAmount(share)}',
         style: type.caption,
@@ -478,15 +480,23 @@ class KitOtherPocketRow extends StatelessWidget {
     final strings = KitTheme.stringsOf(context);
     final unit = KitTheme.bitcoinUnitOf(context);
     final value = amount;
-    final satoshi = value?.pocket.isSats == true && unit == BitcoinUnit.sats;
+    final tight =
+        MediaQuery.sizeOf(context).width <= 340 &&
+        MediaQuery.textScalerOf(context).scale(15) > 19.5;
+    final satoshi =
+        !tight && value?.pocket.isSats == true && unit == BitcoinUnit.sats;
     final style = type.style(12, weight: 700, color: type.colors.secondary);
+    final roomForCompactSpacing =
+        MediaQuery.textScalerOf(context).scale(15) <= 19.5;
     final display = value == null
         ? summary
         : '$summary ${value.sign}${value.digitsFor(unit, strings.groupSeparator, strings.decimalSeparator)}\u00a0${value.displayUnitFor(unit)}';
     return KitControl(
       label: value == null ? summary : '$summary ${value.spokenIn(context)}',
       onTap: onTap,
-      alignment: Alignment.centerLeft,
+      alignment: roomForCompactSpacing
+          ? Alignment.topLeft
+          : Alignment.centerLeft,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

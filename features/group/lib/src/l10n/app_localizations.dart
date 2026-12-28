@@ -1713,6 +1713,18 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Repayment from {payer} to {payee}: {amount}.'**
   String repaymentBetween(String payer, String payee, String amount);
+
+  /// No description provided for @entryFinishLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish entering amount'**
+  String get entryFinishLong;
+
+  /// No description provided for @entryPerPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount}/person'**
+  String entryPerPerson(String amount);
 }
 
 class _BagatelleLocalizationsDelegate

@@ -267,5 +267,7 @@
   "entryCategory": "Categoría",
   "refundedShare": "Parte reembolsada",
   "debtBetween": "{debtor} le debe {amount} a {creditor}.",
-  "repaymentBetween": "Pago de {payer} a {payee}: {amount}."
+  "repaymentBetween": "Pago de {payer} a {payee}: {amount}.",
+  "entryFinishLong": "Terminar la entrada",
+  "entryPerPerson": "{amount}/pers."
 }

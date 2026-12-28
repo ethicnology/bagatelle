@@ -274,6 +274,7 @@ class KitTextControl extends StatelessWidget {
     this.role,
     this.size = 15,
     this.alignment = Alignment.center,
+    this.leading,
     this.trailing,
     this.pocket,
     this.amount,
@@ -295,6 +296,7 @@ class KitTextControl extends StatelessWidget {
   final SemanticsRole? role;
   final double size;
   final Alignment alignment;
+  final Widget? leading;
   final Widget? trailing;
   final KitPocket? pocket;
   final KitAmount? amount;
@@ -359,17 +361,23 @@ class KitTextControl extends StatelessWidget {
             horizontal: 8,
             vertical: primary || secondary ? 12 : 0,
           ),
-      child: trailing == null
+      child: leading == null && trailing == null
           ? title
           : Row(
               mainAxisSize: trailingAtEnd ? MainAxisSize.max : MainAxisSize.min,
               children: [
+                if (leading case final icon?) ...[
+                  icon,
+                  const SizedBox(width: 8),
+                ],
                 Flexible(
                   fit: trailingAtEnd ? FlexFit.tight : FlexFit.loose,
                   child: title,
                 ),
-                const SizedBox(width: 4),
-                trailing!,
+                if (trailing case final icon?) ...[
+                  const SizedBox(width: 4),
+                  icon,
+                ],
               ],
             ),
     );
