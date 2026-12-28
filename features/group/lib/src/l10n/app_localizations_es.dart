@@ -762,4 +762,134 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String get languageEnglish => 'English';
+
+  @override
+  String get euros => 'Euros';
+
+  @override
+  String get bitcoin => 'Bitcoin';
+
+  @override
+  String get showFiatExpenses => 'Ver los gastos en euros';
+
+  @override
+  String get showFiatBalances => 'Ver los saldos en euros';
+
+  @override
+  String showCurrencyExpenses(String currency) {
+    return 'Ver los gastos en $currency';
+  }
+
+  @override
+  String showCurrencyBalances(String currency) {
+    return 'Ver los saldos en $currency';
+  }
+
+  @override
+  String get showBitcoinExpenses => 'Ver los gastos en bitcoin';
+
+  @override
+  String get showBitcoinBalances => 'Ver los saldos en bitcoin';
+
+  @override
+  String get openBitcoinBalances => 'Ver los saldos en bitcoin';
+
+  @override
+  String get bitcoinRepayments => 'Liquidaciones en bitcoin';
+
+  @override
+  String get bitcoinOnlyRepayments =>
+      'En este grupo, las deudas se liquidan en bitcoin.';
+
+  @override
+  String get rateUnavailable => 'Tipo de cambio de bitcoin no disponible';
+
+  @override
+  String get balanceWaitingForRate => 'Saldo pendiente del tipo de cambio';
+
+  @override
+  String get pendingRateExplanation =>
+      'Los gastos pendientes se contabilizarán cuando se confirme su tipo de cambio.';
+
+  @override
+  String get provisionalRate => 'Tipo de cambio provisional';
+
+  @override
+  String get atBalance => 'En paz';
+
+  @override
+  String get shortGroup => 'Grupo';
+
+  @override
+  String get shortShare => 'Tu parte';
+
+  @override
+  String get youMember => 'Tú';
+
+  @override
+  String get paidByYou => 'Pagado por ti';
+
+  @override
+  String get receivedByYou => 'Recibido por ti';
+
+  @override
+  String get editedByYou => 'Editado por ti';
+
+  @override
+  String get searchAndFilter => 'Buscar y filtrar';
+
+  @override
+  String get expenseDetail => 'Detalle del gasto';
+
+  @override
+  String get moreOptions => 'Más opciones';
+
+  @override
+  String get repayments => 'Reembolsos';
+
+  @override
+  String oweToMember(String name) {
+    return 'Le debes a $name';
+  }
+
+  @override
+  String memberOwesYou(String name) {
+    return '$name te debe';
+  }
+
+  @override
+  String showSettlementHistory(int count) {
+    return 'Ver el historial ($count)';
+  }
+
+  @override
+  String hideSettlementHistory(int count) {
+    return 'Ocultar el historial ($count)';
+  }
+
+  @override
+  String get recordingBalancePreview =>
+      'Vista previa · registrando un reembolso';
+
+  @override
+  String expenseCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count gastos',
+      one: '$count gasto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String otherSettlements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count liquidaciones entre amigos',
+      one: '$count liquidación entre amigos',
+    );
+    return '$_temp0';
+  }
 }

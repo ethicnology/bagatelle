@@ -759,4 +759,132 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
 
   @override
   String get languageEnglish => 'English';
+
+  @override
+  String get euros => 'Euros';
+
+  @override
+  String get bitcoin => 'Bitcoin';
+
+  @override
+  String get showFiatExpenses => 'View expenses in euros';
+
+  @override
+  String get showFiatBalances => 'View balances in euros';
+
+  @override
+  String showCurrencyExpenses(String currency) {
+    return 'View expenses in $currency';
+  }
+
+  @override
+  String showCurrencyBalances(String currency) {
+    return 'View balances in $currency';
+  }
+
+  @override
+  String get showBitcoinExpenses => 'View expenses in bitcoin';
+
+  @override
+  String get showBitcoinBalances => 'View balances in bitcoin';
+
+  @override
+  String get openBitcoinBalances => 'View Bitcoin balances';
+
+  @override
+  String get bitcoinRepayments => 'Bitcoin settlements';
+
+  @override
+  String get bitcoinOnlyRepayments => 'This group settles debts in bitcoin.';
+
+  @override
+  String get rateUnavailable => 'Bitcoin rate unavailable';
+
+  @override
+  String get balanceWaitingForRate => 'Balance awaiting exchange rate';
+
+  @override
+  String get pendingRateExplanation =>
+      'Pending expenses will count once their exchange rate is confirmed.';
+
+  @override
+  String get provisionalRate => 'Provisional rate';
+
+  @override
+  String get atBalance => 'Settled';
+
+  @override
+  String get shortGroup => 'Group';
+
+  @override
+  String get shortShare => 'Your share';
+
+  @override
+  String get youMember => 'You';
+
+  @override
+  String get paidByYou => 'Paid by you';
+
+  @override
+  String get receivedByYou => 'Received by you';
+
+  @override
+  String get editedByYou => 'Edited by you';
+
+  @override
+  String get searchAndFilter => 'Search and filter';
+
+  @override
+  String get expenseDetail => 'Expense details';
+
+  @override
+  String get moreOptions => 'More options';
+
+  @override
+  String get repayments => 'Repayments';
+
+  @override
+  String oweToMember(String name) {
+    return 'You owe $name';
+  }
+
+  @override
+  String memberOwesYou(String name) {
+    return '$name owes you';
+  }
+
+  @override
+  String showSettlementHistory(int count) {
+    return 'View history ($count)';
+  }
+
+  @override
+  String hideSettlementHistory(int count) {
+    return 'Hide history ($count)';
+  }
+
+  @override
+  String get recordingBalancePreview => 'Preview · repayment is being recorded';
+
+  @override
+  String expenseCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count expenses',
+      one: '$count expense',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String otherSettlements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count settlements between friends',
+      one: '$count settlement between friends',
+    );
+    return '$_temp0';
+  }
 }

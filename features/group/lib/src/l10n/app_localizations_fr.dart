@@ -769,4 +769,134 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get languageEnglish => 'English';
+
+  @override
+  String get euros => 'Euros';
+
+  @override
+  String get bitcoin => 'Bitcoin';
+
+  @override
+  String get showFiatExpenses => 'Voir les dépenses en euros';
+
+  @override
+  String get showFiatBalances => 'Voir les soldes en euros';
+
+  @override
+  String showCurrencyExpenses(String currency) {
+    return 'Voir les dépenses en $currency';
+  }
+
+  @override
+  String showCurrencyBalances(String currency) {
+    return 'Voir les soldes en $currency';
+  }
+
+  @override
+  String get showBitcoinExpenses => 'Voir les dépenses en bitcoin';
+
+  @override
+  String get showBitcoinBalances => 'Voir les soldes en bitcoin';
+
+  @override
+  String get openBitcoinBalances => 'Voir les soldes Bitcoin';
+
+  @override
+  String get bitcoinRepayments => 'Règlements en bitcoin';
+
+  @override
+  String get bitcoinOnlyRepayments =>
+      'Dans ce groupe, les remboursements se font en bitcoin.';
+
+  @override
+  String get rateUnavailable => 'Cours Bitcoin indisponible';
+
+  @override
+  String get balanceWaitingForRate => 'Solde en attente du cours';
+
+  @override
+  String get pendingRateExplanation =>
+      'Les dépenses en attente seront comptées quand le cours de la dépense sera confirmé.';
+
+  @override
+  String get provisionalRate => 'Cours provisoire';
+
+  @override
+  String get atBalance => 'Quitte';
+
+  @override
+  String get shortGroup => 'Groupe';
+
+  @override
+  String get shortShare => 'Ta part';
+
+  @override
+  String get youMember => 'Toi';
+
+  @override
+  String get paidByYou => 'Payé par toi';
+
+  @override
+  String get receivedByYou => 'Reçu par toi';
+
+  @override
+  String get editedByYou => 'Modifié par toi';
+
+  @override
+  String get searchAndFilter => 'Rechercher et filtrer';
+
+  @override
+  String get expenseDetail => 'Détail de la dépense';
+
+  @override
+  String get moreOptions => 'Plus d’options';
+
+  @override
+  String get repayments => 'Remboursements';
+
+  @override
+  String oweToMember(String name) {
+    return 'Tu dois à $name';
+  }
+
+  @override
+  String memberOwesYou(String name) {
+    return '$name te doit';
+  }
+
+  @override
+  String showSettlementHistory(int count) {
+    return 'Voir l’historique ($count)';
+  }
+
+  @override
+  String hideSettlementHistory(int count) {
+    return 'Masquer l’historique ($count)';
+  }
+
+  @override
+  String get recordingBalancePreview =>
+      'Aperçu · remboursement en cours d’enregistrement';
+
+  @override
+  String expenseCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dépenses',
+      one: '$count dépense',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String otherSettlements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count règlements entre amis',
+      one: '$count règlement entre amis',
+    );
+    return '$_temp0';
+  }
 }

@@ -756,4 +756,133 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get languageEnglish => 'English';
+
+  @override
+  String get euros => 'Եվրո';
+
+  @override
+  String get bitcoin => 'Բիթքոյն';
+
+  @override
+  String get showFiatExpenses => 'Դիտել եվրոյով ծախսերը';
+
+  @override
+  String get showFiatBalances => 'Դիտել եվրոյով մնացորդները';
+
+  @override
+  String showCurrencyExpenses(String currency) {
+    return 'Դիտել $currency-ով ծախսերը';
+  }
+
+  @override
+  String showCurrencyBalances(String currency) {
+    return 'Դիտել $currency-ով մնացորդները';
+  }
+
+  @override
+  String get showBitcoinExpenses => 'Դիտել բիթքոյնով ծախսերը';
+
+  @override
+  String get showBitcoinBalances => 'Դիտել բիթքոյնով մնացորդները';
+
+  @override
+  String get openBitcoinBalances => 'Դիտել բիթքոյնով մնացորդները';
+
+  @override
+  String get bitcoinRepayments => 'Մարումներ բիթքոյնով';
+
+  @override
+  String get bitcoinOnlyRepayments =>
+      'Այս խմբում պարտքերը մարվում են բիթքոյնով։';
+
+  @override
+  String get rateUnavailable => 'Բիթքոյնի փոխարժեքը հասանելի չէ';
+
+  @override
+  String get balanceWaitingForRate => 'Մնացորդը սպասում է փոխարժեքին';
+
+  @override
+  String get pendingRateExplanation =>
+      'Սպասող ծախսերը կհաշվարկվեն դրանց փոխարժեքը հաստատվելուց հետո։';
+
+  @override
+  String get provisionalRate => 'Նախնական փոխարժեք';
+
+  @override
+  String get atBalance => 'Հաշիվը փակված է';
+
+  @override
+  String get shortGroup => 'Խումբ';
+
+  @override
+  String get shortShare => 'Քո բաժինը';
+
+  @override
+  String get youMember => 'Դու';
+
+  @override
+  String get paidByYou => 'Վճարել ես դու';
+
+  @override
+  String get receivedByYou => 'Ստացել ես դու';
+
+  @override
+  String get editedByYou => 'Փոփոխել ես դու';
+
+  @override
+  String get searchAndFilter => 'Որոնել և զտել';
+
+  @override
+  String get expenseDetail => 'Ծախսի մանրամասներ';
+
+  @override
+  String get moreOptions => 'Այլ ընտրանքներ';
+
+  @override
+  String get repayments => 'Մարումներ';
+
+  @override
+  String oweToMember(String name) {
+    return 'Դու պարտք ունես՝ $name';
+  }
+
+  @override
+  String memberOwesYou(String name) {
+    return '$name պարտք ունի քեզ';
+  }
+
+  @override
+  String showSettlementHistory(int count) {
+    return 'Դիտել պատմությունը ($count)';
+  }
+
+  @override
+  String hideSettlementHistory(int count) {
+    return 'Թաքցնել պատմությունը ($count)';
+  }
+
+  @override
+  String get recordingBalancePreview => 'Նախադիտում · մարումը գրանցվում է';
+
+  @override
+  String expenseCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ծախս',
+      one: '$count ծախս',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String otherSettlements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count մարում ընկերների միջև',
+      one: '$count մարում ընկերների միջև',
+    );
+    return '$_temp0';
+  }
 }

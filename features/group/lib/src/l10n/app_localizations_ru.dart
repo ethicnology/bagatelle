@@ -767,4 +767,138 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get languageEnglish => 'English';
+
+  @override
+  String get euros => 'Евро';
+
+  @override
+  String get bitcoin => 'Биткоин';
+
+  @override
+  String get showFiatExpenses => 'Посмотреть расходы в евро';
+
+  @override
+  String get showFiatBalances => 'Посмотреть балансы в евро';
+
+  @override
+  String showCurrencyExpenses(String currency) {
+    return 'Посмотреть расходы в $currency';
+  }
+
+  @override
+  String showCurrencyBalances(String currency) {
+    return 'Посмотреть балансы в $currency';
+  }
+
+  @override
+  String get showBitcoinExpenses => 'Посмотреть расходы в биткоинах';
+
+  @override
+  String get showBitcoinBalances => 'Посмотреть балансы в биткоинах';
+
+  @override
+  String get openBitcoinBalances => 'Посмотреть балансы в биткоинах';
+
+  @override
+  String get bitcoinRepayments => 'Расчёты в биткоинах';
+
+  @override
+  String get bitcoinOnlyRepayments =>
+      'В этой группе долги погашаются в биткоинах.';
+
+  @override
+  String get rateUnavailable => 'Курс биткоина недоступен';
+
+  @override
+  String get balanceWaitingForRate => 'Баланс появится после получения курса';
+
+  @override
+  String get pendingRateExplanation =>
+      'Ожидающие расходы будут учтены после подтверждения их курса.';
+
+  @override
+  String get provisionalRate => 'Предварительный курс';
+
+  @override
+  String get atBalance => 'В расчёте';
+
+  @override
+  String get shortGroup => 'Группа';
+
+  @override
+  String get shortShare => 'Твоя доля';
+
+  @override
+  String get youMember => 'Ты';
+
+  @override
+  String get paidByYou => 'Оплачено тобой';
+
+  @override
+  String get receivedByYou => 'Получено тобой';
+
+  @override
+  String get editedByYou => 'Изменено тобой';
+
+  @override
+  String get searchAndFilter => 'Поиск и фильтры';
+
+  @override
+  String get expenseDetail => 'Подробности расхода';
+
+  @override
+  String get moreOptions => 'Дополнительные действия';
+
+  @override
+  String get repayments => 'Возвраты';
+
+  @override
+  String oweToMember(String name) {
+    return 'Твой долг перед $name';
+  }
+
+  @override
+  String memberOwesYou(String name) {
+    return 'У $name перед тобой долг';
+  }
+
+  @override
+  String showSettlementHistory(int count) {
+    return 'Показать историю ($count)';
+  }
+
+  @override
+  String hideSettlementHistory(int count) {
+    return 'Скрыть историю ($count)';
+  }
+
+  @override
+  String get recordingBalancePreview =>
+      'Предпросмотр · возврат ещё записывается';
+
+  @override
+  String expenseCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count расхода',
+      many: '$count расходов',
+      few: '$count расхода',
+      one: '$count расход',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String otherSettlements(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count расчёта между друзьями',
+      many: '$count расчётов между друзьями',
+      few: '$count расчёта между друзьями',
+      one: '$count расчёт между друзьями',
+    );
+    return '$_temp0';
+  }
 }

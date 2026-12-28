@@ -1461,6 +1461,204 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'English'**
   String get languageEnglish;
+
+  /// User-facing message: euros.
+  ///
+  /// In en, this message translates to:
+  /// **'Euros'**
+  String get euros;
+
+  /// User-facing message: bitcoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitcoin'**
+  String get bitcoin;
+
+  /// User-facing message: showFiatExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'View expenses in euros'**
+  String get showFiatExpenses;
+
+  /// User-facing message: showFiatBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'View balances in euros'**
+  String get showFiatBalances;
+
+  /// User-facing message: showCurrencyExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'View expenses in {currency}'**
+  String showCurrencyExpenses(String currency);
+
+  /// User-facing message: showCurrencyBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'View balances in {currency}'**
+  String showCurrencyBalances(String currency);
+
+  /// User-facing message: showBitcoinExpenses.
+  ///
+  /// In en, this message translates to:
+  /// **'View expenses in bitcoin'**
+  String get showBitcoinExpenses;
+
+  /// User-facing message: showBitcoinBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'View balances in bitcoin'**
+  String get showBitcoinBalances;
+
+  /// User-facing message: openBitcoinBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'View Bitcoin balances'**
+  String get openBitcoinBalances;
+
+  /// User-facing message: bitcoinRepayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitcoin settlements'**
+  String get bitcoinRepayments;
+
+  /// User-facing message: bitcoinOnlyRepayments.
+  ///
+  /// In en, this message translates to:
+  /// **'This group settles debts in bitcoin.'**
+  String get bitcoinOnlyRepayments;
+
+  /// User-facing message: rateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Bitcoin rate unavailable'**
+  String get rateUnavailable;
+
+  /// User-facing message: balanceWaitingForRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance awaiting exchange rate'**
+  String get balanceWaitingForRate;
+
+  /// User-facing message: pendingRateExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending expenses will count once their exchange rate is confirmed.'**
+  String get pendingRateExplanation;
+
+  /// User-facing message: provisionalRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Provisional rate'**
+  String get provisionalRate;
+
+  /// User-facing message: atBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Settled'**
+  String get atBalance;
+
+  /// User-facing message: shortGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get shortGroup;
+
+  /// User-facing message: shortShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Your share'**
+  String get shortShare;
+
+  /// User-facing message: youMember.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get youMember;
+
+  /// User-facing message: paidByYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid by you'**
+  String get paidByYou;
+
+  /// User-facing message: receivedByYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Received by you'**
+  String get receivedByYou;
+
+  /// Labels an expense revision made by the active member.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited by you'**
+  String get editedByYou;
+
+  /// User-facing message: searchAndFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Search and filter'**
+  String get searchAndFilter;
+
+  /// User-facing message: expenseDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense details'**
+  String get expenseDetail;
+
+  /// User-facing message: moreOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get moreOptions;
+
+  /// User-facing message: repayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayments'**
+  String get repayments;
+
+  /// User-facing message: oweToMember.
+  ///
+  /// In en, this message translates to:
+  /// **'You owe {name}'**
+  String oweToMember(String name);
+
+  /// User-facing message: memberOwesYou.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} owes you'**
+  String memberOwesYou(String name);
+
+  /// User-facing message: showSettlementHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'View history ({count})'**
+  String showSettlementHistory(int count);
+
+  /// User-facing message: hideSettlementHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide history ({count})'**
+  String hideSettlementHistory(int count);
+
+  /// User-facing message: recordingBalancePreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview · repayment is being recorded'**
+  String get recordingBalancePreview;
+
+  /// User-facing message: expenseCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} expense} other{{count} expenses}}'**
+  String expenseCount(int count);
+
+  /// User-facing message: otherSettlements.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} settlement between friends} other{{count} settlements between friends}}'**
+  String otherSettlements(int count);
 }
 
 class _BagatelleLocalizationsDelegate
