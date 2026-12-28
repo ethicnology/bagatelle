@@ -455,7 +455,11 @@ void main() {
           workspace,
           group,
           replacing: draft,
-          expectation: (transfer: fresh, owed: fresh.amount, request: null),
+          expectation: SettlementExpectation(
+            transfer: fresh,
+            owed: fresh.amount,
+            request: null,
+          ),
         );
         addTearDown(review.close);
         expect(review.state.needsDebtConsent, isTrue);

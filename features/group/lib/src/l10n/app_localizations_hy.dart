@@ -1092,6 +1092,9 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get repaymentRecordAction => 'Գրանցել մարումը';
 
   @override
+  String get repaymentNoLinkedRequest => 'Կապակցված հարցում չկա։';
+
+  @override
   String get repaymentNewDeclaration => 'Նոր հայտարարություն';
 
   @override

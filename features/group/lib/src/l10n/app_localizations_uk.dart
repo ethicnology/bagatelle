@@ -1108,6 +1108,9 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get repaymentRecordAction => 'Записати платіж';
 
   @override
+  String get repaymentNoLinkedRequest => 'Немає пов’язаного запиту.';
+
+  @override
   String get repaymentNewDeclaration => 'Нова заява';
 
   @override

@@ -2368,7 +2368,7 @@ void main() {
         final owner = SettlementCubit(
           ledger,
           trip.group,
-          expectation: (
+          expectation: SettlementExpectation(
             transfer: transfer,
             owed: transfer.amount,
             request: current.openSettlementRequests['a' * 32],

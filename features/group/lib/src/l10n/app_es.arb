@@ -315,6 +315,7 @@
   "repaymentConfirmExcessFirst": "Confirma el exceso para continuar.",
   "repaymentEvidence": "Justificante de pago",
   "repaymentRecordAction": "Registrar el reembolso",
+  "repaymentNoLinkedRequest": "Ninguna solicitud vinculada.",
   "repaymentNewDeclaration": "Nueva declaración",
   "repaymentRequestDebt": "Pedir {amount} a {name}",
   "repaymentRequestWaitForBalance": "Espera a que se registre o se deshaga el reembolso antes de solicitar este importe.",

@@ -1099,6 +1099,9 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get repaymentRecordAction => 'Registrar el reembolso';
 
   @override
+  String get repaymentNoLinkedRequest => 'Ninguna solicitud vinculada.';
+
+  @override
   String get repaymentNewDeclaration => 'Nueva declaración';
 
   @override

@@ -1109,6 +1109,9 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get repaymentRecordAction => 'Записать платёж';
 
   @override
+  String get repaymentNoLinkedRequest => 'Нет связанного запроса.';
+
+  @override
   String get repaymentNewDeclaration => 'Новое заявление';
 
   @override

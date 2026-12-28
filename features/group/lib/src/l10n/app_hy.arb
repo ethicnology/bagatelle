@@ -315,6 +315,7 @@
   "repaymentConfirmExcessFirst": "Շարունակելու համար հաստատիր ավել վճարումը։",
   "repaymentEvidence": "Վճարման ապացույց",
   "repaymentRecordAction": "Գրանցել մարումը",
+  "repaymentNoLinkedRequest": "Կապակցված հարցում չկա։",
   "repaymentNewDeclaration": "Նոր հայտարարություն",
   "repaymentRequestDebt": "Պահանջել {amount} · պարտապան՝ {name}",
   "repaymentRequestWaitForBalance": "Այս գումարը խնդրելուց առաջ սպասիր, մինչև մարումը գրանցվի կամ չեղարկվի։",

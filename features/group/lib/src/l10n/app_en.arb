@@ -1355,6 +1355,7 @@
   "repaymentConfirmExcessFirst": "Confirm the excess to continue.",
   "repaymentEvidence": "Payment evidence",
   "repaymentRecordAction": "Record repayment",
+  "repaymentNoLinkedRequest": "No request is linked.",
   "repaymentNewDeclaration": "New declaration",
   "repaymentRequestDebt": "Request {amount} from {name}",
   "@repaymentRequestDebt": {

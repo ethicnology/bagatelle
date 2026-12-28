@@ -62,11 +62,15 @@ extension _RepaymentRequests on _GroupScreenState {
         ),
       );
       if (reviewed == null || !context.mounted || _group != group) return;
-      await _recordSheet(context, data, (
-        transfer: reviewed.transfer,
-        owed: reviewed.transfer.amount,
-        request: reviewed.request,
-      ));
+      await _recordSheet(
+        context,
+        data,
+        SettlementExpectation(
+          transfer: reviewed.transfer,
+          owed: reviewed.transfer.amount,
+          request: reviewed.request,
+        ),
+      );
     } on PendingRepaymentBlocksRequest catch (error) {
       if (mounted && _group == group) {
         _feedback(_requestBlockMessage(t, error.status));

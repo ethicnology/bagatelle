@@ -1091,6 +1091,9 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get repaymentRecordAction => 'Record repayment';
 
   @override
+  String get repaymentNoLinkedRequest => 'No request is linked.';
+
+  @override
   String get repaymentNewDeclaration => 'New declaration';
 
   @override

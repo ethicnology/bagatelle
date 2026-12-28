@@ -124,12 +124,14 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         )
         .firstOrNull;
     final priorRequest = _reviewedRequest ?? expected.request;
-    final request = workspace.settlementRequest(
-      projection,
-      transfer,
-      id: priorRequest?.request.requestId,
-      preview: preview,
-    );
+    final request = expected.withoutRequest
+        ? null
+        : workspace.settlementRequest(
+            projection,
+            transfer,
+            id: priorRequest?.request.requestId,
+            preview: preview,
+          );
     final unavailable =
         fresh == null || priorRequest?.op.opId != request?.op.opId;
     final owed = fresh?.amount ?? BigInt.zero;
@@ -206,7 +208,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         pocket: transfer.pocket,
         amount: transfer.amount,
       ),
-      settlementExpectation: (
+      settlementExpectation: SettlementExpectation(
         transfer: transfer,
         owed: transfer.amount,
         request: null,
@@ -285,9 +287,10 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       final preview = pending && replacing == null
           ? workspace.repaymentPreview(group, projection)
           : null;
-      final reviewed = (
+      final reviewed = SettlementExpectation(
         transfer: transfer,
         owed: suggested,
+        withoutRequest: expectation?.withoutRequest ?? false,
         request: expectation == null
             ? workspace.settlementRequest(
                 projection,

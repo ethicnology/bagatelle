@@ -315,6 +315,7 @@
   "repaymentConfirmExcessFirst": "Підтвердь переплату, щоб продовжити.",
   "repaymentEvidence": "Підтвердження платежу",
   "repaymentRecordAction": "Записати платіж",
+  "repaymentNoLinkedRequest": "Немає пов’язаного запиту.",
   "repaymentNewDeclaration": "Нова заява",
   "repaymentRequestDebt": "Запитати {amount} · боржник: {name}",
   "repaymentRequestWaitForBalance": "Перш ніж запитувати цю суму, дочекайся запису або скасування платежу.",

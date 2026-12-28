@@ -197,12 +197,14 @@ final class GroupWorkspace {
             .firstOrNull
             ?.amount ??
         BigInt.zero;
-    final request = settlementRequest(
-      projection,
-      transfer,
-      id: expected.request?.request.requestId,
-      preview: preview,
-    );
+    final request = expected.withoutRequest
+        ? null
+        : settlementRequest(
+            projection,
+            transfer,
+            id: expected.request?.request.requestId,
+            preview: preview,
+          );
     if (request?.op.opId != expected.request?.op.opId ||
         request?.remainingAmount != expected.request?.remainingAmount) {
       throw const SettlementRequestChanged();
@@ -1451,11 +1453,19 @@ final class PendingRepaymentBlocksRequest implements Exception {
   final PendingRepaymentStatus status;
 }
 
-typedef SettlementExpectation = ({
-  SuggestedTransfer transfer,
-  BigInt owed,
-  OpenSettlementRequest? request,
-});
+final class SettlementExpectation {
+  const SettlementExpectation({
+    required this.transfer,
+    required this.owed,
+    required this.request,
+    this.withoutRequest = false,
+  }) : assert(!withoutRequest || request == null);
+
+  final SuggestedTransfer transfer;
+  final BigInt owed;
+  final OpenSettlementRequest? request;
+  final bool withoutRequest;
+}
 
 Future<String> _publicKey(Uint8List private) {
   final copy = Uint8List.fromList(private);

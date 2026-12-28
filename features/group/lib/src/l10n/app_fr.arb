@@ -315,6 +315,7 @@
   "repaymentConfirmExcessFirst": "Confirme l’excédent pour continuer.",
   "repaymentEvidence": "Justificatif de paiement",
   "repaymentRecordAction": "Enregistrer le remboursement",
+  "repaymentNoLinkedRequest": "Aucune demande liée.",
   "repaymentNewDeclaration": "Nouvelle déclaration",
   "repaymentRequestDebt": "Demander {amount} à {name}",
   "repaymentRequestWaitForBalance": "Attends que le remboursement soit enregistré ou annulé avant de demander ce montant.",

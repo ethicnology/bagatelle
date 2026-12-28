@@ -499,157 +499,207 @@ void main() {
     }
   });
 
-  testWidgets('settlement history does not offer dead lifecycle actions', (
-    tester,
-  ) async {
-    final deps = (await tester.runAsync(
-      () => AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
-    ))!;
-    final peer = (await tester.runAsync(
-      () => AppDependencies.open(inMemory: true),
-    ))!;
-    try {
-      final group = (await tester.runAsync(() async {
-        final workspace = deps.workspace;
-        final group = await workspace.create(
-          title: 'Historique',
-          members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
-          currency: Currency.eur,
-          policy: AccountingPolicy.twoPocketFiatPreserved,
-        );
-        final alice = MemberId('m0');
-        final bob = MemberId('m1');
-        final link = await workspace.inviteLink(group);
-        await peer.workspace.join(link.fragment);
-        await peer.workspace.claim(group, bob);
-        Future<void> merge(GroupWorkspace from, GroupWorkspace to) async {
-          final rows = await from.ledger.readOps(group);
-          await to.ledger.merge(rows.map((row) => row.entry));
-        }
-
-        await merge(peer.workspace, workspace);
-        await workspace.append(
-          group,
-          ExpenseAdded(
-            kind: ExpenseKind.expense,
-            pocket: Pocket.fiat(Currency.eur),
-            amount: BigInt.from(7950),
-            payerId: bob,
-            participants: [ExpenseShareSpec(memberId: alice)],
-            occurredAtUtcMinute: workspace.nowMinute,
+  for (final originalOpen in [true, false]) {
+    testWidgets(
+      'settlement history does not offer dead lifecycle actions (original request open: $originalOpen)',
+      (tester) async {
+        final deps = (await tester.runAsync(
+          () => AppDependencies.open(
+            inMemory: true,
+            spotQuote: (_) async => null,
           ),
-        );
-        SettlementRecorded record(int number, {String? requestId}) =>
-            SettlementRecorded(
-              settlementId: '$number' * 32,
-              payerId: alice,
-              payeeId: bob,
-              pocket: Pocket.fiat(Currency.eur),
-              amountDischarged: BigInt.from(number * 100),
-              requestId: requestId,
+        ))!;
+        final peer = (await tester.runAsync(
+          () => AppDependencies.open(inMemory: true),
+        ))!;
+        try {
+          final group = (await tester.runAsync(() async {
+            final workspace = deps.workspace;
+            final group = await workspace.create(
+              title: 'Historique',
+              members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+              currency: Currency.eur,
+              policy: AccountingPolicy.twoPocketFiatPreserved,
             );
-        final withdrawn = await workspace.append(group, record(1));
-        await workspace.append(
-          group,
-          SettlementWithdrawn(settlementOpId: withdrawn.opId),
-        );
-        final confirmed = await workspace.append(group, record(2));
-        await merge(workspace, peer.workspace);
-        await peer.workspace.append(
-          group,
-          SettlementConfirmed(settlementOpId: confirmed.opId),
-        );
-        final request = 'e' * 32;
-        await peer.workspace.append(
-          group,
-          SettlementRequested(
-            requestId: request,
-            creditorId: bob,
-            debtorId: alice,
-            pocket: Pocket.fiat(Currency.eur),
-            amount: BigInt.from(700),
-          ),
-        );
-        final contested = await peer.workspace.append(
-          group,
-          record(3, requestId: request),
-        );
-        await merge(peer.workspace, workspace);
-        await workspace.append(
-          group,
-          SettlementContested(
-            settlementOpId: contested.opId,
-            reasonCode: 'disputed',
-          ),
-        );
-        return group;
-      }))!;
-      await tester.binding.setSurfaceSize(const Size(390, 844));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
-      );
-      await _tap(tester, find.text('Historique'));
-      await _tap(tester, find.text('Soldes'));
-      await _tap(tester, find.text('Voir l’historique (3)'));
-      Future<void> check(
-        int amount,
-        String message, {
-        bool recreate = false,
-      }) async {
-        await _tap(
-          tester,
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is KitAmountRow &&
-                widget.title == 'Toi → Bob' &&
-                widget.amount.exactUnits == BigInt.from(amount),
-          ),
-        );
-        await _awaitWidget(tester, find.text('Détail du remboursement'));
-        expect(find.text(message).hitTestable(), findsOneWidget);
-        expect(find.text('Confirmer réception'), findsNothing);
-        expect(find.text('Contester'), findsNothing);
-        expect(find.text('Retirer'), findsNothing);
-        if (recreate) {
-          final before = (await deps.ledger.readOps(group)).length;
-          await _tap(tester, find.text('Nouvelle déclaration'));
-          final form = find.byType(KitSettlementRecordSheet);
-          await _awaitWidget(tester, form);
-          expect(
-            tester.widget<KitSettlementRecordSheet>(form).amount.exactUnits,
-            BigInt.from(300),
+            final alice = MemberId('m0');
+            final bob = MemberId('m1');
+            final link = await workspace.inviteLink(group);
+            await peer.workspace.join(link.fragment);
+            await peer.workspace.claim(group, bob);
+            Future<void> merge(GroupWorkspace from, GroupWorkspace to) async {
+              final rows = await from.ledger.readOps(group);
+              await to.ledger.merge(rows.map((row) => row.entry));
+            }
+
+            await merge(peer.workspace, workspace);
+            await workspace.append(
+              group,
+              ExpenseAdded(
+                kind: ExpenseKind.expense,
+                pocket: Pocket.fiat(Currency.eur),
+                amount: BigInt.from(7950),
+                payerId: bob,
+                participants: [ExpenseShareSpec(memberId: alice)],
+                occurredAtUtcMinute: workspace.nowMinute,
+              ),
+            );
+            SettlementRecorded record(int number, {String? requestId}) =>
+                SettlementRecorded(
+                  settlementId: '$number' * 32,
+                  payerId: alice,
+                  payeeId: bob,
+                  pocket: Pocket.fiat(Currency.eur),
+                  amountDischarged: BigInt.from(number * 100),
+                  requestId: requestId,
+                );
+            final withdrawn = await workspace.append(group, record(1));
+            await workspace.append(
+              group,
+              SettlementWithdrawn(settlementOpId: withdrawn.opId),
+            );
+            final confirmed = await workspace.append(group, record(2));
+            await merge(workspace, peer.workspace);
+            await peer.workspace.append(
+              group,
+              SettlementConfirmed(settlementOpId: confirmed.opId),
+            );
+            final request = 'e' * 32;
+            await peer.workspace.append(
+              group,
+              SettlementRequested(
+                requestId: request,
+                creditorId: bob,
+                debtorId: alice,
+                pocket: Pocket.fiat(Currency.eur),
+                amount: BigInt.from(700),
+              ),
+            );
+            final contested = await peer.workspace.append(
+              group,
+              record(3, requestId: request),
+            );
+            await merge(peer.workspace, workspace);
+            await workspace.append(
+              group,
+              SettlementContested(
+                settlementOpId: contested.opId,
+                reasonCode: 'disputed',
+              ),
+            );
+            if (!originalOpen) {
+              await merge(workspace, peer.workspace);
+              await peer.workspace.append(group, record(7, requestId: request));
+              await peer.workspace.append(
+                group,
+                SettlementRequested(
+                  requestId: 'f' * 32,
+                  creditorId: bob,
+                  debtorId: alice,
+                  pocket: Pocket.fiat(Currency.eur),
+                  amount: BigInt.from(600),
+                ),
+              );
+              await merge(peer.workspace, workspace);
+              final requests = (await workspace.project(group))
+                  .openSettlementRequests;
+              expect(requests.keys, contains('f' * 32));
+              expect(requests.keys, isNot(contains(request)));
+            }
+            return group;
+          }))!;
+          await tester.binding.setSurfaceSize(const Size(390, 844));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(
+            BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
           );
-          expect(find.textContaining('Dette actuelle : 77,50'), findsOneWidget);
-          expect((await deps.ledger.readOps(group)).length, before);
-          expect(deps.workspace.pendingRepayment.active, isNull);
+          await _tap(tester, find.text('Historique'));
+          await _tap(tester, find.text('Soldes'));
           await _tap(
             tester,
-            find.text('Enregistrer le remboursement'),
-            settle: false,
+            find.text('Voir l’historique (${originalOpen ? 3 : 4})'),
           );
-          await _awaitDismissal(tester, form);
-          expect(
-            deps.workspace.pendingRepayment.active!.record.requestId,
-            'e' * 32,
-          );
-          return;
-        } else {
-          expect(find.text('Nouvelle déclaration'), findsNothing);
-        }
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-      }
+          Future<void> check(
+            int amount,
+            String message, {
+            bool recreate = false,
+          }) async {
+            await _tap(
+              tester,
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is KitAmountRow &&
+                    widget.title == 'Toi → Bob' &&
+                    widget.amount.exactUnits == BigInt.from(amount),
+              ),
+            );
+            await _awaitWidget(tester, find.text('Détail du remboursement'));
+            expect(find.text(message).hitTestable(), findsOneWidget);
+            expect(find.text('Confirmer réception'), findsNothing);
+            expect(find.text('Contester'), findsNothing);
+            expect(find.text('Retirer'), findsNothing);
+            if (recreate) {
+              final before = (await deps.ledger.readOps(group)).length;
+              await _tap(tester, find.text('Nouvelle déclaration'));
+              final form = find.byType(KitSettlementRecordSheet);
+              await _awaitWidget(tester, form);
+              expect(
+                tester.widget<KitSettlementRecordSheet>(form).amount.exactUnits,
+                BigInt.from(300),
+              );
+              expect(
+                find.textContaining(
+                  'Dette actuelle : ${originalOpen ? '77,50' : '70,50'}',
+                ),
+                findsOneWidget,
+              );
+              if (!originalOpen) {
+                expect(find.text('Aucune demande liée.'), findsOneWidget);
+              }
+              expect((await deps.ledger.readOps(group)).length, before);
+              expect(deps.workspace.pendingRepayment.active, isNull);
+              await _tap(
+                tester,
+                find.text('Enregistrer le remboursement'),
+                settle: false,
+              );
+              await _awaitDismissal(tester, form);
+              expect(
+                deps.workspace.pendingRepayment.active!.record.requestId,
+                originalOpen ? 'e' * 32 : null,
+              );
+              final declaration =
+                  deps.workspace.pendingRepayment.active!.record;
+              expect(
+                await tester.runAsync(deps.workspace.pendingRepayment.flush),
+                isTrue,
+              );
+              final saved =
+                  (await tester.runAsync(
+                    () => deps.workspace.project(group),
+                  ))!.settlements.values.singleWhere(
+                    (entry) =>
+                        entry.record.settlementId == declaration.settlementId,
+                  );
+              expect(saved.record.requestId, originalOpen ? 'e' * 32 : null);
+              return;
+            } else {
+              expect(find.text('Nouvelle déclaration'), findsNothing);
+            }
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          }
 
-      await check(100, 'Retiré');
-      await check(200, 'Réception confirmée');
-      await check(300, 'Contesté', recreate: true);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await _close(tester, deps);
-      await _close(tester, peer);
-    }
-  });
+          await check(100, 'Retiré');
+          await check(200, 'Réception confirmée');
+          await check(300, 'Contesté', recreate: true);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await _close(tester, deps);
+          await _close(tester, peer);
+        }
+      },
+    );
+  }
 
   testWidgets('demo exits through its action, Escape, and system back', (
     tester,

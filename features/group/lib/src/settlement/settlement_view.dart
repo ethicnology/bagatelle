@@ -49,7 +49,7 @@ extension _SettlementView on _GroupScreenState {
       transfer,
       preview: workspace.repaymentPreview(group, data.projection),
     );
-    final expectation = (
+    final expectation = SettlementExpectation(
       transfer: transfer,
       owed: transfer.amount,
       request: request,
@@ -268,7 +268,12 @@ extension _SettlementView on _GroupScreenState {
           replacing: replacing,
           initialAmount: initialAmount,
           flushImmediately: () => _backgrounding || !mounted,
-          requestAction: data.me == transfer.creditorId && replacing == null
+          requestAction: expectation.withoutRequest
+              ? (context, _) => Text(
+                  t.repaymentNoLinkedRequest,
+                  style: KitTheme.typeOf(context).caption,
+                )
+              : data.me == transfer.creditorId && replacing == null
               ? (context, owed) {
                   final current = cubit.reviewedRequest;
                   final updated = SuggestedTransfer(
@@ -395,20 +400,24 @@ extension _SettlementView on _GroupScreenState {
         )
         .firstOrNull;
     final oldId = pending.record.requestId;
-    final request = workspace.settlementRequest(
-      current.projection,
-      old,
-      id: oldId,
-    );
+    final request = pending.expectation.withoutRequest
+        ? null
+        : workspace.settlementRequest(current.projection, old, id: oldId);
     if (fresh == null || request?.request.requestId != oldId) {
       _feedback(_t.settlementChangedError);
       return;
     }
-    await _recordSheet(context, current, (
-      transfer: fresh,
-      owed: fresh.amount,
-      request: request,
-    ), replacing: pending);
+    await _recordSheet(
+      context,
+      current,
+      SettlementExpectation(
+        transfer: fresh,
+        owed: fresh.amount,
+        request: request,
+        withoutRequest: pending.expectation.withoutRequest,
+      ),
+      replacing: pending,
+    );
   }
 
   Widget _settlementTile(
@@ -704,17 +713,17 @@ extension _SettlementView on _GroupScreenState {
               transfer,
               id: originalRequest,
             );
-      // Do not silently substitute an unrelated request for the disputed one.
-      if (request == null &&
-          workspace.settlementRequest(projection, transfer) != null) {
-        _feedback(t.settlementChangedError);
-        return;
-      }
-      await _recordSheet(context, data, (
-        transfer: transfer,
-        owed: transfer.amount,
-        request: request,
-      ), initialAmount: item.record.amountDischarged);
+      await _recordSheet(
+        context,
+        data,
+        SettlementExpectation(
+          transfer: transfer,
+          owed: transfer.amount,
+          request: request,
+          withoutRequest: request == null,
+        ),
+        initialAmount: item.record.amountDischarged,
+      );
       return;
     }
     final latest = await workspace.project(data.local.groupId);

@@ -1996,6 +1996,12 @@ abstract class BagatelleLocalizations {
   /// **'Record repayment'**
   String get repaymentRecordAction;
 
+  /// No description provided for @repaymentNoLinkedRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'No request is linked.'**
+  String get repaymentNoLinkedRequest;
+
   /// No description provided for @repaymentNewDeclaration.
   ///
   /// In en, this message translates to:

@@ -1107,6 +1107,9 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get repaymentRecordAction => 'Enregistrer le remboursement';
 
   @override
+  String get repaymentNoLinkedRequest => 'Aucune demande liée.';
+
+  @override
   String get repaymentNewDeclaration => 'Nouvelle déclaration';
 
   @override
