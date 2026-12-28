@@ -96,6 +96,7 @@ final class GroupSyncEngine {
       .then(encodeLowerHex);
   Future<void> _tail = Future.value();
   String? _checkedWriter;
+  _Bundle? _unpersistedManifestAck;
   bool _closed = false;
   Future<PublishResult>? _poll;
   bool _polling = false;
@@ -507,6 +508,11 @@ final class GroupSyncEngine {
 
   Future<PublishResult> _publish() async {
     if (_relays.isEmpty) return PublishResult.noRelayAccepted;
+    if (_unpersistedManifestAck case final bundle?) {
+      // Do not replace the reservation while its accepted coverage is still
+      // only in memory. The ACK is already proven; no relay query is needed.
+      await _persistManifestAck(bundle);
+    }
     final cursor = await _readCursor();
     final tag = await _discoveryTag;
     final writer = _Writer.fromJson(await store.readWriter(groupId));
@@ -855,6 +861,12 @@ final class GroupSyncEngine {
     );
   }
 
+  Future<void> _persistManifestAck(_Bundle bundle) async {
+    _unpersistedManifestAck = bundle;
+    await _recordBundleReceipt(bundle);
+    _unpersistedManifestAck = null;
+  }
+
   void _prepareRetiredDeletions(
     _Writer writer,
     Secp256k1Keypair pair,
@@ -922,7 +934,7 @@ final class GroupSyncEngine {
         if (!await _sendTo(relay, pending.event)) return null;
         // The first manifest ACK covers exactly this bundle, not later local
         // writes. Chunk ACKs and ephemeral live delivery do not count.
-        await (recordReceipt ??= _recordBundleReceipt(pending));
+        await (recordReceipt ??= _persistManifestAck(pending));
         return relay;
       }),
     );
