@@ -5,6 +5,37 @@ import 'package:kit/kit.dart';
 import 'fixtures.dart';
 
 void main() {
+  test('full dates use the month form used in sentences', () {
+    expect(
+      const KitStrings.fr().formatCalendarDayLabel(13, 6, 2026),
+      '13 juin 2026',
+    );
+    expect(
+      const KitStrings.fr().formatCalendarDayLabel(1, 6, 2026),
+      '1er juin 2026',
+    );
+    expect(
+      const KitStrings.en().formatCalendarDayLabel(13, 6, 2026),
+      'June 13, 2026',
+    );
+    expect(
+      const KitStrings.es().formatCalendarDayLabel(13, 6, 2026),
+      '13 de junio de 2026',
+    );
+    expect(
+      const KitStrings.ru().formatCalendarDayLabel(13, 6, 2026),
+      '13 июня 2026 г.',
+    );
+    expect(
+      const KitStrings.uk().formatCalendarDayLabel(13, 6, 2026),
+      '13 червня 2026 р.',
+    );
+    expect(
+      const KitStrings.hy().formatCalendarDayLabel(13, 6, 2026),
+      '2026 թ. հունիսի 13',
+    );
+  });
+
   testWidgets(
     'KitCalendarPickerSheet navigates months, clamps > today, and selects days',
     (tester) async {

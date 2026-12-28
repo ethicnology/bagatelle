@@ -1287,8 +1287,63 @@ final class KitStrings {
     _ => 'Groupe $groupName. Changer de groupe',
   };
 
-  String formatCalendarDayLabel(int day, int month, int year) =>
-      '$day ${monthNames[month - 1]} $year';
+  String formatCalendarDayLabel(int day, int month, int year) {
+    final name = monthNames[month - 1];
+    return switch (languageCode) {
+      'en' => '$name $day, $year',
+      'es' => '$day de ${name.toLowerCase()} de $year',
+      'ru' => '$day ${_russianDateMonths[month - 1]} $year г.',
+      'uk' => '$day ${_ukrainianDateMonths[month - 1]} $year р.',
+      'hy' => '$year թ. ${_armenianDateMonths[month - 1]} $day',
+      _ => '${calendarDayNumber(day)} ${name.toLowerCase()} $year',
+    };
+  }
+
+  String calendarDayNumber(int day) =>
+      languageCode == 'fr' && day == 1 ? '1er' : '$day';
+
+  static const _russianDateMonths = [
+    'января',
+    'февраля',
+    'марта',
+    'апреля',
+    'мая',
+    'июня',
+    'июля',
+    'августа',
+    'сентября',
+    'октября',
+    'ноября',
+    'декабря',
+  ];
+  static const _ukrainianDateMonths = [
+    'січня',
+    'лютого',
+    'березня',
+    'квітня',
+    'травня',
+    'червня',
+    'липня',
+    'серпня',
+    'вересня',
+    'жовтня',
+    'листопада',
+    'грудня',
+  ];
+  static const _armenianDateMonths = [
+    'հունվարի',
+    'փետրվարի',
+    'մարտի',
+    'ապրիլի',
+    'մայիսի',
+    'հունիսի',
+    'հուլիսի',
+    'օգոստոսի',
+    'սեպտեմբերի',
+    'հոկտեմբերի',
+    'նոյեմբերի',
+    'դեկտեմբերի',
+  ];
 
   String groupTotalAndShareLabel(String total, String share) =>
       '$groupTotal $total. $myShare, $share';

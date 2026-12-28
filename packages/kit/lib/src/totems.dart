@@ -109,6 +109,33 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
           !widget.awaitingConfirmation)
         strings.allSettled,
     ];
+    if (widget.compact && statuses.contains(strings.allSettled)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            children: [
+              for (final item in candidates)
+                KitControl(
+                  label: strings.participantBalanceExplainLabel(
+                    item.name,
+                    item.amount.spokenIn(context),
+                  ),
+                  onTap: () => widget.onExplain(item.id),
+                  alignment: Alignment.centerLeft,
+                  child: KitParticipantMark(
+                    key: ValueKey('kit-totem-settled-${item.id}'),
+                    id: item.id,
+                    initials: item.initials,
+                  ),
+                ),
+            ],
+          ),
+          Text(strings.allSettled, style: type.style(21, weight: 800)),
+          const SizedBox(height: 8),
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth.isFinite
@@ -158,6 +185,18 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
             );
         final activeIndex = items.indexWhere((item) => item.id == _active);
         final index = activeIndex < 0 ? 0 : activeIndex;
+        final descent = items.fold(
+          0.0,
+          (max, item) => math.max(max, -item.extent),
+        );
+        final labelHeight = MediaQuery.textScalerOf(context)
+            .scale(showAmounts ? 32 : 18);
+        final stageHeight = widget.compact && !flat
+            ? math.min(
+                KitTotemSculpture.stageHeight,
+                126 + math.max(6, descent * 64) + labelHeight,
+              )
+            : KitTotemSculpture.stageHeight;
         return ColoredBox(
           color: type.colors.field,
           child: Column(
@@ -167,68 +206,74 @@ class _KitTotemSculptureState extends State<KitTotemSculpture> {
                 for (final item in items)
                   _TotemRow(item: item, onTap: () => widget.onExplain(item.id))
               else
-                SizedBox(
-                  width: width,
-                  height: KitTotemSculpture.stageHeight,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: KitTotemSculpture.stageHeight / 2,
-                        child: SizedBox(
-                          key: const ValueKey('kit-zero-horizon'),
-                          height: KitTotemSculpture._horizonThickness,
-                          child: ColoredBox(color: type.colors.ink),
-                        ),
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: stageHeight / KitTotemSculpture.stageHeight,
+                    child: SizedBox(
+                      width: width,
+                      height: KitTotemSculpture.stageHeight,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: KitTotemSculpture.stageHeight / 2,
+                            child: SizedBox(
+                              key: const ValueKey('kit-zero-horizon'),
+                              height: KitTotemSculpture._horizonThickness,
+                              child: ColoredBox(color: type.colors.ink),
+                            ),
+                          ),
+                          if (flat && (!widget.compact || widget.emptyGroup))
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              bottom: KitTotemSculpture.stageHeight / 2 + 16,
+                              child: Column(
+                                children: [
+                                  for (final status in statuses)
+                                    Text(
+                                      status,
+                                      style: type.style(18, weight: 700),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                ],
+                              ),
+                            )
+                          else
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              primary: false,
+                              physics: slot * items.length > width
+                                  ? null
+                                  : const NeverScrollableScrollPhysics(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final item in items)
+                                    SizedBox(
+                                      width: slot,
+                                      height: KitTotemSculpture.stageHeight,
+                                      child: _TotemColumn(
+                                        key: ValueKey(item.id),
+                                        item: item,
+                                        barWidth: barWidth,
+                                        showAmount: showAmounts,
+                                        amountStyle: nominal,
+                                        onTap: () {
+                                          setState(() => _active = item.id);
+                                          widget.onExplain(item.id);
+                                        },
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
-                      if (flat && (!widget.compact || widget.emptyGroup))
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: KitTotemSculpture.stageHeight / 2 + 16,
-                          child: Column(
-                            children: [
-                              for (final status in statuses)
-                                Text(
-                                  status,
-                                  style: type.style(18, weight: 700),
-                                  textAlign: TextAlign.center,
-                                ),
-                            ],
-                          ),
-                        )
-                      else
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          primary: false,
-                          physics: slot * items.length > width
-                              ? null
-                              : const NeverScrollableScrollPhysics(),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final item in items)
-                                SizedBox(
-                                  width: slot,
-                                  height: KitTotemSculpture.stageHeight,
-                                  child: _TotemColumn(
-                                    key: ValueKey(item.id),
-                                    item: item,
-                                    barWidth: barWidth,
-                                    showAmount: showAmounts,
-                                    amountStyle: nominal,
-                                    onTap: () {
-                                      setState(() => _active = item.id);
-                                      widget.onExplain(item.id);
-                                    },
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               if (!flat || (widget.compact && !widget.emptyGroup))

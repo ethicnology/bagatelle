@@ -26,22 +26,15 @@ class KitStaySummaryStrip extends StatelessWidget {
     final type = KitTheme.typeOf(context);
     final strings = KitTheme.stringsOf(context);
     final total = groupTotal;
+    String compactAmount(KitAmount amount) => amount.plainTextFor(
+      KitTheme.bitcoinUnitOf(context),
+      groupSeparator: strings.groupSeparator,
+      decimalSeparator: strings.decimalSeparator,
+    );
     final Widget summary = switch ((compactLabels, groupTotal)) {
-      ((final groupLabel, final shareLabel)?, final total?) => Wrap(
-        spacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          KitFormattedAmount(
-            prefix: '$groupLabel ',
-            amount: total,
-            style: type.caption,
-          ),
-          KitFormattedAmount(
-            prefix: '· $shareLabel ',
-            amount: share,
-            style: type.caption,
-          ),
-        ],
+      ((final groupLabel, final shareLabel)?, final total?) => Text(
+        '$groupLabel ${compactAmount(total)}\u00a0· $shareLabel ${compactAmount(share)}',
+        style: type.caption,
       ),
       _ =>
         total != null

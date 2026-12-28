@@ -196,6 +196,8 @@ extension _BalancesView on _GroupScreenState {
               KitTextControl(
                 strings.whyThisAmount,
                 trailing: const KitNextIcon(),
+                trailingAtEnd: true,
+                weight: 700,
                 alignment: Alignment.centerLeft,
                 padding: EdgeInsets.zero,
                 onTap: () =>

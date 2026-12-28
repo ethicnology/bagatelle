@@ -282,6 +282,7 @@ class KitTextControl extends StatelessWidget {
     this.secondary = false,
     this.fitSingleLine = false,
     this.weight,
+    this.trailingAtEnd = false,
   });
 
   final String text;
@@ -302,6 +303,7 @@ class KitTextControl extends StatelessWidget {
   final bool secondary;
   final bool fitSingleLine;
   final double? weight;
+  final bool trailingAtEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -360,9 +362,12 @@ class KitTextControl extends StatelessWidget {
       child: trailing == null
           ? title
           : Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: trailingAtEnd ? MainAxisSize.max : MainAxisSize.min,
               children: [
-                Flexible(child: title),
+                Flexible(
+                  fit: trailingAtEnd ? FlexFit.tight : FlexFit.loose,
+                  child: title,
+                ),
                 const SizedBox(width: 4),
                 trailing!,
               ],

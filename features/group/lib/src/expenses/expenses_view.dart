@@ -86,8 +86,10 @@ extension _ExpensesView on _GroupScreenState {
       children: [
         _pocketSelector(context, fiat, selected, KitTab.expenses),
         const SizedBox(height: 8),
-        if (provisional.isNotEmpty)
+        if (provisional.isNotEmpty) ...[
           KitStatusLine(t.rateUnavailable, detail: t.pendingRateExplanation),
+          const SizedBox(height: 4),
+        ],
         if (!widget.readOnly && data.me == null && !data.lostClaim)
           KitTextControl(
             t.whoAreYou,
@@ -129,6 +131,7 @@ extension _ExpensesView on _GroupScreenState {
                   },
           ),
         if (!deferredSummary) summary,
+        if (hero && waiting) const SizedBox(height: 6),
         if (hero)
           KitOtherPocketRow(
             summary: '${_pocketTitle(other, t)} · $otherDirection',
@@ -189,10 +192,9 @@ extension _ExpensesView on _GroupScreenState {
         key: PageStorageKey(hero ? 'expenses-mobile' : 'expenses-desktop'),
         controller: hero ? _expensesMobileScroll : _expensesDesktopScroll,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        itemCount: visible.length + 1 + (deferredSummary ? 1 : 0),
+        itemCount: visible.length + 1,
         itemBuilder: (context, index) {
           if (index == 0) return header;
-          if (index > visible.length) return summary;
           final item = visible[index - 1];
           final expense = item.expense;
           final date = _dayLabel(expense.occurredAtUtcMinute);

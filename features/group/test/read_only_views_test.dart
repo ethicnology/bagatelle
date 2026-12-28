@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -219,8 +220,8 @@ Future<T> _drive<T>(WidgetTester tester, Future<T> pending) async {
 }
 
 void _viewport(WidgetTester tester, Size size) {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 3;
+  tester.view.physicalSize = size * 3;
   addTearDown(tester.view.reset);
 }
 
@@ -243,10 +244,17 @@ Future<void> _awaitWidget(WidgetTester tester, Finder target) async {
 Future<void> _capture(String name) async {
   const root = String.fromEnvironment('UX_CAPTURE_ROOT');
   if (root.isEmpty) return;
-  await expectLater(
-    find.byKey(const ValueKey('real-group-capture')),
-    matchesGoldenFile('$root/$name.png'),
-  );
+  final boundary = find.byKey(const ValueKey('real-group-capture'));
+  final image = (await TestAsyncUtils.guard(() async {
+    final render =
+        boundary.evaluate().single.renderObject! as RenderRepaintBoundary;
+    return render.toImageSync(pixelRatio: 3);
+  }));
+  try {
+    await expectLater(image, matchesGoldenFile('$root/$name.png'));
+  } finally {
+    image.dispose();
+  }
 }
 
 Finder _section(KitTab tab) => find.byKey(
@@ -484,14 +492,11 @@ void main() {
           await _mount(tester, trip);
           await _tap(tester, find.text('Soldes'));
           expect(find.text('On est quittes.'), findsOneWidget);
-          expect(
-            find.byKey(const ValueKey('kit-zero-horizon')),
-            findsOneWidget,
-          );
-          expect(
-            find.byKey(const ValueKey('kit-totem-zero-m1')),
-            findsOneWidget,
-          );
+          expect(tester.getTopLeft(find.text('On est quittes.')).dx, 16);
+          final jules = find.byKey(const ValueKey('kit-totem-settled-m1'));
+          final camille = find.byKey(const ValueKey('kit-totem-settled-m0'));
+          expect(tester.getTopLeft(jules).dy, tester.getTopLeft(camille).dy);
+          expect(find.byKey(const ValueKey('kit-zero-horizon')), findsNothing);
           expect(find.byKey(const ValueKey('kit-totem-bar-m1')), findsNothing);
           final history = find.text('Voir l’historique (1)');
           expect(
