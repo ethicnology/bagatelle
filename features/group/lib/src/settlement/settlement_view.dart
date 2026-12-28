@@ -1,6 +1,29 @@
 part of '../group_screen.dart';
 
 extension _SettlementView on _GroupScreenState {
+  String _spokenTransfer(
+    BuildContext context,
+    _GroupData data,
+    SuggestedTransfer transfer,
+  ) {
+    final t = _l10n(context);
+    final amount = kitAmount(
+      transfer.amount,
+      transfer.pocket,
+    ).spokenIn(context);
+    if (data.me == transfer.debtorId) {
+      return '${t.oweToMember(_name(transfer.creditorId))} · $amount';
+    }
+    if (data.me == transfer.creditorId) {
+      return '${t.memberOwesYou(_name(transfer.debtorId))} · $amount';
+    }
+    return t.debtBetween(
+      _name(transfer.debtorId),
+      _name(transfer.creditorId),
+      amount,
+    );
+  }
+
   Widget _transferCard(
     BuildContext context,
     _GroupData data,
@@ -44,11 +67,7 @@ extension _SettlementView on _GroupScreenState {
       from: _memberLabel(data, transfer.debtorId),
       to: _memberLabel(data, transfer.creditorId),
       amount: kitAmount(transfer.amount, transfer.pocket),
-      transferLabel: t.debtBetween(
-        _memberLabel(data, transfer.debtorId),
-        _memberLabel(data, transfer.creditorId),
-        kitAmount(transfer.amount, transfer.pocket).spokenIn(context),
-      ),
+      transferLabel: _spokenTransfer(context, data, transfer),
       viewerIsPayer: party ? data.me == transfer.debtorId : null,
       recordLabel: t.settlementDetailsBitcoin,
       quickMarkPaidLabel: _quickWrites.contains(quickKey)

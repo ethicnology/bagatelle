@@ -930,6 +930,6 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String repaymentBetween(String payer, String payee, String amount) {
-    return '$payer a versé $amount à $payee.';
+    return 'Remboursement de $payer à $payee : $amount.';
   }
 }

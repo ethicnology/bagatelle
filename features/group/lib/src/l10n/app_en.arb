@@ -1215,7 +1215,7 @@
       }
     }
   },
-  "repaymentBetween": "{payer} paid {amount} to {payee}.",
+  "repaymentBetween": "Repayment from {payer} to {payee}: {amount}.",
   "@repaymentBetween": {
     "placeholders": {
       "payer": {

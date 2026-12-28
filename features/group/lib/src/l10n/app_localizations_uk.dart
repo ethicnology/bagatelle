@@ -201,19 +201,19 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get balancesTab => 'Баланси';
 
   @override
-  String get owedToYou => 'Вам винні';
+  String get owedToYou => 'Тобі винні';
 
   @override
-  String get youOwe => 'Ви винні';
+  String get youOwe => 'Твій борг';
 
   @override
-  String get yourBalance => 'Ваш баланс';
+  String get yourBalance => 'Твій баланс';
 
   @override
-  String get alsoOwedToYou => 'Вам також винні';
+  String get alsoOwedToYou => 'Тобі також винні';
 
   @override
-  String get youAlsoOwe => 'Ви також винні';
+  String get youAlsoOwe => 'Твій додатковий борг';
 
   @override
   String pendingSettlementRequests(int count) {
@@ -405,7 +405,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String settlementRequestFrom(String creditor, String amount) {
-    return '$creditor просить у вас $amount.';
+    return '$creditor просить у тебе $amount.';
   }
 
   @override
@@ -421,7 +421,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get markAsPaid => 'Позначити як сплачене';
 
   @override
-  String get repaymentRecorded => 'Повернення записано';
+  String get repaymentRecorded => 'Запис про погашення збережено';
 
   @override
   String get requestRecordedNoBalanceChange =>
@@ -429,7 +429,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String settlementReminder(String debtor, String creditor, String amount) {
-    return '$debtor → $creditor: $amount до сплати поза Bagatelle.';
+    return 'Боржник: $debtor. Кредитор: $creditor. До сплати поза Bagatelle: $amount.';
   }
 
   @override
@@ -443,13 +443,14 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get confirmReceiptAction => 'Підтвердити отримання';
 
   @override
-  String get receiptConfirmed => 'Отримання підтверджено';
+  String get receiptConfirmed => 'Отримання платежу підтверджено';
 
   @override
-  String get settlementWithdrawn => 'Відкликано';
+  String get settlementWithdrawn => 'Скасування розрахунку';
 
   @override
-  String get recreateWithProof => 'Відкличте і створіть знову з підтвердженням';
+  String get recreateWithProof =>
+      'Відклич запис і створи новий із підтвердженням';
 
   @override
   String get loadingReference => 'Завантаження посилання…';
@@ -465,16 +466,16 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get withdrawAction => 'Відкликати';
 
   @override
-  String get settlementRecorded => 'Розрахунок записано.';
+  String get settlementRecorded => 'Запис про розрахунок збережено.';
 
   @override
-  String get invalidAmount => 'Введіть дійсну суму.';
+  String get invalidAmount => 'Введи коректну суму.';
 
   @override
-  String get confirmOverpayment => 'Підтвердьте переплату перед збереженням.';
+  String get confirmOverpayment => 'Підтвердь переплату перед збереженням.';
 
   @override
-  String get waitForValidRate => 'Зачекайте на дійсний курс конвертації.';
+  String get waitForValidRate => 'Дочекайся актуального курсу.';
 
   @override
   String get currentRateUnavailable => 'Поточний курс недоступний.';
@@ -501,7 +502,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Розрахунок записано без приватного посилання.';
 
   @override
-  String get lightningInputFormat => 'Введіть хеш або BOLT11, потім прообраз.';
+  String get lightningInputFormat => 'Введи хеш або BOLT11, потім прообраз.';
 
   @override
   String get preimageHexError =>
@@ -819,7 +820,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get provisionalRate => 'Попередній курс';
 
   @override
-  String get atBalance => 'У розрахунку';
+  String get atBalance => 'Боргів немає';
 
   @override
   String get shortGroup => 'Група';
@@ -849,11 +850,11 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get moreOptions => 'Більше дій';
 
   @override
-  String get repayments => 'Повернення';
+  String get repayments => 'Погашення боргів';
 
   @override
   String oweToMember(String name) {
-    return 'Твій борг перед $name';
+    return 'Твій борг · кредитор: $name';
   }
 
   @override

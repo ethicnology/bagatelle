@@ -201,19 +201,19 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get balancesTab => 'Հաշվեկշիռ';
 
   @override
-  String get owedToYou => 'Ձեզ պարտք են';
+  String get owedToYou => 'Քեզ պարտք են';
 
   @override
-  String get youOwe => 'Դուք պարտք եք';
+  String get youOwe => 'Դու պարտք ունես';
 
   @override
-  String get yourBalance => 'Ձեր հաշվեկշիռը';
+  String get yourBalance => 'Քո մնացորդը';
 
   @override
-  String get alsoOwedToYou => 'Ձեզ նաև պարտք են';
+  String get alsoOwedToYou => 'Քեզ նաև պարտք են';
 
   @override
-  String get youAlsoOwe => 'Դուք նաև պարտք եք';
+  String get youAlsoOwe => 'Դու նաև պարտք ունես';
 
   @override
   String pendingSettlementRequests(int count) {
@@ -403,7 +403,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String settlementRequestFrom(String creditor, String amount) {
-    return '$creditor-ը ձեզանից $amount է խնդրում։';
+    return 'Հարցնող՝ $creditor։ Քեզանից խնդրվող գումարը՝ $amount։';
   }
 
   @override
@@ -419,7 +419,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get markAsPaid => 'Նշել որպես վճարված';
 
   @override
-  String get repaymentRecorded => 'Վերադարձը գրանցված է';
+  String get repaymentRecorded => 'Մարումը գրանցված է';
 
   @override
   String get requestRecordedNoBalanceChange =>
@@ -427,7 +427,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String settlementReminder(String debtor, String creditor, String amount) {
-    return '$debtor → $creditor՝ $amount՝ վճարելու Bagatelle-ից դուրս։';
+    return 'Պարտապան՝ $debtor։ Պարտատեր՝ $creditor։ Bagatelle-ից դուրս վճարման գումարը՝ $amount։';
   }
 
   @override
@@ -465,13 +465,13 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get settlementRecorded => 'Հաշվեհարարը գրանցված է։';
 
   @override
-  String get invalidAmount => 'Մուտքագրեք վավեր գումար։';
+  String get invalidAmount => 'Մուտքագրիր ճիշտ գումար։';
 
   @override
-  String get confirmOverpayment => 'Հաստատեք գերավճարը նախքան պահպանելը։';
+  String get confirmOverpayment => 'Հաստատիր գերավճարը պահպանելուց առաջ։';
 
   @override
-  String get waitForValidRate => 'Սպասեք վավեր փոխարկման փոխարժեքի։';
+  String get waitForValidRate => 'Սպասիր վավեր փոխարժեքի։';
 
   @override
   String get currentRateUnavailable => 'Ընթացիկ փոխարժեքը հասանելի չէ։';
@@ -843,7 +843,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String oweToMember(String name) {
-    return 'Դու պարտք ունես՝ $name';
+    return 'Քո պարտքը · պարտատեր՝ $name';
   }
 
   @override

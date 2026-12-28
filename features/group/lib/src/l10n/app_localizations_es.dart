@@ -815,7 +815,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get provisionalRate => 'Tipo de cambio provisional';
 
   @override
-  String get atBalance => 'En paz';
+  String get atBalance => 'Sin deudas';
 
   @override
   String get shortGroup => 'Grupo';
@@ -923,6 +923,6 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String repaymentBetween(String payer, String payee, String amount) {
-    return '$payer ha pagado $amount a $payee.';
+    return 'Pago de $payer a $payee: $amount.';
   }
 }

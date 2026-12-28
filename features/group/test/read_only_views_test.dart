@@ -310,6 +310,53 @@ void main() {
         .load();
   });
 
+  test('debt and settlement labels use consistent familiar wording and named roles', () async {
+    for (final (locale, youOwe, creditor, payer, receipt) in [
+      (
+        'ru',
+        'Твой долг',
+        'Твой долг · кредитор: Sam',
+        'Плательщик: Sam',
+        'Получение платежа подтверждено',
+      ),
+      (
+        'uk',
+        'Твій борг',
+        'Твій борг · кредитор: Sam',
+        'Платник: Sam',
+        'Отримання платежу підтверджено',
+      ),
+      (
+        'hy',
+        'Դու պարտք ունես',
+        'Քո պարտքը · պարտատեր՝ Sam',
+        'Վճարող՝ Sam',
+        'Ստացումը հաստատված է',
+      ),
+    ]) {
+      final group = await BagatelleLocalizations.delegate.load(Locale(locale));
+      final kit = KitStrings.ofLocale(locale);
+      expect(group.youOwe, youOwe);
+      expect(group.oweToMember('Sam'), creditor);
+      expect(kit.paidBy('Sam'), payer);
+      expect(group.receiptConfirmed, receipt);
+      expect(
+        group.repaymentBetween('Sam', 'Nadia', '20'),
+        allOf(
+          contains('Sam'),
+          contains('Nadia'),
+          contains('20'),
+          isNot(contains('→')),
+        ),
+      );
+    }
+    final spanish = await BagatelleLocalizations.delegate.load(
+      const Locale('es'),
+    );
+    expect(spanish.atBalance, 'Sin deudas');
+    expect(const KitStrings.es().allSettled, 'Sin deudas.');
+  });
+
   if (const bool.fromEnvironment('GROUP_SEARCH_BENCHMARK')) {
     testWidgets('benchmark mobile search over 500 signed expenses', (
       tester,

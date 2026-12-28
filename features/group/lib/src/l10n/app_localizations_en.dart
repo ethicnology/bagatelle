@@ -918,6 +918,6 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
 
   @override
   String repaymentBetween(String payer, String payee, String amount) {
-    return '$payer paid $amount to $payee.';
+    return 'Repayment from $payer to $payee: $amount.';
   }
 }

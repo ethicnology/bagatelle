@@ -267,5 +267,5 @@
   "entryCategory": "Catégorie",
   "refundedShare": "Part remboursée",
   "debtBetween": "{debtor} doit {amount} à {creditor}.",
-  "repaymentBetween": "{payer} a versé {amount} à {payee}."
+  "repaymentBetween": "Remboursement de {payer} à {payee} : {amount}."
 }

@@ -1711,7 +1711,7 @@ abstract class BagatelleLocalizations {
   /// No description provided for @repaymentBetween.
   ///
   /// In en, this message translates to:
-  /// **'{payer} paid {amount} to {payee}.'**
+  /// **'Repayment from {payer} to {payee}: {amount}.'**
   String repaymentBetween(String payer, String payee, String amount);
 }
 

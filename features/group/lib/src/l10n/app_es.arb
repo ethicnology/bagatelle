@@ -241,7 +241,7 @@
   "balanceWaitingForRate": "Saldo pendiente del tipo de cambio",
   "pendingRateExplanation": "Los gastos pendientes se contabilizarán cuando se confirme su tipo de cambio.",
   "provisionalRate": "Tipo de cambio provisional",
-  "atBalance": "En paz",
+  "atBalance": "Sin deudas",
   "shortGroup": "Grupo",
   "shortShare": "Tu parte",
   "youMember": "Tú",
@@ -267,5 +267,5 @@
   "entryCategory": "Categoría",
   "refundedShare": "Parte reembolsada",
   "debtBetween": "{debtor} le debe {amount} a {creditor}.",
-  "repaymentBetween": "{payer} ha pagado {amount} a {payee}."
+  "repaymentBetween": "Pago de {payer} a {payee}: {amount}."
 }

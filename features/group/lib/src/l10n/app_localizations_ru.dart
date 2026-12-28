@@ -200,19 +200,19 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get balancesTab => 'Балансы';
 
   @override
-  String get owedToYou => 'Вам должны';
+  String get owedToYou => 'Тебе должны';
 
   @override
-  String get youOwe => 'Вы должны';
+  String get youOwe => 'Твой долг';
 
   @override
-  String get yourBalance => 'Ваш баланс';
+  String get yourBalance => 'Твой баланс';
 
   @override
-  String get alsoOwedToYou => 'Вам также должны';
+  String get alsoOwedToYou => 'Тебе также должны';
 
   @override
-  String get youAlsoOwe => 'Вы также должны';
+  String get youAlsoOwe => 'Твой дополнительный долг';
 
   @override
   String pendingSettlementRequests(int count) {
@@ -404,7 +404,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String settlementRequestFrom(String creditor, String amount) {
-    return '$creditor просит у вас $amount.';
+    return '$creditor просит у тебя $amount.';
   }
 
   @override
@@ -420,7 +420,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get markAsPaid => 'Отметить как оплаченное';
 
   @override
-  String get repaymentRecorded => 'Возврат записан';
+  String get repaymentRecorded => 'Запись о погашении сохранена';
 
   @override
   String get requestRecordedNoBalanceChange =>
@@ -428,7 +428,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String settlementReminder(String debtor, String creditor, String amount) {
-    return '$debtor → $creditor: $amount к оплате вне Bagatelle.';
+    return 'Должник: $debtor. Кредитор: $creditor. К оплате вне Bagatelle: $amount.';
   }
 
   @override
@@ -442,13 +442,14 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get confirmReceiptAction => 'Подтвердить получение';
 
   @override
-  String get receiptConfirmed => 'Получение подтверждено';
+  String get receiptConfirmed => 'Получение платежа подтверждено';
 
   @override
-  String get settlementWithdrawn => 'Отозван';
+  String get settlementWithdrawn => 'Отмена расчёта';
 
   @override
-  String get recreateWithProof => 'Отзовите и создайте заново с подтверждением';
+  String get recreateWithProof =>
+      'Отзови запись и создай новую с подтверждением';
 
   @override
   String get loadingReference => 'Загрузка ссылки…';
@@ -464,16 +465,16 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get withdrawAction => 'Отозвать';
 
   @override
-  String get settlementRecorded => 'Расчёт записан.';
+  String get settlementRecorded => 'Запись о расчёте сохранена.';
 
   @override
-  String get invalidAmount => 'Введите действительную сумму.';
+  String get invalidAmount => 'Введи корректную сумму.';
 
   @override
-  String get confirmOverpayment => 'Подтвердите переплату перед сохранением.';
+  String get confirmOverpayment => 'Подтверди переплату перед сохранением.';
 
   @override
-  String get waitForValidRate => 'Дождитесь действительного курса конвертации.';
+  String get waitForValidRate => 'Дождись актуального курса.';
 
   @override
   String get currentRateUnavailable => 'Текущий курс недоступен.';
@@ -501,7 +502,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Расчёт записан без приватной ссылки.';
 
   @override
-  String get lightningInputFormat => 'Введите хеш или BOLT11, затем прообраз.';
+  String get lightningInputFormat => 'Введи хеш или BOLT11, затем прообраз.';
 
   @override
   String get preimageHexError =>
@@ -820,7 +821,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get provisionalRate => 'Предварительный курс';
 
   @override
-  String get atBalance => 'В расчёте';
+  String get atBalance => 'Без долгов';
 
   @override
   String get shortGroup => 'Группа';
@@ -850,16 +851,16 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get moreOptions => 'Дополнительные действия';
 
   @override
-  String get repayments => 'Возвраты';
+  String get repayments => 'Погашение долгов';
 
   @override
   String oweToMember(String name) {
-    return 'Твой долг перед $name';
+    return 'Твой долг · кредитор: $name';
   }
 
   @override
   String memberOwesYou(String name) {
-    return 'У $name перед тобой долг';
+    return 'Тебе должны · должник: $name';
   }
 
   @override
