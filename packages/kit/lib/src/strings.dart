@@ -194,7 +194,7 @@ final class KitStrings {
           'Novembre',
           'Décembre',
         ],
-        weekdayHeaders: const ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
+        weekdayHeaders: const ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'],
         allCategories: 'Toutes',
         categoryGeneral: 'Général',
         categoryFood: 'Resto / Bar',
@@ -1301,6 +1301,15 @@ final class KitStrings {
 
   String calendarDayNumber(int day) =>
       languageCode == 'fr' && day == 1 ? '1er' : '$day';
+
+  String get calendarOffscreen => switch (languageCode) {
+    'en' => '‹ Scroll sideways to see all days ›',
+    'es' => '‹ Desliza para ver todos los días ›',
+    'ru' => '‹ Прокрути вбок, чтобы увидеть все дни ›',
+    'uk' => '‹ Прокрути вбік, щоб побачити всі дні ›',
+    'hy' => '‹ Սահեցրու կողք՝ բոլոր օրերը տեսնելու համար ›',
+    _ => '‹ Fais défiler pour voir tous les jours ›',
+  };
 
   static const _russianDateMonths = [
     'января',

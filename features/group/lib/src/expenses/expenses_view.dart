@@ -49,6 +49,19 @@ extension _ExpensesView on _GroupScreenState {
               _name(expense.payerId).toLowerCase().contains(query));
     }).toList();
     final t = _l10n(context);
+    final recent = hero ? _recentExpense : null;
+    if (_revealExpense && recent != null) {
+      final target = visible.indexWhere((item) => item.rootOpId == recent);
+      if (target >= 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_revealExpense || recent != _recentExpense) return;
+          final controller = _expensesMobileScroll;
+          if (!controller.hasClients) return;
+          _revealExpense = false;
+          _revealNewExpense(controller, recent, target);
+        });
+      }
+    }
     final waitingLabel = provisional.isNotEmpty
         ? t.balanceWaitingForRate
         : KitTheme.stringsOf(context).provisionalBalances;
@@ -216,34 +229,102 @@ extension _ExpensesView on _GroupScreenState {
                     ),
                   ),
                 ),
-              KitExpenseListTile(
-                title: _expenseLabel(data, item.effectiveOpId),
-                payer: _name(expense.payerId),
-                payerLabel: expense.payerId == data.me
-                    ? expense.kind == ExpenseKind.refund
-                          ? t.receivedByYou
-                          : t.paidByYou
-                    : null,
-                payerMark: _memberMark(data, expense.payerId),
-                statusLabel:
-                    markProvisional && provisional.contains(item.effectiveOpId)
-                    ? t.provisionalRate
-                    : null,
-                amount: kitAmount(expense.amount, expense.pocket),
-                kind: expense.kind,
-                categoryKind: _kitCategory(expense.category),
-                redacted:
-                    (data.ops[item.effectiveOpId]?.redactedMask ?? 0) & 1 != 0,
-                verification:
-                    expense.evidence?.verificationStatus ??
-                    VerificationStatus.none,
-                onTap: () => unawaited(_expenseDetail(context, data, item)),
+              _ExpenseHighlight(
+                highlighted: recent == item.rootOpId,
+                anchor: recent == item.rootOpId ? _recentExpenseAnchor : null,
+                expense: item.rootOpId,
+                child: KitExpenseListTile(
+                  title: _expenseLabel(data, item.effectiveOpId),
+                  payer: _name(expense.payerId),
+                  payerLabel: expense.payerId == data.me
+                      ? expense.kind == ExpenseKind.refund
+                            ? t.receivedByYou
+                            : t.paidByYou
+                      : null,
+                  payerMark: _memberMark(data, expense.payerId),
+                  statusLabel:
+                      markProvisional &&
+                          provisional.contains(item.effectiveOpId)
+                      ? t.provisionalRate
+                      : null,
+                  amount: kitAmount(expense.amount, expense.pocket),
+                  kind: expense.kind,
+                  categoryKind: _kitCategory(expense.category),
+                  redacted:
+                      (data.ops[item.effectiveOpId]?.redactedMask ?? 0) & 1 !=
+                      0,
+                  verification:
+                      expense.evidence?.verificationStatus ??
+                      VerificationStatus.none,
+                  onTap: () => unawaited(_expenseDetail(context, data, item)),
+                ),
               ),
             ],
           );
         },
       ),
     );
+  }
+
+  void _revealNewExpense(ScrollController controller, OpId id, int index) {
+    if (!controller.hasClients) return;
+    if (index == 0) controller.jumpTo(0);
+    if (_recentExpenseAnchor.currentContext == null) {
+      controller.jumpTo(
+        (index * 64.0).clamp(0, controller.position.maxScrollExtent),
+      );
+    }
+    // A backdated row can be outside the lazy layout, and rows can wrap to
+    // different heights. Search using indices actually laid out by the list.
+    var lower = 0.0;
+    double? upper;
+    void refine(int remaining) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || id != _recentExpense || !controller.hasClients) return;
+        final target = _recentExpenseAnchor.currentContext;
+        if (target != null) {
+          unawaited(Scrollable.ensureVisible(target));
+          return;
+        }
+        if (remaining == 0) return;
+        final position = controller.position;
+        RenderSliverList? list;
+        void findList(RenderObject node) {
+          if (list != null) return;
+          if (node is RenderSliverList) {
+            list = node;
+          } else {
+            node.visitChildren(findList);
+          }
+        }
+
+        final scrollable = position.context.storageContext.findRenderObject();
+        if (scrollable != null) findList(scrollable);
+        if (list case final sliver?) {
+          final first = sliver.firstChild;
+          final last = sliver.lastChild;
+          if (first == null || last == null) return;
+          if (index + 1 > sliver.indexOf(last)) {
+            lower = position.pixels;
+          } else if (index + 1 < sliver.indexOf(first)) {
+            upper = position.pixels;
+          } else {
+            return;
+          }
+          final top = upper ?? position.maxScrollExtent;
+          final middle = (lower + top) / 2;
+          final next = (top - lower < 2 ? top : middle).clamp(
+            0.0,
+            position.maxScrollExtent,
+          );
+          if ((position.pixels - next).abs() < .5) return;
+          controller.jumpTo(next);
+          refine(remaining - 1);
+        }
+      });
+    }
+
+    refine(16);
   }
 
   String _dayLabel(int minute) {
@@ -368,11 +449,16 @@ extension _ExpensesView on _GroupScreenState {
       l10n: t,
     );
     final sourceRow = data.ops[(editing ?? duplicate)?.effectiveOpId];
+    final mobile =
+        editing == null &&
+        duplicate == null &&
+        MediaQuery.sizeOf(context).width < 600;
     try {
-      final pocket = await _sheet<Pocket>(
+      final result = await _sheet<SignedLedgerOp>(
         context,
         (sheet) => _ExpenseForm(
           cubit: cubit,
+          viewer: member,
           names: Map.of(data.names),
           onToggleBitcoinUnit: () {
             _settings.toggleBitcoinUnit();
@@ -380,8 +466,15 @@ extension _ExpensesView on _GroupScreenState {
           },
           initialLabel:
               sourceRow?.openings[CommitmentFieldId.label]?.value ?? '',
-          dateLabel: _dayLabel,
+          dateLabel: mobile
+              ? (minute) => _entryDayLabel(context, minute)
+              : _dayLabel,
           pickDate: _pickExpenseDate,
+          mobileFiat: mobile
+              ? Pocket.fiat(data.created.defaultFiatCurrency)
+              : null,
+          today: () => workspace.clock().toLocal(),
+          onDateSelected: _expenseMinute,
           addParticipant: (context) => _textSheet(
             context,
             _l10n(context).addParticipantLabel,
@@ -402,14 +495,56 @@ extension _ExpensesView on _GroupScreenState {
           paste: () => _pasteOrPrompt(sheet, _l10n(sheet).bolt11InvoiceLabel),
         ),
       );
-      if (pocket != null) {
-        _selectPocket(pocket);
+      if (result != null && mounted && _group == data.local.groupId) {
+        _selectPocket((result.payload as ExpenseRevision).pocket);
+        if (mobile) {
+          _expenseHighlightTimer?.cancel();
+          _change(() {
+            _tab = KitTab.expenses;
+            _search.clear();
+            _filterMember = null;
+            _filterCategory = null;
+            _recentExpense = result.opId;
+            _revealExpense = true;
+          });
+          await _refresh();
+          if (!mounted ||
+              _group != data.local.groupId ||
+              _recentExpense != result.opId) {
+            return;
+          }
+          _expenseHighlightTimer = Timer(
+            const Duration(milliseconds: 2100),
+            _dismissExpenseNotice,
+          );
+        }
         unawaited(_backfill());
       }
     } finally {
       await cubit.close();
     }
   }
+
+  void _dismissExpenseNotice() {
+    _expenseHighlightTimer?.cancel();
+    _change(() {
+      _recentExpense = null;
+      _revealExpense = false;
+    });
+  }
+
+  String _entryDayLabel(BuildContext context, int minute) {
+    final relative = _dayLabel(minute);
+    if (relative == _t.today || relative == _t.yesterday) return relative;
+    final date = _localExpenseDate(minute);
+    return KitTheme.stringsOf(context)
+        .formatCalendarDayLabel(date.day, date.month, date.year);
+  }
+
+  DateTime _localExpenseDate(int minute) => DateTime.fromMillisecondsSinceEpoch(
+    minute * 60000,
+    isUtc: true,
+  ).toLocal();
 
   Future<int?> _pickExpenseDate(BuildContext context, int current) async {
     final now = workspace.clock().toLocal();
@@ -426,7 +561,12 @@ extension _ExpensesView on _GroupScreenState {
         onDismiss: () => Navigator.pop(sheet),
       ),
     );
-    if (picked == null) return null;
+    return picked == null ? null : _expenseMinute(picked, current);
+  }
+
+  int _expenseMinute(DateTime picked, int current) {
+    final now = workspace.clock().toLocal();
+    final existingLocal = _localExpenseDate(current);
     if (picked.year == existingLocal.year &&
         picked.month == existingLocal.month &&
         picked.day == existingLocal.day) {
@@ -696,6 +836,43 @@ extension _ExpensesView on _GroupScreenState {
   }
 }
 
+class _ExpenseHighlight extends StatelessWidget {
+  const _ExpenseHighlight({
+    required this.highlighted,
+    required this.anchor,
+    required this.expense,
+    required this.child,
+  });
+
+  final bool highlighted;
+  final GlobalKey? anchor;
+  final OpId expense;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    key: anchor,
+    clipBehavior: Clip.none,
+    children: [
+      if (highlighted)
+        Positioned.fill(
+          left: -8,
+          right: -8,
+          child: IgnorePointer(
+            child: ColoredBox(
+              key: ValueKey('recent-expense-$expense'),
+              color: KitTheme.colorsOf(context).ink.withValues(alpha: .10),
+            ),
+          ),
+        ),
+      Padding(
+        padding: EdgeInsets.symmetric(vertical: highlighted ? 8 : 0),
+        child: child,
+      ),
+    ],
+  );
+}
+
 class OpVoidedIntent {
   const OpVoidedIntent();
 }
@@ -703,6 +880,7 @@ class OpVoidedIntent {
 class _ExpenseForm extends StatefulWidget {
   const _ExpenseForm({
     required this.cubit,
+    required this.viewer,
     required this.names,
     required this.onToggleBitcoinUnit,
     required this.pick,
@@ -711,8 +889,12 @@ class _ExpenseForm extends StatefulWidget {
     required this.dateLabel,
     required this.pickDate,
     required this.addParticipant,
+    required this.mobileFiat,
+    required this.today,
+    required this.onDateSelected,
   });
   final ExpensesCubit cubit;
+  final MemberId viewer;
   final Map<MemberId, String> names;
   final VoidCallback onToggleBitcoinUnit;
   final Future<MemberId?> Function(BuildContext, String, Iterable<MemberId>)
@@ -722,6 +904,9 @@ class _ExpenseForm extends StatefulWidget {
   final String Function(int) dateLabel;
   final Future<int?> Function(BuildContext, int) pickDate;
   final Future<String?> Function(BuildContext) addParticipant;
+  final Pocket? mobileFiat;
+  final DateTime Function() today;
+  final int Function(DateTime, int) onDateSelected;
 
   @override
   State<_ExpenseForm> createState() => _ExpenseFormState();
@@ -732,6 +917,7 @@ class _ExpenseFormState extends State<_ExpenseForm> {
   final _exact = <MemberId, TextEditingController>{};
   final _percentages = <MemberId, TextEditingController>{};
   bool _adding = false;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -792,7 +978,71 @@ class _ExpenseFormState extends State<_ExpenseForm> {
       final t = _l10n(context);
       final separator = numberSeparatorsForLocale(t.localeName)
           .decimalSeparator;
+      final self = draft.payer == widget.viewer;
+      final strings = KitTheme.stringsOf(context);
+      final amount = parseAmount(
+        draft.digits,
+        draft.pocket,
+        allowZero: true,
+        bitcoinUnit: cubit.bitcoinUnit,
+      );
+      final included = switch (draft.mode) {
+        SplitMode.exactAmounts =>
+          preview?.amounts.values
+                  .where((share) => share > BigInt.zero)
+                  .length ??
+              0,
+        SplitMode.percentages =>
+          percentages.values
+              .where((value) => value != null && value > 0)
+              .length,
+        _ => draft.weights.values.where((weight) => weight > 0).length,
+      };
       return KitKineticKeypadSheet(
+        mobile: switch (widget.mobileFiat) {
+          final fiat? => KitMobileEntry(
+            fiat: kitPocket(fiat),
+            amount: amount == null ? null : kitAmount(amount, draft.pocket),
+            enterAmount: t.entryAmount,
+            finish: t.entryFinish,
+            title: t.entryTitle,
+            payer: self ? t.youMember : name(draft.payer),
+            payerCaption: switch ((draft.kind, self)) {
+              (ExpenseKind.expense, true) => t.paidByYou,
+              (ExpenseKind.refund, true) => t.receivedByYou,
+              (ExpenseKind.refund, _) => strings.receivedBy(name(draft.payer)),
+              (ExpenseKind.advance, _) => strings.fromPayer(
+                self ? t.youMember : name(draft.payer),
+              ),
+              _ => strings.paidBy(name(draft.payer)),
+            },
+            split: t.entryForCount(included),
+            categoryLabel: t.entryCategory,
+            segmentLabels: (pocket) {
+              final title = pocket.isSats
+                  ? t.bitcoin
+                  : fiat.currency == Currency.eur
+                  ? t.euros
+                  : pocket.code;
+              return (title: title, destination: title);
+            },
+            calendar: (back) => KitCalendarPickerSheet(
+              initialDate: DateTime.fromMillisecondsSinceEpoch(
+                draft.time * 60000,
+                isUtc: true,
+              ).toLocal(),
+              today: widget.today(),
+              onSelect: (date) {
+                cubit.setTime(widget.onDateSelected(date, draft.time));
+                unawaited(cubit.refreshQuote());
+                back();
+              },
+              onBack: back,
+              onDismiss: () => Navigator.pop(context),
+            ),
+          ),
+          null => null,
+        },
         amount: KitAmount.draft(draft.digits, kitPocket(draft.pocket)),
         titleController: _label,
         kind: draft.kind,
@@ -932,9 +1182,18 @@ class _ExpenseFormState extends State<_ExpenseForm> {
         busy: draft.saving,
         submitError: cubit.canSave ? null : t.validateAmountSplit,
         onSubmit: () async {
-          final result = await cubit.save(_label.text);
-          if (context.mounted && result != null) {
-            Navigator.pop(context, (result.payload as ExpenseRevision).pocket);
+          if (_submitting) return;
+          _submitting = true;
+          try {
+            final result = await cubit.save(_label.text);
+            if (context.mounted && result != null) {
+              Navigator.pop(context, result);
+              return;
+            }
+            _submitting = false;
+          } on Object {
+            _submitting = false;
+            rethrow;
           }
         },
       );

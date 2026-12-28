@@ -7,6 +7,7 @@ import 'package:primitives/primitives.dart';
 import 'amount.dart';
 import 'controls.dart';
 import 'icons.dart';
+import 'scaffold.dart';
 import 'strings.dart';
 import 'theme.dart';
 import 'totems.dart';
@@ -57,6 +58,35 @@ class KitKineticAmount extends StatelessWidget {
 /// Split allocation mode inside [KitKineticKeypadSheet].
 enum KitSplitMode { equal, parts, exactAmounts, percentages }
 
+/// Localized labels and active display values for the mobile entry composition.
+class KitMobileEntry {
+  const KitMobileEntry({
+    required this.fiat,
+    required this.segmentLabels,
+    required this.amount,
+    required this.enterAmount,
+    required this.finish,
+    required this.title,
+    required this.payer,
+    required this.payerCaption,
+    required this.split,
+    required this.categoryLabel,
+    required this.calendar,
+  });
+
+  final KitPocket fiat;
+  final ({String title, String destination}) Function(KitPocket) segmentLabels;
+  final KitAmount? amount;
+  final String enterAmount,
+      finish,
+      title,
+      payer,
+      payerCaption,
+      split,
+      categoryLabel;
+  final Widget Function(VoidCallback onBack) calendar;
+}
+
 /// One opaque sheet with controlled draft values and in-place sub-views.
 class KitKineticKeypadSheet extends StatefulWidget {
   const KitKineticKeypadSheet({
@@ -105,6 +135,7 @@ class KitKineticKeypadSheet extends StatefulWidget {
     this.totalPercentageLabel,
     this.percentageIsComplete,
     this.onAddParticipant,
+    this.mobile,
   }) : assert(maxIntegerDigits > 0);
 
   final KitAmount amount;
@@ -151,20 +182,47 @@ class KitKineticKeypadSheet extends StatefulWidget {
   final String? totalPercentageLabel;
   final bool? percentageIsComplete;
   final VoidCallback? onAddParticipant;
+  final KitMobileEntry? mobile;
 
   @override
   State<KitKineticKeypadSheet> createState() => _KitKineticKeypadSheetState();
 }
 
-enum _EntryPage { main, kind, options }
+enum _EntryPage { main, kind, options, calendar, category }
 
 class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
   _EntryPage _page = _EntryPage.main;
   final _keyboard = FocusNode(debugLabel: 'Expense amount');
   final _description = FocusNode(debugLabel: 'Expense description');
   final _descriptionKey = const ValueKey('kit-entry-description');
+  final _mobileScroll = ScrollController();
+  bool _keypadOpen = true;
 
   bool _triedSubmit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _description.addListener(_descriptionFocusChanged);
+  }
+
+  void _descriptionFocusChanged() {
+    if (_description.hasFocus) _closeKeypad();
+  }
+
+  void _closeKeypad() {
+    if (widget.mobile != null && _keypadOpen) {
+      setState(() => _keypadOpen = false);
+    }
+  }
+
+  void _openKeypad() {
+    _keyboard.requestFocus();
+    if (!_keypadOpen) {
+      setState(() => _keypadOpen = true);
+      if (_mobileScroll.hasClients) _mobileScroll.jumpTo(0);
+    }
+  }
 
   String? _validation(KitStrings strings) {
     if (!widget.amount.hasPositiveAmount) {
@@ -192,6 +250,8 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
 
   @override
   void dispose() {
+    _mobileScroll.dispose();
+    _description.removeListener(_descriptionFocusChanged);
     _description.dispose();
     _keyboard.dispose();
     super.dispose();
@@ -205,6 +265,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
 
   void _show(_EntryPage page) {
     _keyboard.requestFocus();
+    if (page != _EntryPage.main) _closeKeypad();
     setState(() => _page = page);
   }
 
@@ -321,9 +382,43 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                     ],
                   ),
                   _EntryPage.options => _options(type, strings),
+                  _EntryPage.calendar => KeyedSubtree(
+                    key: const ValueKey('expense-calendar'),
+                    child: widget.mobile!.calendar(_back),
+                  ),
+                  _EntryPage.category => Column(
+                    key: const ValueKey('expense-categories'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      KitSheetHeader(
+                        title: widget.mobile!.categoryLabel,
+                        onDismiss: widget.onDismiss,
+                        onBack: _back,
+                      ),
+                      Expanded(
+                        child: ListView(
+                          padding: const EdgeInsets.all(16),
+                          children: [
+                            for (final category in KitCategoryKind.values)
+                              KitTextControl(
+                                strings.categoryLabel(category),
+                                selected: widget.category == category,
+                                onTap: () {
+                                  widget.onCategoryChanged?.call(category);
+                                  _back();
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                   _EntryPage.main => LayoutBuilder(
                     key: const ValueKey('entry'),
                     builder: (context, constraints) {
+                      if (widget.mobile case final mobile?) {
+                        return _mobileEntry(mobile, type, strings, inset);
+                      }
                       // Keep SingleChildScrollView permanently mounted so
                       // Android viewInsets changes never unmount/recreate
                       // EditableTextState and kill the IME connection.
@@ -354,6 +449,303 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _mobileEntry(
+    KitMobileEntry mobile,
+    KitTypography type,
+    KitStrings strings,
+    double inset,
+  ) {
+    final pocket = widget.amount.pocket;
+    final advance = widget.kind == ExpenseKind.advance;
+    final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
+    final short = MediaQuery.sizeOf(context).height <= 700;
+    final compact = short || scale >= 1.5;
+    final showPad = _keypadOpen && inset == 0;
+    final showDate = !showPad || !compact;
+    final unit = KitTheme.bitcoinUnitOf(context);
+    final equivalent = widget.frozenEquivalent;
+    final validation = _validation(strings);
+    final submit = widget.submitLabel ?? strings.addButton;
+    final title = widget.kind == ExpenseKind.expense
+        ? strings.newExpenseTitle
+        : _kind(widget.kind, strings);
+    final summary = [
+      if (mobile.amount case final amount?)
+        amount.plainTextFor(
+          unit,
+          groupSeparator: strings.groupSeparator,
+          decimalSeparator: strings.decimalSeparator,
+        ),
+      mobile.payer,
+      if (!advance) mobile.split,
+    ].join(' · ');
+    final date = KitTextControl(
+      widget.dateLabel ?? strings.today,
+      label: strings.dateSemantic(widget.dateLabel ?? strings.today),
+      onTap: () => _show(_EntryPage.calendar),
+      size: 13,
+      secondary: true,
+    );
+    final currencies = KitPocketSelector(
+      pockets: [mobile.fiat, KitPocket.sats],
+      active: pocket,
+      onChanged: (value) {
+        if (pocket.code != value.code) widget.onPocket?.call();
+      },
+      segmentLabels: mobile.segmentLabels,
+    );
+    final finish = KitTextControl(
+      mobile.finish,
+      onTap: _closeKeypad,
+      secondary: true,
+      fitSingleLine: true,
+      size: 13,
+    );
+    final payer = KitTextControl(
+      mobile.payerCaption,
+      onTap: widget.onPayer == null
+          ? null
+          : () {
+              _closeKeypad();
+              widget.onPayer!();
+            },
+      secondary: true,
+      size: 13,
+    );
+    final split = KitTextControl(
+      advance
+          ? (widget.beneficiary == null
+                ? strings.toWhom
+                : strings.toBeneficiary(widget.beneficiary!))
+          : mobile.split,
+      onTap: advance ? widget.onBeneficiary : () => _show(_EntryPage.options),
+      secondary: true,
+      size: 13,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KitSheetHeader(
+          onDismiss: widget.onDismiss,
+          contents: KitTextControl(
+            title,
+            onTap: () => _show(_EntryPage.kind),
+            trailing: const KitChevronIcon(),
+            alignment: Alignment.centerLeft,
+            fitSingleLine: true,
+            weight: 800,
+            size: 16,
+          ),
+        ),
+        SizedBox(height: 1, child: ColoredBox(color: type.colors.hairline)),
+        Expanded(
+          child: RawScrollbar(
+            controller: _mobileScroll,
+            thumbVisibility: !showPad && compact,
+            thumbColor: type.colors.secondary,
+            child: NotificationListener<ScrollStartNotification>(
+              onNotification: (notification) {
+                if (notification.dragDetails != null) _closeKeypad();
+                return false;
+              },
+              child: SingleChildScrollView(
+                controller: _mobileScroll,
+                physics: showPad ? const AlwaysScrollableScrollPhysics() : null,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showDate && (compact || showPad)) ...[
+                      date,
+                      const SizedBox(height: 4),
+                    ],
+                    Row(
+                      children: [
+                        if (showDate && !compact && !showPad) ...[
+                          Expanded(child: date),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(flex: 2, child: currencies),
+                        if (showPad) ...[
+                          const SizedBox(width: 8),
+                          Flexible(child: finish),
+                        ],
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: KitControl(
+                            key: const ValueKey('kit-mobile-amount-control'),
+                            onTap: _openKeypad,
+                            label:
+                                '${mobile.enterAmount} · ${mobile.amount?.spokenIn(context) ?? pocket.spokenUnit}',
+                            alignment: Alignment.centerLeft,
+                            child: KitFormattedAmount(
+                              amount: widget.amount,
+                              style: type.style(
+                                short
+                                    ? 26
+                                    : scale >= 1.5
+                                    ? 34
+                                    : 46,
+                                weight: 800,
+                              ),
+                              keepWhole: true,
+                            ),
+                          ),
+                        ),
+                        if (pocket.isSats && widget.onToggleBitcoinUnit != null)
+                          KitTextControl(
+                            unit == BitcoinUnit.sats ? 'BTC' : 'sats',
+                            label: unit == BitcoinUnit.sats
+                                ? strings.switchToBtc
+                                : strings.switchToSats,
+                            onTap: widget.onToggleBitcoinUnit,
+                            size: 13,
+                          ),
+                      ],
+                    ),
+                    if (widget.provisionalOffline)
+                      Text(strings.provisionalOfflineRate, style: type.caption)
+                    else if (equivalent != null)
+                      KitFormattedAmount(
+                        amount: equivalent,
+                        prefix: '≈ ',
+                        style: type.caption,
+                      ),
+                    if (widget.rateLabel case final label?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(label, style: type.caption),
+                      ),
+                    const SizedBox(height: 4),
+                    Text(mobile.title, style: type.style(13, weight: 700)),
+                    const SizedBox(height: 4),
+                    KitTextInput(
+                      key: _descriptionKey,
+                      label: mobile.title,
+                      controller: widget.titleController,
+                      placeholder: strings.whatWasIt,
+                      focusNode: _description,
+                      outlined: true,
+                      onSubmitted: (_) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _mobileScroll.hasClients) {
+                            _mobileScroll.jumpTo(0);
+                          }
+                        });
+                      },
+                    ),
+                    if (!showPad || !compact) ...[
+                      const SizedBox(height: 8),
+                      if (scale <= 1.35)
+                        Row(
+                          children: [
+                            Expanded(child: payer),
+                            const SizedBox(width: 8),
+                            Expanded(child: split),
+                          ],
+                        )
+                      else ...[
+                        payer,
+                        const SizedBox(height: 8),
+                        split,
+                      ],
+                      if (widget.category case final category?)
+                        KitTextControl(
+                          strings.categoryLabel(category),
+                          label:
+                              '${mobile.categoryLabel} : ${strings.categoryLabel(category)}',
+                          trailing: const KitNextIcon(),
+                          trailingAtEnd: true,
+                          alignment: Alignment.centerLeft,
+                          padding: EdgeInsets.zero,
+                          onTap: () => _show(_EntryPage.category),
+                        ),
+                      if (advance)
+                        KitTextControl(
+                          strings.optionsAndSplitTitle,
+                          onTap: () => _show(_EntryPage.options),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (showPad)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Column(
+              key: const ValueKey('kit-entry-keypad'),
+              children: _keys(type, strings, pocket, height: 48),
+            ),
+          ),
+        SizedBox(height: 1, child: ColoredBox(color: type.colors.hairline)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (inset == 0) ...[
+                Text(
+                  summary,
+                  style: type.style(12, color: type.colors.secondary),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (_triedSubmit && validation != null) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(validation, style: type.caption),
+                ),
+                const SizedBox(height: 8),
+              ],
+              KitControl(
+                label: '$submit ${mobile.amount?.spokenIn(context) ?? ''}'
+                    .trim(),
+                onTap: widget.onSubmit == null ? null : _submit,
+                busy: widget.busy,
+                primary: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 12,
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 5,
+                  children: [
+                    Text(
+                      submit,
+                      style: type.style(
+                        16,
+                        weight: 800,
+                        color: type.colors.field,
+                      ),
+                    ),
+                    if (mobile.amount case final amount?)
+                      KitFormattedAmount(
+                        amount: amount,
+                        style: type.style(
+                          16,
+                          weight: 800,
+                          color: type.colors.field,
+                        ),
+                        keepWhole: true,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -520,16 +912,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _keyRow(type, strings, ['1', '2', '3']),
-              _keyRow(type, strings, ['4', '5', '6']),
-              _keyRow(type, strings, ['7', '8', '9']),
-              _keyRow(type, strings, [
-                _effectiveDecimals(pocket) == 0
-                    ? '000'
-                    : strings.decimalSeparator,
-                '0',
-                null,
-              ]),
+              ..._keys(type, strings, pocket),
               const SizedBox(height: 8),
               if (_triedSubmit && validation != null)
                 Semantics(liveRegion: true, child: Text(validation)),
@@ -945,29 +1328,52 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     );
   }
 
-  Widget _keyRow(KitTypography type, KitStrings strings, List<String?> keys) =>
-      SizedBox(
-        height: 52,
-        child: Row(
-          children: [
-            for (final key in keys)
-              Expanded(
-                child: KitControl(
-                  label: switch (key) {
-                    null => strings.backspaceKey,
-                    ',' || '.' => strings.decimalKey,
-                    _ => key,
-                  },
-                  onTap: () {
-                    _keyboard.requestFocus();
-                    _type(key);
-                  },
-                  child: key == null
-                      ? const KitBackspaceIcon()
-                      : Text(key, style: type.style(28, weight: 600)),
-                ),
-              ),
-          ],
-        ),
-      );
+  List<Widget> _keys(
+    KitTypography type,
+    KitStrings strings,
+    KitPocket pocket, {
+    double height = 52,
+  }) => [
+    for (final row in [
+      ['1', '2', '3'],
+      ['4', '5', '6'],
+      ['7', '8', '9'],
+      [
+        _effectiveDecimals(pocket) == 0 ? '000' : strings.decimalSeparator,
+        '0',
+        null,
+      ],
+    ])
+      _keyRow(type, strings, row, height),
+  ];
+
+  Widget _keyRow(
+    KitTypography type,
+    KitStrings strings,
+    List<String?> keys,
+    double height,
+  ) => SizedBox(
+    height: height,
+    child: Row(
+      children: [
+        for (final key in keys)
+          Expanded(
+            child: KitControl(
+              label: switch (key) {
+                null => strings.backspaceKey,
+                ',' || '.' => strings.decimalKey,
+                _ => key,
+              },
+              onTap: () {
+                _keyboard.requestFocus();
+                _type(key);
+              },
+              child: key == null
+                  ? const KitBackspaceIcon()
+                  : Text(key, style: type.style(28, weight: 600)),
+            ),
+          ),
+      ],
+    ),
+  );
 }

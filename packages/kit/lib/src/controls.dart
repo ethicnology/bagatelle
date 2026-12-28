@@ -522,6 +522,7 @@ class KitTextInput extends StatefulWidget {
     required this.label,
     this.placeholder,
     this.onChanged,
+    this.onSubmitted,
     this.keyboardType,
     this.focusNode,
     this.autofocus = false,
@@ -532,6 +533,7 @@ class KitTextInput extends StatefulWidget {
   final String label;
   final String? placeholder;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final TextInputType? keyboardType;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -634,6 +636,7 @@ class _KitTextInputState extends State<KitTextInput> {
                     cursorColor: type.colors.ink,
                     keyboardType: widget.keyboardType,
                     onChanged: widget.onChanged,
+                    onSubmitted: widget.onSubmitted,
                     textAlignVertical: TextAlignVertical.center,
                     contextMenuBuilder: (menuContext, editable) {
                       if (SystemContextMenu.isSupportedByField(editable)) {

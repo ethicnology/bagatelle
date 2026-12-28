@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -274,6 +275,10 @@ class _GroupScreenState extends State<GroupScreen> {
   final _search = TextEditingController();
   final _expensesMobileScroll = ScrollController();
   final _expensesDesktopScroll = ScrollController();
+  final _recentExpenseAnchor = GlobalKey();
+  OpId? _recentExpense;
+  Timer? _expenseHighlightTimer;
+  bool _revealExpense = false;
   MemberId? _filterMember;
   KitCategoryKind? _filterCategory;
   bool _filtersOpen = false;
@@ -402,7 +407,10 @@ class _GroupScreenState extends State<GroupScreen> {
   Future<void> _select(GroupId? id) async {
     if (!mounted) return;
     _flushPendingVoid();
+    _expenseHighlightTimer?.cancel();
     setState(() {
+      _recentExpense = null;
+      _revealExpense = false;
       _group = id;
       _data = null;
       _expensesPocket = null;
@@ -583,6 +591,7 @@ class _GroupScreenState extends State<GroupScreen> {
     _search.dispose();
     _expensesMobileScroll.dispose();
     _expensesDesktopScroll.dispose();
+    _expenseHighlightTimer?.cancel();
     unawaited(_changes.cancel());
     unawaited(_settings.close());
     unawaited(_balance.close());
@@ -942,6 +951,12 @@ class _GroupScreenState extends State<GroupScreen> {
           onOpenMenu: () => unawaited(_settingsSheet(context, data)),
           onSearch: _toggleExpenseFilters,
           searchLabel: _l10n(context).searchAndFilter,
+          mobileNotice: _recentExpense == null || _tab != KitTab.expenses
+              ? null
+              : KitCommandNotice(
+                  _l10n(context).expenseAdded,
+                  onDismiss: _dismissExpenseNotice,
+                ),
           onExitPrototype: widget.onExitPrototype,
         ),
       );

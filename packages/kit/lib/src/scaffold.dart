@@ -25,6 +25,7 @@ class AdaptiveScaffold extends StatelessWidget {
     this.onExitPrototype,
     this.onSearch,
     this.searchLabel,
+    this.mobileNotice,
   });
 
   final String groupName;
@@ -41,6 +42,7 @@ class AdaptiveScaffold extends StatelessWidget {
   final VoidCallback? onExitPrototype;
   final VoidCallback? onSearch;
   final String? searchLabel;
+  final Widget? mobileNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -168,12 +170,14 @@ class AdaptiveScaffold extends StatelessWidget {
                               ],
                             ),
                     ),
-                    if (!wide)
+                    if (!wide) ...[
+                      ?mobileNotice,
                       KitBottomCommandBar(
                         activeTab: activeTab,
                         onTabChanged: onTabChanged,
                         onAddExpense: onAddExpense,
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -209,6 +213,52 @@ class AdaptiveScaffold extends StatelessWidget {
       Expanded(child: content),
     ],
   );
+}
+
+/// A dismissible success line above the command bar, outside the scroll area.
+class KitCommandNotice extends StatelessWidget {
+  const KitCommandNotice(this.message, {super.key, required this.onDismiss});
+
+  final String message;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
+    return ColoredBox(
+      color: type.colors.field,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    message,
+                    maxLines: 1,
+                    style: type.style(16, weight: 800),
+                  ),
+                ),
+              ),
+            ),
+            KitTextControl(
+              '×',
+              label: strings.close,
+              size: 18,
+              padding: EdgeInsets.zero,
+              fitSingleLine: true,
+              onTap: onDismiss,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _VerticalRule extends StatelessWidget {
