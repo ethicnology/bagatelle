@@ -258,5 +258,11 @@
   "hideSettlementHistory": "Сховати історію ({count})",
   "recordingBalancePreview": "Попередній перегляд · записується повернення",
   "expenseCount": "{count, plural, one{{count} витрата} few{{count} витрати} many{{count} витрат} other{{count} витрати}}",
-  "otherSettlements": "{count, plural, one{{count} розрахунок між друзями} few{{count} розрахунки між друзями} many{{count} розрахунків між друзями} other{{count} розрахунку між друзями}}"
+  "otherSettlements": "{count, plural, one{{count} розрахунок між друзями} few{{count} розрахунки між друзями} many{{count} розрахунків між друзями} other{{count} розрахунку між друзями}}",
+  "entryFinish": "Готово",
+  "entryAmount": "Ввести суму",
+  "entryTitle": "Назва витрати",
+  "entryForCount": "Для {count}",
+  "expenseAdded": "Витрату додано",
+  "entryCategory": "Категорія"
 }

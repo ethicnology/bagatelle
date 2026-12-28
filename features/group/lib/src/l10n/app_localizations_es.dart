@@ -892,4 +892,24 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get entryFinish => 'Terminar';
+
+  @override
+  String get entryAmount => 'Introducir el importe';
+
+  @override
+  String get entryTitle => 'Título del gasto';
+
+  @override
+  String entryForCount(int count) {
+    return 'Para $count';
+  }
+
+  @override
+  String get expenseAdded => 'Gasto añadido';
+
+  @override
+  String get entryCategory => 'Categoría';
 }

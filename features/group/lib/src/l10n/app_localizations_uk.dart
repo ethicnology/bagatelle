@@ -900,4 +900,24 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get entryFinish => 'Готово';
+
+  @override
+  String get entryAmount => 'Ввести суму';
+
+  @override
+  String get entryTitle => 'Назва витрати';
+
+  @override
+  String entryForCount(int count) {
+    return 'Для $count';
+  }
+
+  @override
+  String get expenseAdded => 'Витрату додано';
+
+  @override
+  String get entryCategory => 'Категорія';
 }

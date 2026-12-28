@@ -258,5 +258,11 @@
   "hideSettlementHistory": "Թաքցնել պատմությունը ({count})",
   "recordingBalancePreview": "Նախադիտում · մարումը գրանցվում է",
   "expenseCount": "{count, plural, one{{count} ծախս} other{{count} ծախս}}",
-  "otherSettlements": "{count, plural, one{{count} մարում ընկերների միջև} other{{count} մարում ընկերների միջև}}"
+  "otherSettlements": "{count, plural, one{{count} մարում ընկերների միջև} other{{count} մարում ընկերների միջև}}",
+  "entryFinish": "Ավարտել",
+  "entryAmount": "Մուտքագրել գումարը",
+  "entryTitle": "Ծախսի վերնագիր",
+  "entryForCount": "{count} հոգու համար",
+  "expenseAdded": "Ծախսն ավելացվել է",
+  "entryCategory": "Կատեգորիա"
 }

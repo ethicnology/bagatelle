@@ -901,4 +901,24 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get entryFinish => 'Готово';
+
+  @override
+  String get entryAmount => 'Ввести сумму';
+
+  @override
+  String get entryTitle => 'Название расхода';
+
+  @override
+  String entryForCount(int count) {
+    return 'Для $count';
+  }
+
+  @override
+  String get expenseAdded => 'Расход добавлен';
+
+  @override
+  String get entryCategory => 'Категория';
 }

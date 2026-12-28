@@ -1659,6 +1659,42 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, one{{count} settlement between friends} other{{count} settlements between friends}}'**
   String otherSettlements(int count);
+
+  /// No description provided for @entryFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish'**
+  String get entryFinish;
+
+  /// No description provided for @entryAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter amount'**
+  String get entryAmount;
+
+  /// No description provided for @entryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense title'**
+  String get entryTitle;
+
+  /// No description provided for @entryForCount.
+  ///
+  /// In en, this message translates to:
+  /// **'For {count}'**
+  String entryForCount(int count);
+
+  /// No description provided for @expenseAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Expense added'**
+  String get expenseAdded;
+
+  /// No description provided for @entryCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get entryCategory;
 }
 
 class _BagatelleLocalizationsDelegate

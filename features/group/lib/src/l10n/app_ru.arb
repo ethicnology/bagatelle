@@ -258,5 +258,11 @@
   "hideSettlementHistory": "Скрыть историю ({count})",
   "recordingBalancePreview": "Предпросмотр · возврат ещё записывается",
   "expenseCount": "{count, plural, one{{count} расход} few{{count} расхода} many{{count} расходов} other{{count} расхода}}",
-  "otherSettlements": "{count, plural, one{{count} расчёт между друзьями} few{{count} расчёта между друзьями} many{{count} расчётов между друзьями} other{{count} расчёта между друзьями}}"
+  "otherSettlements": "{count, plural, one{{count} расчёт между друзьями} few{{count} расчёта между друзьями} many{{count} расчётов между друзьями} other{{count} расчёта между друзьями}}",
+  "entryFinish": "Готово",
+  "entryAmount": "Ввести сумму",
+  "entryTitle": "Название расхода",
+  "entryForCount": "Для {count}",
+  "expenseAdded": "Расход добавлен",
+  "entryCategory": "Категория"
 }

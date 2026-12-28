@@ -258,5 +258,11 @@
   "hideSettlementHistory": "Ocultar el historial ({count})",
   "recordingBalancePreview": "Vista previa · registrando un reembolso",
   "expenseCount": "{count, plural, one{{count} gasto} other{{count} gastos}}",
-  "otherSettlements": "{count, plural, one{{count} liquidación entre amigos} other{{count} liquidaciones entre amigos}}"
+  "otherSettlements": "{count, plural, one{{count} liquidación entre amigos} other{{count} liquidaciones entre amigos}}",
+  "entryFinish": "Terminar",
+  "entryAmount": "Introducir el importe",
+  "entryTitle": "Título del gasto",
+  "entryForCount": "Para {count}",
+  "expenseAdded": "Gasto añadido",
+  "entryCategory": "Categoría"
 }

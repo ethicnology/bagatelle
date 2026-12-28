@@ -899,4 +899,24 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get entryFinish => 'Terminer';
+
+  @override
+  String get entryAmount => 'Saisir le montant';
+
+  @override
+  String get entryTitle => 'Titre de la dépense';
+
+  @override
+  String entryForCount(int count) {
+    return 'Pour $count';
+  }
+
+  @override
+  String get expenseAdded => 'Dépense ajoutée';
+
+  @override
+  String get entryCategory => 'Catégorie';
 }

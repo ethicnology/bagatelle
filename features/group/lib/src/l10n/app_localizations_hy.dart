@@ -885,4 +885,24 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get entryFinish => 'Ավարտել';
+
+  @override
+  String get entryAmount => 'Մուտքագրել գումարը';
+
+  @override
+  String get entryTitle => 'Ծախսի վերնագիր';
+
+  @override
+  String entryForCount(int count) {
+    return '$count հոգու համար';
+  }
+
+  @override
+  String get expenseAdded => 'Ծախսն ավելացվել է';
+
+  @override
+  String get entryCategory => 'Կատեգորիա';
 }

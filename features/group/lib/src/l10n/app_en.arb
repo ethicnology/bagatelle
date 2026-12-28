@@ -1186,5 +1186,18 @@
         "type": "int"
       }
     }
-  }
+  },
+  "entryFinish": "Finish",
+  "entryAmount": "Enter amount",
+  "entryTitle": "Expense title",
+  "entryForCount": "For {count}",
+  "@entryForCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "expenseAdded": "Expense added",
+  "entryCategory": "Category"
 }

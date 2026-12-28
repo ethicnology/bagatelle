@@ -258,5 +258,11 @@
   "hideSettlementHistory": "Masquer l’historique ({count})",
   "recordingBalancePreview": "Aperçu · remboursement en cours d’enregistrement",
   "expenseCount": "{count, plural, one{{count} dépense} other{{count} dépenses}}",
-  "otherSettlements": "{count, plural, one{{count} règlement entre amis} other{{count} règlements entre amis}}"
+  "otherSettlements": "{count, plural, one{{count} règlement entre amis} other{{count} règlements entre amis}}",
+  "entryFinish": "Terminer",
+  "entryAmount": "Saisir le montant",
+  "entryTitle": "Titre de la dépense",
+  "entryForCount": "Pour {count}",
+  "expenseAdded": "Dépense ajoutée",
+  "entryCategory": "Catégorie"
 }
