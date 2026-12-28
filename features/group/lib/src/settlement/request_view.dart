@@ -70,6 +70,7 @@ extension _RepaymentRequests on _GroupScreenState {
           owed: reviewed.transfer.amount,
           request: reviewed.request,
         ),
+        initialAmount: reviewed.request.remainingAmount,
       );
     } on PendingRepaymentBlocksRequest catch (error) {
       if (mounted && _group == group) {

@@ -16,24 +16,28 @@ extension _SettlementView on _GroupScreenState {
     BuildContext context,
     _GroupData data,
     OpenSettlementRequest request,
-    VoidCallback? open,
-  ) {
+    VoidCallback? open, {
+    bool showDate = false,
+  }) {
     final t = _l10n(context);
     final creditor = _memberLabel(data, request.request.creditorId);
     final amount = kitAmount(request.remainingAmount, request.request.pocket);
+    final date = showDate ? _repaymentDate(context, request.op) : null;
+    final label = data.me == request.request.creditorId
+        ? t.repaymentRequestHeading(
+            amount.spokenIn(context),
+            _memberLabel(data, request.request.debtorId),
+          )
+        : t.settlementRequestFrom(
+            creditor,
+            localizedAmountText(amount, _settings.state.bitcoinUnit, t),
+          );
     return KitAmountRow(
       title: data.me == request.request.creditorId
           ? t.requestChoiceFor(_memberLabel(data, request.request.debtorId))
           : t.requestChoiceFrom(creditor),
-      label: data.me == request.request.creditorId
-          ? t.repaymentRequestHeading(
-              amount.spokenIn(context),
-              _memberLabel(data, request.request.debtorId),
-            )
-          : t.settlementRequestFrom(
-              creditor,
-              localizedAmountText(amount, _settings.state.bitcoinUnit, t),
-            ),
+      label: date == null ? label : '$label · $date',
+      subtitle: date,
       amount: amount,
       chevron: open != null,
       onTap: open,
@@ -44,8 +48,9 @@ extension _SettlementView on _GroupScreenState {
     BuildContext context,
     _GroupData data,
     SettlementExpectation initial,
-    List<OpenSettlementRequest> requests,
-  ) async {
+    List<OpenSettlementRequest> requests, {
+    bool allowWithoutRequest = true,
+  }) async {
     final t = _l10n(context);
     final selection = await _listSheet<({OpenSettlementRequest? request})>(
       context,
@@ -57,12 +62,18 @@ extension _SettlementView on _GroupScreenState {
             data,
             choice,
             () => Navigator.pop(sheet, (request: choice)),
+            showDate: requests.any(
+              (other) =>
+                  other != choice &&
+                  other.remainingAmount == choice.remainingAmount,
+            ),
           ),
-        KitTextControl(
-          t.repaymentWithoutRequest,
-          onTap: () =>
-              Navigator.pop(sheet, (request: null as OpenSettlementRequest?)),
-        ),
+        if (allowWithoutRequest)
+          KitTextControl(
+            t.repaymentWithoutRequest,
+            onTap: () =>
+                Navigator.pop(sheet, (request: null as OpenSettlementRequest?)),
+          ),
       ],
     );
     if (selection == null || !context.mounted || _group != data.local.groupId)
@@ -207,6 +218,31 @@ extension _SettlementView on _GroupScreenState {
       );
     }
 
+    Future<void> remind() async {
+      final OpenSettlementRequest current;
+      if (requests.length > 1) {
+        final choice = await _chooseRepaymentRequest(
+          context,
+          data,
+          expectation,
+          requests,
+          allowWithoutRequest: false,
+        );
+        if (choice?.request == null || !isOpen()) return;
+        current = choice!.request!;
+      } else {
+        try {
+          current = (await revalidate())!;
+        } on Object {
+          await dismissChanged();
+          return;
+        }
+      }
+      dismiss();
+      if (!context.mounted) return;
+      await _openRepaymentRequest(context, data, transfer, request: current);
+    }
+
     return KitSettlementActionCard(
       from: _memberLabel(data, transfer.debtorId),
       to: _memberLabel(data, transfer.creditorId),
@@ -248,7 +284,7 @@ extension _SettlementView on _GroupScreenState {
               );
             }
           : null,
-      requestRemaining: request == null
+      requestRemaining: request == null || requests.length > 1
           ? null
           : kitAmount(request.remainingAmount, transfer.pocket),
       requestBlocked:
@@ -290,23 +326,7 @@ extension _SettlementView on _GroupScreenState {
             }
           : null,
       onReminder: request != null && data.me == transfer.creditorId
-          ? () async {
-              final OpenSettlementRequest current;
-              try {
-                current = (await revalidate())!;
-              } on Object {
-                await dismissChanged();
-                return;
-              }
-              dismiss();
-              if (!context.mounted) return;
-              await _openRepaymentRequest(
-                context,
-                data,
-                transfer,
-                request: current,
-              );
-            }
+          ? () => unawaited(remind())
           : null,
     );
   }
@@ -616,7 +636,7 @@ extension _SettlementView on _GroupScreenState {
     final canConfirm = quickActions && _canQuickConfirm(data, item);
     final t = _l10n(context);
     final state = _settlementStatus(item, t);
-    final date = _repaymentDate(context, item);
+    final date = _repaymentDate(context, item.op);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -624,9 +644,9 @@ extension _SettlementView on _GroupScreenState {
           title:
               '${_memberLabel(data, item.record.payerId)} → ${_memberLabel(data, item.record.payeeId)}',
           label:
-              '${t.repaymentBetween(_memberLabel(data, item.record.payerId), _memberLabel(data, item.record.payeeId), kitAmount(item.record.amountDischarged, item.record.pocket).spokenIn(context))} $state. $date.',
+              '${t.repaymentBetween(_memberLabel(data, item.record.payerId), _memberLabel(data, item.record.payeeId), kitAmount(item.record.amountDischarged, item.record.pocket).spokenIn(context))} $state.${date == null ? '' : ' $date.'}',
           amount: kitAmount(item.record.amountDischarged, item.record.pocket),
-          subtitle: quickActions ? state : '$state · $date',
+          subtitle: quickActions || date == null ? state : '$state · $date',
           leading: _memberMark(data, item.record.payerId),
           chevron: true,
           onTap: () => unawaited(_settlementDetails(context, data, item)),
@@ -771,7 +791,8 @@ extension _SettlementView on _GroupScreenState {
                       _settlementStatus(item, t),
                       style: type.style(16, weight: 700),
                     ),
-                    Text(_repaymentDate(sheet, item), style: type.caption),
+                    if (_repaymentDate(sheet, item.op) case final date?)
+                      Text(date, style: type.caption),
                     if (contested) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -1054,9 +1075,11 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
   }
 }
 
-String _repaymentDate(BuildContext context, ProjectedSettlement item) {
+String? _repaymentDate(BuildContext context, SignedLedgerOp op) {
+  final minute = op.hlc.physicalUtcMinute;
+  if (minute.abs() > 144000000000) return null;
   final date = DateTime.fromMillisecondsSinceEpoch(
-    item.op.hlc.physicalUtcMinute * 60000,
+    minute * 60000,
     isUtc: true,
   ).toLocal();
   return KitTheme.stringsOf(context)

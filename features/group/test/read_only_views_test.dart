@@ -2741,6 +2741,74 @@ void main() {
   }
 
   testWidgets(
+    'creditor chooses an equal-amount request before reminding and recording',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 6000, _fiat, shares: [1]);
+        for (final (index, id) in ['a', 'b'].indexed) {
+          await trip.workspace.append(
+            trip.group,
+            SettlementRequested(
+              requestId: id * 32,
+              creditorId: MemberId('m0'),
+              debtorId: MemberId('m1'),
+              pocket: _fiat,
+              amount: BigInt.from(2000),
+            ),
+            expenseClock: CoarseHlc(
+              CoarseHlc.utcMinute(DateTime.utc(2026, 6, 14 + index, 12)),
+              0,
+            ),
+          );
+        }
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Soldes'));
+        final transfer = find.text('Jules te doit');
+        await tester.ensureVisible(transfer);
+        await _tap(tester, transfer);
+        await _tap(tester, find.text('Copier / partager un rappel'));
+        await _awaitWidget(tester, find.text('Quelle demande ?'));
+        final choices = find.widgetWithText(KitAmountRow, 'Demande à Jules');
+        expect(choices, findsNWidgets(2));
+        final rows = tester.widgetList<KitAmountRow>(choices).toList();
+        final context = tester.element(choices.first);
+        final strings = KitTheme.stringsOf(context);
+        final second = strings.formatCalendarDayLabel(15, 6, 2026);
+        expect(rows.map((row) => row.subtitle), {
+          strings.formatCalendarDayLabel(14, 6, 2026),
+          second,
+        });
+        await _capture('v1-creditor-request-chooser');
+        await _tap(
+          tester,
+          find.byWidget(rows.singleWhere((row) => row.subtitle == second)),
+        );
+        final record = find.text('Enregistrer un paiement reçu').hitTestable();
+        await _awaitWidget(tester, record);
+        await _tap(tester, record);
+        final form = find.byType(KitSettlementRecordSheet);
+        await _awaitWidget(tester, form);
+        expect(
+          tester.widget<KitSettlementRecordSheet>(form).amount.exactUnits,
+          BigInt.from(2000),
+        );
+        await _tap(tester, find.text('Enregistrer le remboursement'));
+        final pending = trip.workspace.pendingRepayment.active!;
+        expect(pending.record.requestId, 'b' * 32);
+        expect(trip.workspace.pendingRepayment.undo(pending), isTrue);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  testWidgets(
     'multiple incoming requests need an explicit choice before recording',
     (tester) async {
       _viewport(tester, const Size(390, 844));
