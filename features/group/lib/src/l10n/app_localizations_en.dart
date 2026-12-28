@@ -19,6 +19,9 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get createGroupButton => '+ Create a group';
 
   @override
+  String get waitingInvitation => 'Invitation waiting.';
+
+  @override
   String get joinWithInvitation => 'Join with an invitation';
 
   @override

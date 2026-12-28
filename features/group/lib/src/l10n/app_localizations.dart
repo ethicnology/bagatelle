@@ -124,6 +124,12 @@ abstract class BagatelleLocalizations {
   /// **'+ Create a group'**
   String get createGroupButton;
 
+  /// No description provided for @waitingInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation waiting.'**
+  String get waitingInvitation;
+
   /// User-facing message: joinWithInvitation.
   ///
   /// In en, this message translates to:

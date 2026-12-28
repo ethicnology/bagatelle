@@ -595,6 +595,7 @@ extension _ExpensesView on _GroupScreenState {
     } finally {
       _expenseForms.remove(form);
       await cubit.close();
+      _openWaitingInvite();
     }
   }
 

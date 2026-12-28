@@ -12,6 +12,7 @@
   "@createGroupButton": {
     "description": "User-facing message: createGroupButton."
   },
+  "waitingInvitation": "Invitation waiting.",
   "joinWithInvitation": "Join with an invitation",
   "@joinWithInvitation": {
     "description": "User-facing message: joinWithInvitation."

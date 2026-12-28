@@ -20,6 +20,9 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get createGroupButton => '+ Створити групу';
 
   @override
+  String get waitingInvitation => 'Запрошення очікує відкриття.';
+
+  @override
   String get joinWithInvitation => 'Приєднатися за запрошенням';
 
   @override

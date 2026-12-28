@@ -244,6 +244,7 @@ extension _SettlementView on _GroupScreenState {
     final pending = workspace.pendingRepayment.changes
         .where((draft) => draft.group == cubit.group)
         .listen((_) => refreshOffer());
+    _repaymentForms++;
     try {
       await _sheet<void>(
         context,
@@ -346,6 +347,8 @@ extension _SettlementView on _GroupScreenState {
       await writes.cancel();
       await pending.cancel();
       await cubit.close();
+      _repaymentForms--;
+      _openWaitingInvite();
     }
   }
 
@@ -404,11 +407,13 @@ extension _SettlementView on _GroupScreenState {
       return;
     }
     if (_group != pending.group) {
-      for (final key in _expenseForms) {
-        if (key.currentState case final form? when form.hasUnsavedInput) {
-          form.widget.cubit.finishBeforeGroupSwitch();
-          return;
+      if (_groupTransitionBlocked()) {
+        for (final key in _expenseForms) {
+          if (key.currentState case final form? when form.hasUnsavedInput) {
+            form.widget.cubit.finishBeforeGroupSwitch();
+          }
         }
+        return;
       }
       final origin = _group;
       final sheets = _groupSheets.toList();
@@ -419,8 +424,7 @@ extension _SettlementView on _GroupScreenState {
           !identical(workspace.pendingRepayment.active, pending)) {
         return;
       }
-      await _select(pending.group);
-      if (!mounted) return;
+      if (!await _select(pending.group) || !mounted) return;
       context = this.context;
     }
     final current = _data;

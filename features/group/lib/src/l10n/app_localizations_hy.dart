@@ -19,6 +19,9 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get createGroupButton => '+ Ստեղծել խումբ';
 
   @override
+  String get waitingInvitation => 'Հրավերը սպասում է բացվելուն։';
+
+  @override
   String get joinWithInvitation => 'Միանալ հրավերով';
 
   @override

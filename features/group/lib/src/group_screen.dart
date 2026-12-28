@@ -306,6 +306,10 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   ));
   int _shareRead = 0;
   final _satsHintDismissed = ValueNotifier<bool>(false);
+  final _inviteWaiting = ValueNotifier<bool>(false);
+  String? _waitingInvite;
+  bool _openingInvite = false;
+  int _repaymentForms = 0;
   late final StreamSubscription<PendingRepayment> _repaymentUpdates;
   bool _backgrounding = false;
   final _pendingVoidedExpenses = <OpId>{};
@@ -444,7 +448,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       final fragment = widget.readOnly
           ? null
           : widget.consumeInitialFragment?.call();
-      if (fragment != null) unawaited(_openInvite(context, fragment));
+      if (fragment != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_openInvite(context, fragment));
+        });
+      }
     }
   }
 
@@ -454,8 +462,34 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _select(GroupId? id) async {
-    if (!mounted) return;
+  bool _groupTransitionBlocked({bool protectCleanExpense = false}) =>
+      _claimOpen ||
+      _repaymentForms != 0 ||
+      _expenseForms.any(
+        (key) =>
+            protectCleanExpense || key.currentState?.hasUnsavedInput == true,
+      );
+
+  void _retainInvite(String fragment) {
+    _waitingInvite = fragment;
+    _inviteWaiting.value = true;
+  }
+
+  void _openWaitingInvite() {
+    if (!mounted ||
+        _openingInvite ||
+        _groupTransitionBlocked(protectCleanExpense: true)) {
+      return;
+    }
+    if (_waitingInvite case final fragment?) {
+      _waitingInvite = null;
+      _inviteWaiting.value = false;
+      unawaited(_openInvite(context, fragment));
+    }
+  }
+
+  Future<bool> _select(GroupId? id) async {
+    if (!mounted || _groupTransitionBlocked()) return false;
     _flushPendingVoid();
     _expenseHighlightTimer?.cancel();
     setState(() {
@@ -476,6 +510,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     unawaited(_refreshShare(id));
     if (id != null) _activate(id);
     await _refresh();
+    return mounted && _group == id;
   }
 
   Future<void> _refreshShare(GroupId? group) async {
@@ -673,6 +708,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     _expenseQuery.dispose();
     _shareStatus.dispose();
     _satsHintDismissed.dispose();
+    _waitingInvite = null;
+    _inviteWaiting.dispose();
     _expensesMobileScroll.dispose();
     _expensesDesktopScroll.dispose();
     _expenseHighlightTimer?.cancel();
@@ -837,6 +874,26 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _pendingRepaymentNotice(context),
+                        ValueListenableBuilder(
+                          valueListenable: _inviteWaiting,
+                          builder: (context, waiting, _) => waiting
+                              ? Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    4,
+                                    16,
+                                    4,
+                                  ),
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      _l10n(context).waitingInvitation,
+                                      style: type.caption,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                         Flexible(child: Builder(builder: content)),
                       ],
                     ),

@@ -220,15 +220,29 @@ extension _Onboarding on _GroupScreenState {
   }
 
   Future<void> _openInvite(BuildContext context, String fragment) async {
+    if (!mounted) return;
+    if (_openingInvite || _groupTransitionBlocked(protectCleanExpense: true)) {
+      _retainInvite(fragment);
+      return;
+    }
+    _openingInvite = true;
     try {
       final id = await workspace.join(fragment);
-      await _select(id);
-      if (!context.mounted) return;
+      if (!mounted) return;
+      if (_groupTransitionBlocked(protectCleanExpense: true) ||
+          !await _select(id)) {
+        if (mounted && _waitingInvite == null) _retainInvite(fragment);
+        return;
+      }
+      if (!mounted) return;
       if (_data case final data? when data.me == null) {
-        await _claimSheet(context, data);
+        await _claimSheet(this.context, data);
       }
     } on Object {
-      _feedback(_t.invalidInvitation);
+      if (mounted) _feedback(_t.invalidInvitation);
+    } finally {
+      _openingInvite = false;
+      _openWaitingInvite();
     }
   }
 
@@ -243,6 +257,7 @@ extension _Onboarding on _GroupScreenState {
       await _chooseIdentity(context, data, addExpenseAfter);
     } finally {
       _claimOpen = false;
+      _openWaitingInvite();
     }
   }
 

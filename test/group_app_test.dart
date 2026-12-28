@@ -1087,58 +1087,113 @@ void main() {
     }
   });
 
-  testWidgets('an Android invite arriving while open joins its group', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    try {
-      final creator = (await tester.runAsync(
-        () => AppDependencies.open(inMemory: true),
-      ))!;
-      final joined = (await tester.runAsync(
-        () =>
-            AppDependencies.open(inMemory: true, spotQuote: (_) async => null),
-      ))!;
-      try {
-        final group = (await tester.runAsync(
-          () => creator.workspace.create(
-            title: 'Invitation Android',
-            members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
-            currency: Currency.eur,
-            policy: AccountingPolicy.twoPocketFiatPreserved,
-            reserveSlots: true,
-          ),
-        ))!;
-        final link = (await tester.runAsync(
-          () => creator.workspace.inviteLink(
-            group,
-            targetMemberId: MemberId('m1'),
-          ),
-        ))!;
-        await tester.pumpWidget(
-          BagatelleApp(initialLocale: const Locale('fr'), dependencies: joined),
-        );
-        await _awaitWidget(tester, find.text('+ Créer un groupe'));
-        unawaited(
-          tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-            'org.ethicnology.bagatelle/deeplink',
-            const StandardMethodCodec().encodeMethodCall(
-              MethodCall('onLink', '#${link.fragment}'),
+  for (final filledExpense in [false, true]) {
+    testWidgets(
+      'an Android invite arriving while open joins its group (filled expense: $filledExpense)',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        try {
+          final creator = (await tester.runAsync(
+            () => AppDependencies.open(inMemory: true),
+          ))!;
+          final joined = (await tester.runAsync(
+            () => AppDependencies.open(
+              inMemory: true,
+              spotQuote: (_) async => null,
             ),
-            null,
-          ),
-        );
-        await _awaitWidget(tester, find.text('+ Première dépense'));
-        expect(await joined.workspace.currentMember(group), MemberId('m1'));
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await _close(tester, joined);
-        await _close(tester, creator);
-      }
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
+          ))!;
+          try {
+            final group = (await tester.runAsync(
+              () => creator.workspace.create(
+                title: 'Invitation Android',
+                members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+                currency: Currency.eur,
+                policy: AccountingPolicy.twoPocketFiatPreserved,
+                reserveSlots: true,
+              ),
+            ))!;
+            final link = (await tester.runAsync(
+              () => creator.workspace.inviteLink(
+                group,
+                targetMemberId: MemberId('m1'),
+              ),
+            ))!;
+            GroupId? original;
+            if (filledExpense) {
+              original = (await tester.runAsync(
+                () => joined.workspace.create(
+                  title: 'Autre voyage',
+                  members: [
+                    (name: 'Inès', weight: 1),
+                    (name: 'Zoe', weight: 1),
+                  ],
+                  currency: Currency.eur,
+                  policy: AccountingPolicy.twoPocketFiatPreserved,
+                ),
+              ))!;
+            }
+            await tester.pumpWidget(
+              BagatelleApp(
+                initialLocale: const Locale('fr'),
+                dependencies: joined,
+              ),
+            );
+            if (filledExpense) {
+              await _tap(tester, find.text('Autre voyage'));
+              await _tap(tester, find.text('+ Première dépense'));
+              await _tap(tester, find.text('4').hitTestable());
+              final title = find
+                  .descendant(
+                    of: find.byType(KitKineticKeypadSheet),
+                    matching: find.byType(EditableText),
+                  )
+                  .first;
+              await _awaitWidget(tester, title);
+              await tester.enterText(title, 'Train à garder');
+              await tester.pumpAndSettle();
+            } else {
+              await _awaitWidget(tester, find.text('+ Créer un groupe'));
+            }
+            await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+              'org.ethicnology.bagatelle/deeplink',
+              const StandardMethodCodec().encodeMethodCall(
+                MethodCall('onLink', '#${link.fragment}'),
+              ),
+              null,
+            );
+            if (filledExpense) {
+              await _awaitWidget(tester, find.text('Invitation en attente.'));
+              expect(await joined.ledger.readLocalGroup(group), isNull);
+              expect(
+                tester
+                    .widget<EditableText>(find.byType(EditableText))
+                    .controller
+                    .text,
+                'Train à garder',
+              );
+              await tester.binding.handlePopRoute();
+              await tester.pumpAndSettle();
+              expect(
+                (await joined.workspace.project(original!)).expenses,
+                isEmpty,
+              );
+            }
+            await _awaitWidget(tester, find.text('Invitation Android'));
+            await _awaitWidget(tester, find.text('+ Première dépense'));
+            expect(await joined.workspace.currentMember(group), MemberId('m1'));
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await _close(tester, joined);
+            await _close(tester, creator);
+          }
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+  }
 
   testWidgets('invalid initial fragment is not retried on remount', (
     tester,
