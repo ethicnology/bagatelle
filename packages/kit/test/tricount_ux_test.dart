@@ -136,24 +136,12 @@ void main() {
     final search = TextEditingController();
     addTearDown(search.dispose);
     MemberId? pickedMember;
-    var showTravel = false;
     await pumpKit(
       tester,
       StatefulBuilder(
         builder: (_, setState) => Column(
           children: [
             KitStaySummaryStrip(share: euro(4250), groupTotal: euro(12750)),
-            KitDisclosureControl(
-              'Et si gardé en bitcoin',
-              expanded: showTravel,
-              onTap: () => setState(() => showTravel = !showTravel),
-            ),
-            if (showTravel)
-              KitTimeTravelCard(
-                frozen: euro(4250),
-                current: euro(4500),
-                delta: KitAmount(BigInt.from(250), KitPocket.eur, signed: true),
-              ),
             KitExpenseFilterBar(
               searchController: search,
               participants: [(id: MemberId('m0'), name: 'Camille')],
@@ -166,9 +154,7 @@ void main() {
     );
     expect(find.text('Total du groupe'), findsOneWidget);
     expect(find.text('Ma part'), findsOneWidget);
-    await tester.tap(find.text('Et si gardé en bitcoin'));
-    await tester.pumpAndSettle();
-    expect(find.text('Valeur aujourd’hui'), findsOneWidget);
+    expect(find.byType(KitTimeTravelCard), findsNothing);
     expect(find.textContaining('T_now'), findsNothing);
 
     await tester.tap(find.text('Rechercher'));
@@ -239,6 +225,17 @@ void main() {
         ),
       );
       expect(find.text('On te doit'), findsOneWidget);
+      final hero = find.byType(KitPersonalBalance);
+      expect(
+        find.descendant(
+          of: hero,
+          matching: find.textContaining(
+            RegExp(r'42,50\s*€'),
+            findRichText: true,
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Sam'), findsOneWidget);
       expect(find.byKey(Key('kit-totem-zero-$m2')), findsOneWidget);
       expect(find.byKey(Key('kit-totem-bar-$m2')), findsNothing);

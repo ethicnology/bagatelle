@@ -723,6 +723,14 @@ void main() {
         find.widgetWithText(KitAmountRow, 'Tu dois à Bob'),
       );
       expect((transfer.title, transfer.amount.raw), ('Tu dois à Bob', '3,00'));
+      await _tap(tester, find.widgetWithText(KitAmountRow, 'Tu dois à Bob'));
+      final card = tester.widget<KitSettlementActionCard>(
+        find.byType(KitSettlementActionCard),
+      );
+      expect(
+        (card.from, card.to, card.amount.exactUnits, card.amount.pocket.code),
+        ('Toi', 'Bob', BigInt.from(300), 'EUR'),
+      );
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
@@ -746,7 +754,17 @@ void main() {
       final otherPocket = find.bySemanticsLabel('Bitcoin · Tu dois 2 300 sats');
       expect(otherPocket, findsOneWidget);
       expect(
-        find.textContaining(RegExp(r'Bitcoin · Tu dois 2\s300\ssats')),
+        find.textContaining(
+          RegExp(r'Bitcoin · Tu dois.*2\s300\ssats'),
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: otherPocket,
+          matching: find.byType(KitSatoshiGlyph),
+        ),
         findsOneWidget,
       );
       expect(find.byType(KitBitcoinGlyph), findsNothing);
@@ -792,6 +810,20 @@ void main() {
         find.descendant(of: btcSetting, matching: find.byType(KitBitcoinGlyph)),
         findsOneWidget,
       );
+      expect(find.byType(KitTimeTravelCard), findsNothing);
+      await _tap(tester, btcSetting);
+      final travel = tester.widget<KitTimeTravelCard>(
+        find.byType(KitTimeTravelCard),
+      );
+      expect(travel.frozen.pocket.isSats, isTrue);
+      expect(travel.frozen.exactUnits, greaterThan(BigInt.zero));
+      expect(travel.current.exactUnits, greaterThan(BigInt.zero));
+      expect(
+        travel.delta.exactUnits,
+        travel.frozen.exactUnits! - travel.current.exactUnits!,
+      );
+      expect(find.text('Valeur aujourd’hui'), findsOneWidget);
+      expect(find.textContaining('T_now'), findsNothing);
       await _tap(tester, find.bySemanticsLabel('Fermer'));
       await _tap(tester, find.text('Soldes'));
       expect(find.byType(KitTotemSculpture), findsOneWidget);
@@ -1447,8 +1479,21 @@ void main() {
       final before = (await deps.ledger.project(group)).netBalancesByPocket;
       await _tap(tester, find.text('Soldes'));
       await _tap(tester, find.bySemanticsLabel('Voir les soldes en euros'));
-      await _tap(tester, find.text('Pourquoi ce montant ?'));
-      await _awaitWidget(tester, find.text('Pourquoi ce montant ?'));
+      await _tap(
+        tester,
+        find.bySemanticsLabel(RegExp(r'Toi.*euros.*Pourquoi ce montant')),
+      );
+      final explanation = tester.widget<KitWhyAmountSheet>(
+        find.byType(KitWhyAmountSheet),
+      );
+      expect(
+        (
+          explanation.member,
+          explanation.balance.exactUnits,
+          explanation.balance.pocket.code,
+        ),
+        ('Toi', BigInt.from(1200), 'EUR'),
+      );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await _tap(tester, find.text('Sam te doit'));

@@ -549,6 +549,8 @@ class KitOtherPocketRow extends StatelessWidget {
     final strings = KitTheme.stringsOf(context);
     final unit = KitTheme.bitcoinUnitOf(context);
     final value = amount;
+    final satoshi = value?.pocket.isSats == true && unit == BitcoinUnit.sats;
+    final style = type.style(12, weight: 700, color: type.colors.secondary);
     final display = value == null
         ? summary
         : '$summary ${value.sign}${value.digitsFor(unit, strings.groupSeparator, strings.decimalSeparator)}\u00a0${value.displayUnitFor(unit)}';
@@ -560,10 +562,23 @@ class KitOtherPocketRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: Text(
-              display,
-              style: type.style(12, weight: 700, color: type.colors.secondary),
-            ),
+            child: satoshi
+                ? Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: '$display\u00a0'),
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: KitSatoshiGlyph(
+                            fontSize: MediaQuery.textScalerOf(context).scale(12),
+                            color: type.colors.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    style: style,
+                  )
+                : Text(display, style: style),
           ),
           const SizedBox(width: 6),
           const KitNextIcon(),
