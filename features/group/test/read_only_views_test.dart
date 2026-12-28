@@ -657,7 +657,14 @@ void main() {
           );
           await _capture('settlement-undo-${size.width.toInt()}');
           await _tap(tester, find.text('Séjour Lisbonne').first);
-          await _tap(tester, find.text('Autre séjour'));
+          final otherGroup = find.widgetWithText(KitSummaryRow, 'Autre séjour');
+          await tester.scrollUntilVisible(
+            otherGroup,
+            80,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await _awaitWidget(tester, otherGroup.hitTestable());
+          await _tap(tester, otherGroup.hitTestable());
           await _awaitWidget(tester, find.text('Autre séjour'));
           final draft = trip.workspace.pendingRepayment.active!;
           expect(draft.group, trip.group);
