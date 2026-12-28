@@ -466,6 +466,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
     final showPad = _keypadOpen && inset == 0;
     final separateFinish = showPad && scale >= 1.5;
     final showDate = !showPad || !compact;
+    final separateDate = showDate && (compact || showPad || scale > 1.2);
     final unit = KitTheme.bitcoinUnitOf(context);
     final equivalent = widget.frozenEquivalent;
     final validation = _validation(strings);
@@ -559,13 +560,10 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (showDate && (compact || showPad)) ...[
-                      date,
-                      const SizedBox(height: 4),
-                    ],
+                    if (separateDate) ...[date, const SizedBox(height: 4)],
                     Row(
                       children: [
-                        if (showDate && !compact && !showPad) ...[
+                        if (showDate && !separateDate) ...[
                           Expanded(child: date),
                           const SizedBox(width: 8),
                         ],

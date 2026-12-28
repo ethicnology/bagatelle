@@ -327,6 +327,12 @@ void main() {
             await _tap(tester, done);
             expect(text(bitcoin ? '000' : ','), findsNothing);
             expect(text('Pour 4'), findsWidgets);
+            if (width == 360 && scale == 1.3) {
+              expect(
+                tester.getBottomLeft(text('Aujourd’hui')).dy,
+                lessThan(tester.getTopLeft(text('Euros')).dy),
+              );
+            }
             if (!bitcoin && (width == 390 || (width == 320 && scale == 2))) {
               await _tap(tester, text('Aujourd’hui'));
               expect(find.byType(KitCalendarPickerSheet), findsOneWidget);
