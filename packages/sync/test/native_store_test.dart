@@ -264,6 +264,36 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+  test('local write receipts survive encrypted SQLite reopen', () async {
+    final dir = await _scratch();
+    addTearDown(() => dir.delete(recursive: true));
+    final keysStore = InMemorySecretsStore();
+    addTearDown(keysStore.close);
+    final keys = BagatelleKeyManager(keysStore);
+    final root = genesis();
+    final group = root.groupId;
+    Future<void> withStore(Future<void> Function(SyncStore) run) async {
+      final store = await SyncStore.openNative('${dir.path}/sync.sqlite', keys);
+      try {
+        await run(store);
+      } finally {
+        await store.close();
+      }
+    }
+
+    await withStore((store) => store.recordLocalWrite('old', root));
+    await withStore((store) async {
+      final expected = {root.opId.toHex()};
+      expect(await store.readUnsharedLocalWrites('old', group), expected);
+      expect(await store.readUnsharedLocalWrites('new', group), isEmpty);
+      await store.recordSharedWrites('new', group, expected);
+      expect(await store.readUnsharedLocalWrites('old', group), expected);
+      await store.recordSharedWrites('old', group, expected);
+    });
+    await withStore((store) async {
+      expect(await store.readUnsharedLocalWrites('old', group), isEmpty);
+    });
+  });
 }
 
 Future<Directory> _scratch() async {

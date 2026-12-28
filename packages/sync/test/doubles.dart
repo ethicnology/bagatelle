@@ -102,7 +102,7 @@ final class TestRelay {
   final queries = <Map<String, Object?>>[];
   final liveSubscribed = Completer<void>();
   final _subscriptions = <(_TestChannel, String), Map<String, Object?>>{};
-  bool Function(NostrNip01Event) accept = (_) => true;
+  FutureOr<bool> Function(NostrNip01Event) accept = (_) => true;
   bool disconnectBeforeEose = false;
   bool ignoreTagFilter = false;
   bool discoveryLimitFilled = false;
@@ -113,12 +113,13 @@ final class TestRelay {
     timeout: const Duration(seconds: 1),
   );
 
-  void _receive(_TestChannel channel, String wire) {
+  Future<void> _receive(_TestChannel channel, String wire) async {
     switch (jsonDecode(wire)) {
       case ['EVENT', final Object data]:
         final event = NostrNip01Event.fromJson(data);
         attempts.add(event);
-        final ok = accept(event);
+        final decision = accept(event);
+        final ok = decision is bool ? decision : await decision;
         if (ok) {
           accepted.add(event);
           if (event.kind != liveKind) events[event.id] = event;
@@ -206,7 +207,8 @@ final class _TestSink implements WebSocketSink {
   _TestSink(this.channel);
   final _TestChannel channel;
   @override
-  void add(Object? data) => channel.relay._receive(channel, data as String);
+  void add(Object? data) =>
+      unawaited(channel.relay._receive(channel, data as String));
   @override
   Future<void> close([int? closeCode, String? closeReason]) => channel.close();
   @override
