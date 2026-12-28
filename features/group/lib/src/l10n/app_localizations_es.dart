@@ -481,6 +481,22 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
       'Tipo de cambio T0 provisional: algunos gastos aún no están contabilizados.';
 
   @override
+  String get chooseRepaymentRequest => '¿Qué solicitud?';
+
+  @override
+  String get repaymentWithoutRequest => 'Sin solicitud';
+
+  @override
+  String requestChoiceFrom(String name) {
+    return '$name te solicita';
+  }
+
+  @override
+  String requestChoiceFor(String name) {
+    return 'Solicitud para $name';
+  }
+
+  @override
   String settlementRequestFrom(String creditor, String amount) {
     return '$creditor te solicita $amount.';
   }

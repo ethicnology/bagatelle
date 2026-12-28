@@ -2713,6 +2713,79 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 5)));
   }
 
+  testWidgets(
+    'multiple incoming requests need an explicit choice before recording',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final (trip, peer) = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 6000, _fiat, payer: 1, shares: [0]);
+        final peer = _Trip();
+        peer.group = await peer.workspace.join(
+          (await trip.workspace.inviteLink(trip.group)).fragment,
+        );
+        await peer.workspace.claim(peer.group, MemberId('m1'));
+        await peer.workspace.ledger.merge(
+          (await trip.workspace.ledger.readOps(trip.group))
+              .map((row) => row.entry),
+        );
+        for (final (id, amount) in [('a', 2000), ('b', 4000)]) {
+          await peer.workspace.append(
+            peer.group,
+            SettlementRequested(
+              requestId: id * 32,
+              creditorId: MemberId('m1'),
+              debtorId: MemberId('m0'),
+              pocket: _fiat,
+              amount: BigInt.from(amount),
+            ),
+          );
+        }
+        await trip.workspace.ledger.merge(
+          (await peer.workspace.ledger.readOps(peer.group))
+              .map((row) => row.entry),
+        );
+        return (trip, peer);
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Soldes'));
+        final transfer = find.text('Tu dois à Jules');
+        await tester.ensureVisible(transfer);
+        await _tap(tester, transfer);
+        await _tap(tester, find.text('Détails / Bitcoin'));
+        await _awaitWidget(tester, find.text('Quelle demande ?'));
+        expect(find.byType(KitSettlementRecordSheet), findsNothing);
+        await _capture('k5-actual-chooser-oled-1');
+        final choice = find
+            .descendant(
+              of: find.byType(ListView).last,
+              matching: find.widgetWithText(KitAmountRow, 'Jules te demande'),
+            )
+            .evaluate()
+            .map((element) => element.widget)
+            .whereType<KitAmountRow>()
+            .singleWhere((row) => row.amount.exactUnits == BigInt.from(4000));
+        await _tap(tester, find.byWidget(choice));
+        final form = find.byType(KitSettlementRecordSheet);
+        await _awaitWidget(tester, form);
+        expect(
+          tester.widget<KitSettlementRecordSheet>(form).amount.exactUnits,
+          BigInt.from(4000),
+        );
+        final submit = find.text('Enregistrer le remboursement');
+        await _tap(tester, submit);
+        final staged = trip.workspace.pendingRepayment.active!;
+        expect(staged.record.requestId, 'b' * 32);
+        expect(trip.workspace.pendingRepayment.undo(staged), isTrue);
+      } finally {
+        await _tearDownTrip(tester, trip);
+        await _drive(tester, peer.close());
+      }
+    },
+  );
+
   testWidgets('incoming requests open their own pocket from the feed', (
     tester,
   ) async {
@@ -2812,11 +2885,19 @@ void main() {
       });
       await _mount(tester, trip);
       await _tap(tester, find.text('2 demandes à consulter'));
-      expect(find.text('Jules te demande 12,00 €.'), findsOneWidget);
-      await _tap(tester, find.bySemanticsLabel('Voir les soldes en bitcoin'));
+      final euroRequest = find.widgetWithText(KitAmountRow, 'Jules te demande');
       expect(
-        find.textContaining(RegExp(r'Jules te demande 2\s300 sats')),
-        findsOneWidget,
+        tester.widget<KitAmountRow>(euroRequest).amount.exactUnits,
+        BigInt.from(1200),
+      );
+      await _tap(tester, find.bySemanticsLabel('Voir les soldes en bitcoin'));
+      final bitcoinRequest = find.widgetWithText(
+        KitAmountRow,
+        'Jules te demande',
+      );
+      expect(
+        tester.widget<KitAmountRow>(bitcoinRequest).amount.exactUnits,
+        BigInt.from(2300),
       );
     } finally {
       await _tearDownTrip(tester, trip);

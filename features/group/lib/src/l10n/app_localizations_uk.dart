@@ -486,6 +486,22 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Попередній курс на T0: деякі витрати ще не враховано.';
 
   @override
+  String get chooseRepaymentRequest => 'Який запит?';
+
+  @override
+  String get repaymentWithoutRequest => 'Без запиту';
+
+  @override
+  String requestChoiceFrom(String name) {
+    return 'Запит від учасника: $name';
+  }
+
+  @override
+  String requestChoiceFor(String name) {
+    return 'Запит учаснику: $name';
+  }
+
+  @override
   String settlementRequestFrom(String creditor, String amount) {
     return '$creditor просить у тебе $amount.';
   }

@@ -142,22 +142,7 @@ extension _BalancesView on _GroupScreenState {
                 onTap: _settings.toggleBitcoinUnit,
               ),
             for (final item in requests)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    t.settlementRequestFrom(
-                      _name(item.request.creditorId),
-                      localizedAmountText(
-                        kitAmount(item.remainingAmount, pocket),
-                        _settings.state.bitcoinUnit,
-                        t,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+              _incomingRepaymentChoice(context, data, item, transfers),
             for (final item in outgoing)
               if (outgoing
                       .where(
@@ -320,6 +305,46 @@ extension _BalancesView on _GroupScreenState {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _incomingRepaymentChoice(
+    BuildContext context,
+    _GroupData data,
+    OpenSettlementRequest request,
+    List<SuggestedTransfer> transfers,
+  ) {
+    final transfer = transfers
+        .where(
+          (item) =>
+              item.debtorId == request.request.debtorId &&
+              item.creditorId == request.request.creditorId,
+        )
+        .firstOrNull;
+    return _repaymentChoiceRow(
+      context,
+      data,
+      request,
+      _canWrite && transfer != null
+          ? () async {
+              final choice = SettlementExpectation(
+                transfer: transfer,
+                owed: transfer.amount,
+                request: request,
+              );
+              if (!await _reviewRequestChoice(context, data, choice) ||
+                  !context.mounted)
+                return;
+              await _recordSheet(
+                context,
+                data,
+                choice,
+                initialAmount: request.remainingAmount < transfer.amount
+                    ? request.remainingAmount
+                    : null,
+              );
+            }
+          : null,
     );
   }
 

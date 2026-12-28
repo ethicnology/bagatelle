@@ -560,6 +560,24 @@
   "@provisionalRatesNotice": {
     "description": "User-facing message: provisionalRatesNotice."
   },
+  "chooseRepaymentRequest": "Which request?",
+  "repaymentWithoutRequest": "No request",
+  "requestChoiceFrom": "{name} asks you",
+  "requestChoiceFor": "Request to {name}",
+  "@requestChoiceFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@requestChoiceFor": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "settlementRequestFrom": "{creditor} is asking you for {amount}.",
   "@settlementRequestFrom": {
     "description": "User-facing message: settlementRequestFrom.",

@@ -12,6 +12,99 @@ String _settlementAmountText(
 }
 
 extension _SettlementView on _GroupScreenState {
+  Widget _repaymentChoiceRow(
+    BuildContext context,
+    _GroupData data,
+    OpenSettlementRequest request,
+    VoidCallback? open,
+  ) {
+    final t = _l10n(context);
+    final creditor = _memberLabel(data, request.request.creditorId);
+    final amount = kitAmount(request.remainingAmount, request.request.pocket);
+    return KitAmountRow(
+      title: data.me == request.request.creditorId
+          ? t.requestChoiceFor(_memberLabel(data, request.request.debtorId))
+          : t.requestChoiceFrom(creditor),
+      label: data.me == request.request.creditorId
+          ? t.repaymentRequestHeading(
+              amount.spokenIn(context),
+              _memberLabel(data, request.request.debtorId),
+            )
+          : t.settlementRequestFrom(
+              creditor,
+              localizedAmountText(amount, _settings.state.bitcoinUnit, t),
+            ),
+      amount: amount,
+      chevron: open != null,
+      onTap: open,
+    );
+  }
+
+  Future<SettlementExpectation?> _chooseRepaymentRequest(
+    BuildContext context,
+    _GroupData data,
+    SettlementExpectation initial,
+    List<OpenSettlementRequest> requests,
+  ) async {
+    final t = _l10n(context);
+    final selection = await _listSheet<({OpenSettlementRequest? request})>(
+      context,
+      t.chooseRepaymentRequest,
+      (sheet) => [
+        for (final choice in requests)
+          _repaymentChoiceRow(
+            sheet,
+            data,
+            choice,
+            () => Navigator.pop(sheet, (request: choice)),
+          ),
+        KitTextControl(
+          t.repaymentWithoutRequest,
+          onTap: () =>
+              Navigator.pop(sheet, (request: null as OpenSettlementRequest?)),
+        ),
+      ],
+    );
+    if (selection == null || !context.mounted || _group != data.local.groupId)
+      return null;
+    final result = SettlementExpectation(
+      transfer: initial.transfer,
+      owed: initial.owed,
+      request: selection.request,
+      withoutRequest: selection.request == null,
+      disputedSource: initial.disputedSource,
+    );
+    return await _reviewRequestChoice(context, data, result) ? result : null;
+  }
+
+  Future<bool> _reviewRequestChoice(
+    BuildContext context,
+    _GroupData data,
+    SettlementExpectation choice,
+  ) async {
+    final group = data.local.groupId;
+    try {
+      final latest = await workspace.project(group);
+      if (!context.mounted ||
+          _group != group ||
+          !_canWrite ||
+          await workspace.boundMember(group, latest) != data.me) {
+        return false;
+      }
+      if (!context.mounted || _group != group) return false;
+      workspace.checkSettlement(
+        latest,
+        choice,
+        preview: workspace.repaymentPreview(group, latest),
+      );
+      return true;
+    } on Object {
+      if (context.mounted && _group == group)
+        _feedback(_l10n(context).settlementChangedError);
+      return false;
+    }
+  }
+
   String _spokenTransfer(
     BuildContext context,
     _GroupData data,
@@ -44,11 +137,14 @@ extension _SettlementView on _GroupScreenState {
   }) {
     final t = _l10n(context);
     final group = data.local.groupId;
-    final request = workspace.settlementRequest(
-      data.projection,
-      transfer,
-      preview: workspace.repaymentPreview(group, data.projection),
-    );
+    final requests = workspace
+        .settlementRequests(
+          data.projection,
+          transfer,
+          preview: workspace.repaymentPreview(group, data.projection),
+        )
+        .toList();
+    final request = requests.firstOrNull;
     final expectation = SettlementExpectation(
       transfer: transfer,
       owed: transfer.amount,
@@ -91,6 +187,26 @@ extension _SettlementView on _GroupScreenState {
       if (mounted && _group == group) _feedback(t.settlementChangedError);
     }
 
+    Future<void> recordWithChoice() async {
+      final choice = await _chooseRepaymentRequest(
+        context,
+        data,
+        expectation,
+        requests,
+      );
+      if (choice == null || !context.mounted || !isOpen()) return;
+      dismiss();
+      final remaining = choice.request?.remainingAmount;
+      await _recordSheet(
+        context,
+        data,
+        choice,
+        initialAmount: remaining != null && remaining < choice.owed
+            ? remaining
+            : null,
+      );
+    }
+
     return KitSettlementActionCard(
       from: _memberLabel(data, transfer.debtorId),
       to: _memberLabel(data, transfer.creditorId),
@@ -103,6 +219,10 @@ extension _SettlementView on _GroupScreenState {
           : t.markAsPaid,
       onQuickMarkPaid: _canWrite && party
           ? () {
+              if (requests.length > 1) {
+                unawaited(recordWithChoice());
+                return;
+              }
               dismiss();
               unawaited(
                 _quickWrite(
@@ -153,6 +273,10 @@ extension _SettlementView on _GroupScreenState {
           : null,
       onRecord: _canWrite && party
           ? () async {
+              if (requests.length > 1) {
+                unawaited(recordWithChoice());
+                return;
+              }
               try {
                 await revalidate();
               } on Object {
@@ -794,16 +918,33 @@ extension _SettlementView on _GroupScreenState {
               transfer,
               id: originalRequest,
             );
+      var expectation = SettlementExpectation(
+        transfer: transfer,
+        owed: transfer.amount,
+        request: request,
+        withoutRequest: request == null,
+        disputedSource: source,
+      );
+      if (originalRequest != null && request == null) {
+        final alternatives = workspace
+            .settlementRequests(projection, transfer)
+            .toList();
+        if (alternatives.isNotEmpty) {
+          final chosen = await _chooseRepaymentRequest(
+            context,
+            data,
+            expectation,
+            alternatives,
+          );
+          if (chosen == null) return;
+          expectation = chosen;
+        }
+      }
+      if (!context.mounted) return;
       await _recordSheet(
         context,
         data,
-        SettlementExpectation(
-          transfer: transfer,
-          owed: transfer.amount,
-          request: request,
-          withoutRequest: request == null,
-          disputedSource: source,
-        ),
+        expectation,
         initialAmount: item.record.amountDischarged,
       );
       return;

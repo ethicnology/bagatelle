@@ -689,6 +689,10 @@ void main() {
               }
               final before = (await deps.ledger.readOps(group)).length;
               await _tap(tester, find.text('Nouvelle déclaration'));
+              if (!originalOpen) {
+                await _awaitWidget(tester, find.text('Quelle demande ?'));
+                await _tap(tester, find.text('Sans demande'));
+              }
               final form = find.byType(KitSettlementRecordSheet);
               await _awaitWidget(tester, form);
               expect(

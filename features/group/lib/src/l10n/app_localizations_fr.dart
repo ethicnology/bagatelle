@@ -487,6 +487,22 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Cours T0 provisoire : des dépenses ne sont pas encore comptabilisées.';
 
   @override
+  String get chooseRepaymentRequest => 'Quelle demande ?';
+
+  @override
+  String get repaymentWithoutRequest => 'Sans demande';
+
+  @override
+  String requestChoiceFrom(String name) {
+    return '$name te demande';
+  }
+
+  @override
+  String requestChoiceFor(String name) {
+    return 'Demande à $name';
+  }
+
+  @override
   String settlementRequestFrom(String creditor, String amount) {
     return '$creditor te demande $amount.';
   }

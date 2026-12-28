@@ -479,6 +479,22 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
       'Provisional T0 rate: some expenses are not yet included.';
 
   @override
+  String get chooseRepaymentRequest => 'Which request?';
+
+  @override
+  String get repaymentWithoutRequest => 'No request';
+
+  @override
+  String requestChoiceFrom(String name) {
+    return '$name asks you';
+  }
+
+  @override
+  String requestChoiceFor(String name) {
+    return 'Request to $name';
+  }
+
+  @override
   String settlementRequestFrom(String creditor, String amount) {
     return '$creditor is asking you for $amount.';
   }

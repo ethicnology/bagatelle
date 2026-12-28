@@ -476,6 +476,22 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'T0 ժամանակավոր փոխարժեք. որոշ ծախսեր դեռ հաշվարկված չեն։';
 
   @override
+  String get chooseRepaymentRequest => 'Ո՞ր հարցումը։';
+
+  @override
+  String get repaymentWithoutRequest => 'Առանց հարցման';
+
+  @override
+  String requestChoiceFrom(String name) {
+    return 'Հարցնողը՝ $name';
+  }
+
+  @override
+  String requestChoiceFor(String name) {
+    return 'Հարցման հասցեատերը՝ $name';
+  }
+
+  @override
   String settlementRequestFrom(String creditor, String amount) {
     return 'Հարցնող՝ $creditor։ Քեզանից խնդրվող գումարը՝ $amount։';
   }

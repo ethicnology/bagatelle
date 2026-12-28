@@ -940,6 +940,30 @@ abstract class BagatelleLocalizations {
   /// **'Provisional T0 rate: some expenses are not yet included.'**
   String get provisionalRatesNotice;
 
+  /// No description provided for @chooseRepaymentRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Which request?'**
+  String get chooseRepaymentRequest;
+
+  /// No description provided for @repaymentWithoutRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'No request'**
+  String get repaymentWithoutRequest;
+
+  /// No description provided for @requestChoiceFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} asks you'**
+  String requestChoiceFrom(String name);
+
+  /// No description provided for @requestChoiceFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Request to {name}'**
+  String requestChoiceFor(String name);
+
   /// User-facing message: settlementRequestFrom.
   ///
   /// In en, this message translates to:

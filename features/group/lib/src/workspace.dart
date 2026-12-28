@@ -167,17 +167,22 @@ final class GroupWorkspace {
     String? id,
     RepaymentPreview? preview,
   }) {
-    bool matches(OpenSettlementRequest item) =>
+    final requests = settlementRequests(projection, transfer, preview: preview);
+    return id == null
+        ? requests.firstOrNull
+        : requests.where((item) => item.request.requestId == id).firstOrNull;
+  }
+
+  Iterable<OpenSettlementRequest> settlementRequests(
+    GroupProjection projection,
+    SuggestedTransfer transfer, {
+    RepaymentPreview? preview,
+  }) => offeredRequests(projection, preview).values.where(
+    (item) =>
         item.request.debtorId == transfer.debtorId &&
         item.request.creditorId == transfer.creditorId &&
-        item.request.pocket == transfer.pocket;
-    final requests = offeredRequests(projection, preview);
-    if (id != null) {
-      final item = requests[id];
-      return item != null && matches(item) ? item : null;
-    }
-    return requests.values.where(matches).firstOrNull;
-  }
+        item.request.pocket == transfer.pocket,
+  );
 
   OpenSettlementRequest? checkSettlement(
     GroupProjection projection,
