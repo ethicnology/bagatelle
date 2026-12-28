@@ -99,11 +99,12 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String joinRequestNeedsCreator(String name) {
-    return '$name, la persona que creó el grupo debe autorizar tu plaza.';
+    return '$name, la persona que creó el grupo debe autorizar tu lugar.';
   }
 
   @override
-  String get joinRequestReceiptUnknown => 'La recepción no está confirmada.';
+  String get joinRequestReceiptUnknown =>
+      'No se ha confirmado que se haya recibido la solicitud.';
 
   @override
   String get joinRequestReadOnly =>
@@ -119,11 +120,11 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get joinRequestSend => 'Enviar la solicitud';
 
   @override
-  String get joinRequestResend => 'Reenviar la solicitud';
+  String get joinRequestResend => 'Reenviar';
 
   @override
   String get namedSlotRequestCopied =>
-      'Solicitud copiada. Envíasela al creador para que autorice tu lugar.';
+      'Solicitud copiada. Envíasela a la persona que creó el grupo para que autorice tu lugar.';
 
   @override
   String get pasteAction => 'Pegar';
@@ -335,7 +336,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get advance => 'Anticipo';
 
   @override
-  String get refund => 'Reembolso';
+  String get refund => 'Devolución';
 
   @override
   String get expense => 'Gasto';
@@ -595,7 +596,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get settlementWithdrawn => 'Retirado';
 
   @override
-  String get recreateWithProof => 'Retíralo y vuelve a crearlo con una prueba';
+  String get recreateWithProof => 'Retira y recrea con prueba';
 
   @override
   String get loadingReference => 'Cargando referencia…';
@@ -642,8 +643,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get settlementSaveError => 'No se puede guardar el reembolso.';
 
   @override
-  String get retryPrivateRepaymentReference =>
-      'Volver a guardar la referencia privada';
+  String get retryPrivateRepaymentReference => 'Reintentar';
 
   @override
   String get settlementSavedWithoutPrivateRef =>
@@ -990,7 +990,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get openBitcoinBalances => 'Ver los saldos en bitcoin';
 
   @override
-  String get bitcoinRepayments => 'Liquidaciones en bitcoin';
+  String get bitcoinRepayments => 'Reembolsos en bitcoin';
 
   @override
   String get bitcoinOnlyRepayments =>
@@ -1082,8 +1082,8 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count liquidaciones entre amigos',
-      one: '$count liquidación entre amigos',
+      other: '$count reembolsos entre amigos',
+      one: '$count reembolso entre amigos',
     );
     return '$_temp0';
   }
@@ -1109,7 +1109,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get entryCategory => 'Categoría';
 
   @override
-  String get refundedShare => 'Parte reembolsada';
+  String get refundedShare => 'Parte devuelta';
 
   @override
   String debtBetween(String debtor, String creditor, String amount) {
@@ -1202,7 +1202,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get pendingRepaymentUncertain => 'Escritura sin confirmar.';
 
   @override
-  String get pendingRepaymentCheckAgain => 'Volver a comprobar';
+  String get pendingRepaymentCheckAgain => 'Comprobar de nuevo';
 
   @override
   String get pendingRepaymentReview => 'Revisar el reembolso';

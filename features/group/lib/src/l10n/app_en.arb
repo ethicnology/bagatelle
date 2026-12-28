@@ -94,16 +94,16 @@
   "joinRequestReady": "Request ready to send",
   "joinRequestWaiting": "Awaiting authorization",
   "joinRequestPrepared": "{name}, your request is ready.",
-  "joinRequestNeedsCreator": "{name}, the group creator must authorize your place.",
+  "joinRequestNeedsCreator": "{name}, the person who created the group must authorize your place.",
   "@joinRequestNeedsCreator": {
     "placeholders": {"name": {"type": "String"}}
   },
-  "joinRequestReceiptUnknown": "Receipt is not confirmed.",
+  "joinRequestReceiptUnknown": "Receipt of the request is not confirmed.",
   "joinRequestReadOnly": "You can read the group but cannot write yet.",
   "joinRequestCopy": "Copy request",
   "joinRequestCopied": "Request copied.",
   "joinRequestSend": "Send request",
-  "joinRequestResend": "Resend request",
+  "joinRequestResend": "Resend",
   "@joinRequestPrepared": {
     "placeholders": {
       "name": {
@@ -111,7 +111,7 @@
       }
     }
   },
-  "namedSlotRequestCopied": "Request copied. Send it to the creator to authorize your place.",
+  "namedSlotRequestCopied": "Request copied. Send it to the person who created the group to authorize your place.",
   "@namedSlotRequestCopied": {
     "description": "User-facing message: namedSlotRequestCopied."
   },
@@ -679,7 +679,7 @@
   "@settlementWithdrawn": {
     "description": "User-facing message: settlementWithdrawn."
   },
-  "recreateWithProof": "Withdraw, then recreate with proof",
+  "recreateWithProof": "Withdraw, then redo with proof",
   "@recreateWithProof": {
     "description": "User-facing message: recreateWithProof."
   },
@@ -739,7 +739,7 @@
   "@settlementSaveError": {
     "description": "User-facing message: settlementSaveError."
   },
-  "retryPrivateRepaymentReference": "Retry saving the private reference",
+  "retryPrivateRepaymentReference": "Retry saving",
   "settlementSavedWithoutPrivateRef": "Settlement recorded without the private reference.",
   "@settlementSavedWithoutPrivateRef": {
     "description": "User-facing message: settlementSavedWithoutPrivateRef."

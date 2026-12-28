@@ -58,7 +58,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Invitation invalide ou incompatible avec cet espace.';
 
   @override
-  String get whoAreYou => 'Qui êtes-vous ?';
+  String get whoAreYou => 'Qui es-tu ?';
 
   @override
   String get identityConfirmed => 'Identité confirmée.';
@@ -101,11 +101,12 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String joinRequestNeedsCreator(String name) {
-    return '$name, le créateur du groupe doit autoriser ta place.';
+    return 'La personne qui a créé le groupe doit autoriser ta place, $name.';
   }
 
   @override
-  String get joinRequestReceiptUnknown => 'La réception n’est pas confirmée.';
+  String get joinRequestReceiptUnknown =>
+      'La réception de la demande n’est pas confirmée.';
 
   @override
   String get joinRequestReadOnly =>
@@ -121,11 +122,11 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get joinRequestSend => 'Envoyer la demande';
 
   @override
-  String get joinRequestResend => 'Renvoyer la demande';
+  String get joinRequestResend => 'Renvoyer';
 
   @override
   String get namedSlotRequestCopied =>
-      'Demande copiée. Envoie-la au créateur pour autoriser ta place.';
+      'Demande copiée. Envoie-la à la personne qui a créé le groupe pour faire autoriser ta place.';
 
   @override
   String get pasteAction => 'Coller';
@@ -142,7 +143,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       count,
       locale: localeName,
       other: '$count participants',
-      one: '1 participant',
+      one: '$count participant',
     );
     return '$_temp0';
   }
@@ -267,7 +268,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get actionFailed =>
-      'Action impossible. Vérifiez les données ou réessayez.';
+      'Action impossible. Vérifie les données ou réessaie.';
 
   @override
   String get expenseDeleted => 'Dépense supprimée.';
@@ -601,7 +602,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get settlementWithdrawn => 'Retiré';
 
   @override
-  String get recreateWithProof => 'À retirer puis recréer avec preuve';
+  String get recreateWithProof => 'Retire puis recrée avec preuve';
 
   @override
   String get loadingReference => 'Chargement de la référence…';
@@ -651,7 +652,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get settlementSaveError => 'Impossible d’enregistrer le règlement.';
 
   @override
-  String get retryPrivateRepaymentReference => 'Réessayer la référence privée';
+  String get retryPrivateRepaymentReference => 'Réessayer';
 
   @override
   String get settlementSavedWithoutPrivateRef =>
@@ -1209,7 +1210,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get pendingRepaymentUncertain => 'Écriture non confirmée.';
 
   @override
-  String get pendingRepaymentCheckAgain => 'Réessayer la vérification';
+  String get pendingRepaymentCheckAgain => 'Revérifier';
 
   @override
   String get pendingRepaymentReview => 'Vérifier le remboursement';

@@ -13,7 +13,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get appTitle => 'Bagatelle';
 
   @override
-  String get welcomeTagline => 'Կիսվեք ճամփորդության ծախսերով՝ առանց հաշվի։';
+  String get welcomeTagline => 'Կիսվիր ճամփորդության ծախսերով՝ առանց հաշվի։';
 
   @override
   String get createGroupButton => '+ Ստեղծել խումբ';
@@ -50,14 +50,14 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get invitationEmptyError =>
-      'Տեղադրեք #bagatelle=… հրավերի հղումը՝ շարունակելուց առաջ։';
+      'Տեղադրիր #bagatelle=… հրավերի հղումը՝ շարունակելուց առաջ։';
 
   @override
   String get invalidInvitation =>
       'Հրավերն անվավեր է կամ անհամատեղելի այս տարածքի հետ։';
 
   @override
-  String get whoAreYou => 'Ո՞վ եք դուք';
+  String get whoAreYou => 'Ո՞վ ես դու';
 
   @override
   String get identityConfirmed => 'Ինքնությունը հաստատված է։';
@@ -67,7 +67,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get seatUnavailable =>
-      'Այս տեղը այլևս հասանելի չէ։ Ընտրեք մեկ այլ տեղ։';
+      'Այս տեղը այլևս հասանելի չէ։ Ընտրիր մեկ այլ տեղ։';
 
   @override
   String get addMyNameTitle => 'Ավելացնել իմ անունը';
@@ -76,7 +76,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get addMyNameButton => '+ Ավելացնել իմ անունը';
 
   @override
-  String get yourFirstName => 'Ձեր անունը';
+  String get yourFirstName => 'Քո անունը';
 
   @override
   String get continueAction => 'Շարունակել';
@@ -100,11 +100,11 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String joinRequestNeedsCreator(String name) {
-    return '$name, խումբը ստեղծողը պետք է թույլատրի քո տեղը։';
+    return '$name, խումբը ստեղծած անձը պետք է թույլատրի քո տեղը։';
   }
 
   @override
-  String get joinRequestReceiptUnknown => 'Ստացումը հաստատված չէ։';
+  String get joinRequestReceiptUnknown => 'Հարցման ստացումը հաստատված չէ։';
 
   @override
   String get joinRequestReadOnly =>
@@ -120,17 +120,17 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get joinRequestSend => 'Ուղարկել հարցումը';
 
   @override
-  String get joinRequestResend => 'Կրկին ուղարկել հարցումը';
+  String get joinRequestResend => 'Կրկին ուղարկել';
 
   @override
   String get namedSlotRequestCopied =>
-      'Հարցումը պատճենված է։ Ուղարկեք այն խմբի ստեղծողին՝ ձեր տեղը հաստատելու համար։';
+      'Հարցումը պատճենված է։ Ուղարկիր այն խումբը ստեղծած անձին՝ քո տեղը հաստատելու համար։';
 
   @override
   String get pasteAction => 'Տեղադրել';
 
   @override
-  String get enterValueError => 'Մուտքագրեք արժեք։';
+  String get enterValueError => 'Մուտքագրիր արժեք։';
 
   @override
   String get joinGroupTitle => 'Միանալ խմբին';
@@ -154,7 +154,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String groupKeepFiatAndBitcoin(String currency) {
-    return '$currency-ը և բիթքոյնը պահել առանձին';
+    return 'Առանձին հաշվառում՝ $currency և բիթքոյն';
   }
 
   @override
@@ -171,13 +171,13 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get newGroupTitle => 'Նոր խումբ';
 
   @override
-  String get groupNameRequired => 'Տվեք խմբին անուն։';
+  String get groupNameRequired => 'Տուր խմբին անուն։';
 
   @override
-  String get ownFirstNameRequired => 'Մուտքագրեք գոնե ձեր անունը։';
+  String get ownFirstNameRequired => 'Մուտքագրիր գոնե քո անունը։';
 
   @override
-  String get createGroupError => 'Հնարավոր չէ ստեղծել խումբը։ Ստուգեք դաշտերը։';
+  String get createGroupError => 'Հնարավոր չէ ստեղծել խումբը։ Ստուգիր դաշտերը։';
 
   @override
   String get groupNameLabel => 'Խմբի անունը';
@@ -193,7 +193,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String removeParticipant(String name) {
-    return 'Հեռացնել $name-ին';
+    return 'Հեռացնել մասնակցին՝ $name';
   }
 
   @override
@@ -233,7 +233,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get insecureBrowserNotice =>
-      'Ոչ անվտանգ HTTP նախադիտում. Օգտագործեք HTTPS հղումը (կամ APK-ը)՝ տվյալները պահպանելու, .bagatelle արտահանելու և համաժամացնելու համար։';
+      'Ոչ անվտանգ HTTP նախադիտում. Օգտագործիր HTTPS հղումը (կամ APK-ը)՝ տվյալները պահպանելու, .bagatelle արտահանելու և համաժամացնելու համար։';
 
   @override
   String get readOnlyNotice =>
@@ -248,18 +248,18 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get lostClaimNotice =>
-      'Տեղն արդեն զբաղված է. Ընտրեք կամ խնդրեք մեկ այլ տեղ';
+      'Տեղն արդեն զբաղված է. Ընտրիր կամ խնդրիր մեկ այլ տեղ';
 
   @override
   String get loading => 'Բեռնվում է…';
 
   @override
   String get readOnlyAddExpense =>
-      'Միայն կարդալու ներդիր (Bagatelle-ի մեկ այլ ներդիր բաց է)։ Ակտիվացրեք այս ներդիրը՝ ծախս ավելացնելու համար։';
+      'Միայն կարդալու ներդիր (Bagatelle-ի մեկ այլ ներդիր բաց է)։ Ակտիվացրու այս ներդիրը՝ ծախս ավելացնելու համար։';
 
   @override
   String get actionFailed =>
-      'Գործողությունը չհաջողվեց։ Ստուգեք տվյալները կամ կրկին փորձեք։';
+      'Գործողությունը չհաջողվեց։ Ստուգիր տվյալները կամ կրկին փորձիր։';
 
   @override
   String get expenseDeleted => 'Ծախսը ջնջված է։';
@@ -336,13 +336,13 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get expense => 'Ծախս';
 
   @override
-  String get yourTripShare => 'Ձեր մասնաբաժինը ճամփորդությունից';
+  String get yourTripShare => 'Քո մասնաբաժինը ճամփորդությունից';
 
   @override
   String get myShare => 'Իմ մասնաբաժինը';
 
   @override
-  String get youAdvanced => 'Դուք կանխավճարել եք';
+  String get youAdvanced => 'Դու կանխավճարել ես';
 
   @override
   String get groupTotal => 'Խմբի ընդհանուրը';
@@ -373,7 +373,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String expenseEditedBy(String name) {
-    return 'Խմբագրել է $name-ը';
+    return 'Խմբագրողը՝ $name';
   }
 
   @override
@@ -434,18 +434,18 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get rateSearching => 'T0 փոխարժեքի որոնում…';
 
   @override
-  String get validateAmountSplit => 'Ստուգեք գումարը և բաշխումը։';
+  String get validateAmountSplit => 'Ստուգիր գումարը և բաշխումը։';
 
   @override
   String get participantAddError => 'Հնարավոր չէ ավելացնել այս մասնակցին։';
 
   @override
   String get staleExpenseEdit =>
-      'Այս ծախսը փոփոխվել է։ Փակեք և նորից բացեք մանրամասները։';
+      'Այս ծախսը փոփոխվել է։ Փակիր և նորից բացիր մանրամասները։';
 
   @override
   String get groupChangedRetry =>
-      'Խումբը փոփոխվել է։ Ստուգեք մասնաբաժինները և կրկին փորձեք։';
+      'Խումբը փոփոխվել է։ Ստուգիր մասնաբաժինները և կրկին փորձիր։';
 
   @override
   String get expenseSaveError => 'Հնարավոր չէ պահպանել ծախսը։';
@@ -455,7 +455,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Հաշիվը ժամկետանց է. միայն պատմական անդորրագիր։';
 
   @override
-  String get invoiceAmountless => 'Հաշիվը առանց գումարի է. մուտքագրեք գումար։';
+  String get invoiceAmountless => 'Հաշիվը առանց գումարի է. մուտքագրիր գումար։';
 
   @override
   String get invoiceBadChecksum => 'Lightning հաշվի ստուգիչ գումարն անվավեր է։';
@@ -590,7 +590,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get settlementWithdrawn => 'Հետ կանչված';
 
   @override
-  String get recreateWithProof => 'Հետ կանչեք, ապա նորից ստեղծեք ապացույցով';
+  String get recreateWithProof => 'Հետ կանչիր, ապա ստեղծիր ապացույցով';
 
   @override
   String get loadingReference => 'Հղումը բեռնվում է…';
@@ -631,13 +631,13 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get debtChangedConfirmOverpayment =>
-      'Պարտքի գումարը փոխվել է։ Հաստատեք գերավճարը։';
+      'Պարտքի գումարը փոխվել է։ Հաստատիր գերավճարը։';
 
   @override
   String get settlementSaveError => 'Հնարավոր չէ պահպանել հաշվեհարարը։';
 
   @override
-  String get retryPrivateRepaymentReference => 'Կրկին պահել անձնական հղումը';
+  String get retryPrivateRepaymentReference => 'Կրկին փորձել';
 
   @override
   String get settlementSavedWithoutPrivateRef =>
@@ -684,7 +684,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get invitePreparationRetry =>
-      'Հնարավոր չէ պատրաստել հրավերը։ Կրկին փորձեք։';
+      'Հնարավոր չէ պատրաստել հրավերը։ Կրկին փորձիր։';
 
   @override
   String get advanced => 'Ընդլայնված';
@@ -726,10 +726,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get balancesHeading => 'Հաշվեկշիռներ՝';
 
   @override
-  String get repaymentsHeading => 'Վերադարձեր՝';
+  String get repaymentsHeading => 'Մարումներ՝';
 
   @override
-  String get noRepaymentsPlanned => 'Վերադարձեր նախատեսված չեն։';
+  String get noRepaymentsPlanned => 'Մարումներ նախատեսված չեն։';
 
   @override
   String summaryMemberBalance(String name, String amount) {
@@ -848,7 +848,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String renameParticipant(String name) {
-    return 'Վերանվանել $name-ը';
+    return 'Վերանվանել մասնակցին՝ $name';
   }
 
   @override
@@ -889,7 +889,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get relayValidationError =>
-      'Մուտքագրեք մինչև ութ վավեր wss:// ռելե հասցե։';
+      'Մուտքագրիր մինչև ութ վավեր wss:// ռելե հասցե։';
 
   @override
   String get relaySaveError => 'Հնարավոր չէ պահպանել ռելեները։';
@@ -902,11 +902,11 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get closeOtherTabError =>
-      'Փակեք Bagatelle-ի մյուս ներդիրը, ապա կրկին փորձեք։';
+      'Փակիր Bagatelle-ի մյուս ներդիրը, ապա կրկին փորձիր։';
 
   @override
   String get tabActivationError =>
-      'Հնարավոր չէ ակտիվացնել այս ներդիրը։ Կրկին փորձեք։';
+      'Հնարավոր չէ ակտիվացնել այս ներդիրը։ Կրկին փորձիր։';
 
   @override
   String get openWorkspaceError => 'Հնարավոր չէ բացել Bagatelle տարածքը։';
@@ -958,12 +958,12 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String showCurrencyExpenses(String currency) {
-    return 'Դիտել $currency-ով ծախսերը';
+    return 'Դիտել ծախսերը՝ $currency';
   }
 
   @override
   String showCurrencyBalances(String currency) {
-    return 'Դիտել $currency-ով մնացորդները';
+    return 'Դիտել մնացորդները՝ $currency';
   }
 
   @override
@@ -1230,7 +1230,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String repaymentExcessBeforeRecalculation(String amount) {
-    return 'Մուտքագրված գումարը $amount-ով գերազանցում է մարումը՝ մինչև խմբի պարտքերի վերահաշվարկը։';
+    return 'Մարումը գերազանցող գումարը՝ $amount (մինչև խմբի պարտքերի վերահաշվարկը)։';
   }
 
   @override

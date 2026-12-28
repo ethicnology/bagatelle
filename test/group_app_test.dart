@@ -1408,7 +1408,7 @@ void main() {
         tester,
         find.text('Place déjà réclamée — choisir ou demander une place'),
       );
-      await _awaitWidget(tester, find.text('Qui êtes-vous ?'));
+      await _awaitWidget(tester, find.text('Qui es-tu ?'));
       expect(find.byType(KitKineticKeypadSheet), findsNothing);
       expect(find.text('Bao').hitTestable(), findsNothing);
       expect(find.text('+ Ajouter mon prénom'), findsOneWidget);
@@ -1453,7 +1453,7 @@ void main() {
             initialRoute: 'bagatelle://join/#${link.fragment}',
           ),
         );
-        await _awaitWidget(tester, find.text('Qui êtes-vous ?'));
+        await _awaitWidget(tester, find.text('Qui es-tu ?'));
         expect(find.text('+ Ajouter mon prénom'), findsOneWidget);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();

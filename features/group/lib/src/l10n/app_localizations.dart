@@ -277,13 +277,13 @@ abstract class BagatelleLocalizations {
   /// No description provided for @joinRequestNeedsCreator.
   ///
   /// In en, this message translates to:
-  /// **'{name}, the group creator must authorize your place.'**
+  /// **'{name}, the person who created the group must authorize your place.'**
   String joinRequestNeedsCreator(String name);
 
   /// No description provided for @joinRequestReceiptUnknown.
   ///
   /// In en, this message translates to:
-  /// **'Receipt is not confirmed.'**
+  /// **'Receipt of the request is not confirmed.'**
   String get joinRequestReceiptUnknown;
 
   /// No description provided for @joinRequestReadOnly.
@@ -313,13 +313,13 @@ abstract class BagatelleLocalizations {
   /// No description provided for @joinRequestResend.
   ///
   /// In en, this message translates to:
-  /// **'Resend request'**
+  /// **'Resend'**
   String get joinRequestResend;
 
   /// User-facing message: namedSlotRequestCopied.
   ///
   /// In en, this message translates to:
-  /// **'Request copied. Send it to the creator to authorize your place.'**
+  /// **'Request copied. Send it to the person who created the group to authorize your place.'**
   String get namedSlotRequestCopied;
 
   /// User-facing message: pasteAction.
@@ -1134,7 +1134,7 @@ abstract class BagatelleLocalizations {
   /// User-facing message: recreateWithProof.
   ///
   /// In en, this message translates to:
-  /// **'Withdraw, then recreate with proof'**
+  /// **'Withdraw, then redo with proof'**
   String get recreateWithProof;
 
   /// User-facing message: loadingReference.
@@ -1224,7 +1224,7 @@ abstract class BagatelleLocalizations {
   /// No description provided for @retryPrivateRepaymentReference.
   ///
   /// In en, this message translates to:
-  /// **'Retry saving the private reference'**
+  /// **'Retry saving'**
   String get retryPrivateRepaymentReference;
 
   /// User-facing message: settlementSavedWithoutPrivateRef.

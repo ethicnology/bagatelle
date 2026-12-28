@@ -564,7 +564,7 @@ void main() {
           isTrue,
         );
         expect(secrets.attempts, 2);
-        final retry = find.text('Réessayer la référence privée');
+        final retry = find.text('Réessayer');
         expect(retry, findsNothing);
         final rows = await _drive(
           tester,
@@ -1068,7 +1068,7 @@ void main() {
       expect(tester.widget<KitPendingRepaymentBanner>(banner).undo, isNull);
       await _capture('repayment-uncertain');
       store.reconciliationRead = null;
-      await _tap(tester, find.text('Réessayer la vérification'));
+      await _tap(tester, find.text('Revérifier'));
       await _awaitWidget(tester, find.text('Remboursement enregistré'));
       expect(store.writes, 1);
     } finally {
@@ -3378,7 +3378,7 @@ void main() {
       try {
         await _mount(tester, guest, io: io);
         expect(find.text('Train'), findsOneWidget);
-        await _tap(tester, find.text('Qui êtes-vous ?'));
+        await _tap(tester, find.text('Qui es-tu ?'));
         await _tap(tester, find.text('+ Ajouter mon prénom'));
         await tester.enterText(find.byType(EditableText), 'Inès');
         await _tap(tester, find.text('Continuer'));
@@ -3436,7 +3436,7 @@ void main() {
             ),
           );
           expect(
-            find.text('La réception n’est pas confirmée.'),
+            find.text('La réception de la demande n’est pas confirmée.'),
             unconfirmed ? findsOneWidget : findsNothing,
           );
           expect(
@@ -3472,8 +3472,11 @@ void main() {
         io.shareGate = null;
         await restart(unconfirmed: true);
         io.outcome = JoinRequestShareOutcome.unconfirmed;
-        await _tap(tester, find.text('Renvoyer la demande'));
-        expect(find.text('La réception n’est pas confirmée.'), findsOneWidget);
+        await _tap(tester, find.text('Renvoyer'));
+        expect(
+          find.text('La réception de la demande n’est pas confirmée.'),
+          findsOneWidget,
+        );
         await _capture('join-waiting');
         final publicKey = saved.text.split(' ')[1];
         await _drive(tester, () async {

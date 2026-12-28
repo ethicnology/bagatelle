@@ -100,11 +100,12 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
 
   @override
   String joinRequestNeedsCreator(String name) {
-    return '$name, the group creator must authorize your place.';
+    return '$name, the person who created the group must authorize your place.';
   }
 
   @override
-  String get joinRequestReceiptUnknown => 'Receipt is not confirmed.';
+  String get joinRequestReceiptUnknown =>
+      'Receipt of the request is not confirmed.';
 
   @override
   String get joinRequestReadOnly =>
@@ -120,11 +121,11 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get joinRequestSend => 'Send request';
 
   @override
-  String get joinRequestResend => 'Resend request';
+  String get joinRequestResend => 'Resend';
 
   @override
   String get namedSlotRequestCopied =>
-      'Request copied. Send it to the creator to authorize your place.';
+      'Request copied. Send it to the person who created the group to authorize your place.';
 
   @override
   String get pasteAction => 'Paste';
@@ -593,7 +594,7 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get settlementWithdrawn => 'Withdrawn';
 
   @override
-  String get recreateWithProof => 'Withdraw, then recreate with proof';
+  String get recreateWithProof => 'Withdraw, then redo with proof';
 
   @override
   String get loadingReference => 'Loading reference…';
@@ -640,8 +641,7 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   String get settlementSaveError => 'Unable to save the settlement.';
 
   @override
-  String get retryPrivateRepaymentReference =>
-      'Retry saving the private reference';
+  String get retryPrivateRepaymentReference => 'Retry saving';
 
   @override
   String get settlementSavedWithoutPrivateRef =>

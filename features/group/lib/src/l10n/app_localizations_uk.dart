@@ -67,7 +67,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get addExpenseButton => '+ Додати витрату';
 
   @override
-  String get seatUnavailable => 'Це місце вже недоступне. Виберіть інше.';
+  String get seatUnavailable => 'Це місце вже недоступне. Вибери інше.';
 
   @override
   String get addMyNameTitle => 'Додати моє ім’я';
@@ -100,11 +100,11 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String joinRequestNeedsCreator(String name) {
-    return '$name, творець групи має дозволити тобі зайняти місце.';
+    return '$name, тобі потрібен дозвіл від того, хто створив групу.';
   }
 
   @override
-  String get joinRequestReceiptUnknown => 'Отримання не підтверджено.';
+  String get joinRequestReceiptUnknown => 'Отримання запиту не підтверджено.';
 
   @override
   String get joinRequestReadOnly =>
@@ -120,17 +120,17 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get joinRequestSend => 'Надіслати запит';
 
   @override
-  String get joinRequestResend => 'Надіслати запит знову';
+  String get joinRequestResend => 'Надіслати знову';
 
   @override
   String get namedSlotRequestCopied =>
-      'Запит скопійовано. Надішліть його творцеві групи, щоб він підтвердив ваше місце.';
+      'Запит скопійовано. Надішли його тому, хто створив групу, щоб отримати дозвіл зайняти місце.';
 
   @override
   String get pasteAction => 'Вставити';
 
   @override
-  String get enterValueError => 'Введіть значення.';
+  String get enterValueError => 'Введи значення.';
 
   @override
   String get joinGroupTitle => 'Приєднатися до групи';
@@ -179,13 +179,13 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get newGroupTitle => 'Нова група';
 
   @override
-  String get groupNameRequired => 'Дайте групі назву.';
+  String get groupNameRequired => 'Дай групі назву.';
 
   @override
-  String get ownFirstNameRequired => 'Вкажіть принаймні своє ім’я.';
+  String get ownFirstNameRequired => 'Вкажи принаймні своє ім’я.';
 
   @override
-  String get createGroupError => 'Не вдалося створити групу. Перевірте поля.';
+  String get createGroupError => 'Не вдалося створити групу. Перевір поля.';
 
   @override
   String get groupNameLabel => 'Назва групи';
@@ -201,7 +201,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String removeParticipant(String name) {
-    return 'Вилучити учасника $name';
+    return 'Вилучити учасника: $name';
   }
 
   @override
@@ -241,7 +241,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get insecureBrowserNotice =>
-      'Небезпечний HTTP-перегляд: використовуйте HTTPS-посилання (або APK) для збереження даних, експорту .bagatelle та синхронізації.';
+      'Небезпечний HTTP-перегляд: використовуй HTTPS-посилання (або APK) для збереження даних, експорту .bagatelle та синхронізації.';
 
   @override
   String get readOnlyNotice =>
@@ -255,19 +255,18 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get activateTab => 'Активувати цю вкладку';
 
   @override
-  String get lostClaimNotice =>
-      'Місце вже зайняте — виберіть або запитайте місце';
+  String get lostClaimNotice => 'Місце вже зайняте — вибери або попроси місце';
 
   @override
   String get loading => 'Завантаження…';
 
   @override
   String get readOnlyAddExpense =>
-      'Вкладка лише для читання (відкрито іншу вкладку Bagatelle). Активуйте цю вкладку, щоб додати витрату.';
+      'Вкладка лише для читання (відкрито іншу вкладку Bagatelle). Активуй цю вкладку, щоб додати витрату.';
 
   @override
   String get actionFailed =>
-      'Не вдалося виконати дію. Перевірте дані або повторіть спробу.';
+      'Не вдалося виконати дію. Перевір дані або повтори спробу.';
 
   @override
   String get expenseDeleted => 'Витрату видалено.';
@@ -444,18 +443,18 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get rateSearching => 'Пошук курсу на T0…';
 
   @override
-  String get validateAmountSplit => 'Перевірте суму та розподіл.';
+  String get validateAmountSplit => 'Перевір суму та розподіл.';
 
   @override
   String get participantAddError => 'Не вдалося додати цього учасника.';
 
   @override
   String get staleExpenseEdit =>
-      'Цю витрату було змінено. Закрийте та знову відкрийте її деталі.';
+      'Цю витрату було змінено. Закрий та знову відкрий її деталі.';
 
   @override
   String get groupChangedRetry =>
-      'Група змінилася. Перевірте частки та повторіть спробу.';
+      'Група змінилася. Перевір частки та повтори спробу.';
 
   @override
   String get expenseSaveError => 'Не вдалося зберегти витрату.';
@@ -465,7 +464,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Рахунок прострочено: лише історична квитанція.';
 
   @override
-  String get invoiceAmountless => 'У рахунку не вказано суму: введіть суму.';
+  String get invoiceAmountless => 'У рахунку не вказано суму: введи суму.';
 
   @override
   String get invoiceBadChecksum =>
@@ -593,15 +592,14 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
     String fiat,
     String bitcoin,
   ) {
-    return 'Платіж від $payer для $payee. Погашено боргу: $fiat. Сплачено в біткоїнах: $bitcoin.';
+    return 'Погашення боргу. Платник: $payer. Отримувач: $payee. Погашено: $fiat. Сплачено в біткоїнах: $bitcoin.';
   }
 
   @override
   String get settlementWithdrawn => 'Розрахунок відкликано';
 
   @override
-  String get recreateWithProof =>
-      'Відклич запис і створи новий із підтвердженням';
+  String get recreateWithProof => 'Відклич і створи з доказом';
 
   @override
   String get loadingReference => 'Завантаження посилання…';
@@ -635,7 +633,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get paymentHashUnverified => 'Хеш платежу: посилання не перевірено.';
 
   @override
-  String get invalidLightningProof => 'Недійсне підтвердження Lightning.';
+  String get invalidLightningProof => 'Недійсний доказ Lightning.';
 
   @override
   String get onlySettlementParties =>
@@ -649,8 +647,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get settlementSaveError => 'Не вдалося зберегти розрахунок.';
 
   @override
-  String get retryPrivateRepaymentReference =>
-      'Знову зберегти приватне посилання';
+  String get retryPrivateRepaymentReference => 'Повторити';
 
   @override
   String get settlementSavedWithoutPrivateRef =>
@@ -674,7 +671,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get invalidOnchainReference => 'Недійсне on-chain посилання.';
 
   @override
-  String get verificationNoProof => 'Без підтвердження';
+  String get verificationNoProof => 'Без доказу';
 
   @override
   String get verificationUnverifiedRef => 'Неперевірене посилання';
@@ -697,7 +694,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get invitePreparationRetry =>
-      'Не вдалося підготувати запрошення. Повторіть спробу.';
+      'Не вдалося підготувати запрошення. Повтори спробу.';
 
   @override
   String get advanced => 'Додатково';
@@ -747,10 +744,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get balancesHeading => 'Баланси:';
 
   @override
-  String get repaymentsHeading => 'Повернення:';
+  String get repaymentsHeading => 'Погашення боргів:';
 
   @override
-  String get noRepaymentsPlanned => 'Повернень не потрібно.';
+  String get noRepaymentsPlanned => 'Немає боргів до погашення.';
 
   @override
   String summaryMemberBalance(String name, String amount) {
@@ -860,7 +857,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get backupHandedOff =>
-      'Резервну копію передано — перевірте, чи файл збережено на пристрої.';
+      'Резервну копію передано — перевір, чи файл збережено на пристрої.';
 
   @override
   String get importBackup => 'Імпортувати .bagatelle';
@@ -870,7 +867,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String renameParticipant(String name) {
-    return 'Перейменувати $name';
+    return 'Перейменувати учасника: $name';
   }
 
   @override
@@ -911,7 +908,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get relayValidationError =>
-      'Введіть до восьми дійсних wss://-адрес ретрансляторів.';
+      'Введи до восьми дійсних wss://-адрес ретрансляторів.';
 
   @override
   String get relaySaveError => 'Не вдалося зберегти ретранслятори.';
@@ -924,11 +921,11 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get closeOtherTabError =>
-      'Закрийте іншу вкладку Bagatelle та повторіть спробу.';
+      'Закрий іншу вкладку Bagatelle та повтори спробу.';
 
   @override
   String get tabActivationError =>
-      'Не вдалося активувати цю вкладку. Повторіть спробу.';
+      'Не вдалося активувати цю вкладку. Повтори спробу.';
 
   @override
   String get openWorkspaceError => 'Не вдалося відкрити простір Bagatelle.';
@@ -998,7 +995,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get openBitcoinBalances => 'Переглянути баланси в біткоїнах';
 
   @override
-  String get bitcoinRepayments => 'Розрахунки в біткоїнах';
+  String get bitcoinRepayments => 'Погашення боргів у біткоїнах';
 
   @override
   String get bitcoinOnlyRepayments =>
@@ -1072,7 +1069,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get recordingBalancePreview =>
-      'Попередній перегляд · записується повернення';
+      'Попередній перегляд · зберігається запис про погашення';
 
   @override
   String expenseCount(int count) {
@@ -1092,10 +1089,10 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count розрахунку між друзями',
-      many: '$count розрахунків між друзями',
-      few: '$count розрахунки між друзями',
-      one: '$count розрахунок між друзями',
+      other: '$count погашення боргу між друзями',
+      many: '$count погашень боргу між друзями',
+      few: '$count погашення боргу між друзями',
+      one: '$count погашення боргу між друзями',
     );
     return '$_temp0';
   }
@@ -1324,7 +1321,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get previousProofNew => 'Новий доказ';
 
   @override
-  String get repaymentEvidence => 'Підтвердження платежу';
+  String get repaymentEvidence => 'Доказ платежу';
 
   @override
   String get repaymentRecordAction => 'Записати платіж';
