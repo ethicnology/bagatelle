@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:group/group.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
@@ -5,31 +9,39 @@ import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
+import '../../../packages/sync/test/doubles.dart' show TestRelay;
+
 void main() {
   final relay = Uri.parse('wss://example.invalid');
 
   GroupWorkspace workspace({
     List<Uri> relays = const [],
     bool temporary = false,
+    MemoryLedgerStore? ledger,
+    SyncStore? store,
+    SecretsStore? existingSecrets,
+    Duration debounce = const Duration(days: 1),
+    Future<PublishResult> Function(GroupId, {bool force})? synchronize,
   }) {
-    final secrets = InMemorySecretsStore();
+    final secrets = existingSecrets ?? InMemorySecretsStore();
     final workspace = GroupWorkspace(
-      ledger: MemoryLedgerStore(),
+      ledger: ledger ?? MemoryLedgerStore(),
       secrets: secrets,
       keys: BagatelleKeyManager(secrets),
-      syncStore: SyncStore.memory(),
+      syncStore: store ?? SyncStore.memory(),
       historicalQuote: (_, _) async => null,
       spotQuote: (_) async => null,
       inviteBase: Uri.https('bagatelle.app'),
       temporary: temporary,
       defaultRelays: relays,
-      syncDebounce: const Duration(days: 1),
+      syncDebounce: debounce,
+      synchronizeGroup: synchronize,
     );
     addTearDown(() async {
       await workspace.dispose();
       await workspace.syncStore.close();
       await workspace.ledger.close();
-      secrets.close();
+      if (existingSecrets == null) secrets.close();
     });
     return workspace;
   }
@@ -85,7 +97,10 @@ void main() {
     final guest = workspace();
     await guest.join((await creator.inviteLink(group)).fragment);
     await guest.syncStore.recordLocalWrite(guest.ledger.instanceUuid, op);
-    expect(await guest.shareState(group), GroupShareState.noUnsharedLocalWrites);
+    expect(
+      await guest.shareState(group),
+      GroupShareState.noUnsharedLocalWrites,
+    );
   });
 
   test('no relay and temporary sessions are distinct from unshared', () async {
@@ -102,4 +117,322 @@ void main() {
       GroupShareState.temporarySession,
     );
   });
+
+  test(
+    'an upgraded or restored ledger without metadata starts unknown',
+    () async {
+      final creator = workspace(relays: [relay]);
+      final group = await create(creator);
+      await creator.renameMember(group, MemberId('m0'), 'Offline');
+      final snapshot = (creator.ledger as MemoryLedgerStore).snapshot();
+      final restored = MemoryLedgerStore.restore(snapshot);
+      final upgraded = workspace(
+        ledger: restored,
+        existingSecrets: creator.secrets,
+      );
+      expect((await upgraded.shareState(group)).name, 'unknown');
+
+      final differentLedger = MemoryLedgerStore();
+      await differentLedger.merge(
+        (await restored.readOps(group)).map((row) => row.entry),
+      );
+      await differentLedger.saveLocalGroup(
+        (await restored.readLocalGroup(group))!,
+      );
+      final fromBackup = workspace(
+        ledger: differentLedger,
+        existingSecrets: creator.secrets,
+      );
+      expect((await fromBackup.shareState(group)).name, 'unknown');
+    },
+  );
+
+  test('a newer ACK does not resolve an uncovered upgrade baseline', () async {
+    final creator = workspace(relays: [relay]);
+    final group = await create(creator);
+    await creator.renameMember(group, MemberId('m0'), 'Before upgrade');
+    final restored = MemoryLedgerStore.restore(
+      (creator.ledger as MemoryLedgerStore).snapshot(),
+    );
+    final old = (await restored.readOps(group)).last.op;
+    final mock = TestRelay('upgrade');
+    final connection = mock.connect();
+    final store = SyncStore.memory();
+    await store.observeLedger(restored.instanceUuid);
+    // The old cursor saw this core (e.g. live) but contains no durable proof.
+    await store.writeCursor(group, {
+      'remote': [old.opId.toHex()],
+    });
+    final upgraded = workspace(
+      ledger: restored,
+      store: store,
+      existingSecrets: creator.secrets,
+    );
+    var now = 100000;
+    final engine = GroupSyncEngine(
+      groupId: group,
+      groupSecret32: (await creator.keys.loadGroupSecret(group))!,
+      ledger: RepositorySyncLedger(restored),
+      store: store,
+      secretsStore: creator.secrets,
+      relays: [connection],
+      nowSec: () => now,
+      maxJitterSec: 0,
+    );
+    addTearDown(() async {
+      await engine.close();
+      connection.close();
+    });
+    expect(await upgraded.shareState(group), GroupShareState.unknown);
+    await upgraded.renameMember(group, MemberId('m0'), 'After upgrade');
+    expect(
+      await upgraded.shareState(group),
+      GroupShareState.unsharedLocalWrites,
+    );
+    expect(await engine.publish(), PublishResult.advertised);
+    expect(await upgraded.shareState(group), GroupShareState.unknown);
+    expect(
+      mock.accepted.where((e) => e.tag('d') == manifestDTag),
+      hasLength(1),
+    );
+
+    // The existing retention path can publish the previously uncovered core.
+    now++;
+    expect(await engine.refreshRetention(), PublishResult.advertised);
+    expect(
+      await upgraded.shareState(group),
+      GroupShareState.noUnsharedLocalWrites,
+    );
+    expect(
+      mock.accepted.where((e) => e.tag('d') == manifestDTag),
+      hasLength(2),
+    );
+  });
+
+  test(
+    'restart reclaims only origin reservations absent from the journal',
+    () async {
+      final creator = workspace(relays: [relay]);
+      final group = await create(creator);
+      final before = (creator.ledger as MemoryLedgerStore).snapshot();
+      await creator.renameMember(group, MemberId('m0'), 'Interrupted');
+      final pending = await creator.ledger.readOps(group);
+      final root = pending.first.op;
+      final lost = pending.last.op;
+      Map<String, String> metadata = {};
+      final originStore = SyncStore.memory(
+        persist: (data) async => metadata = data,
+      );
+      await originStore.recordLocalWrite(creator.ledger.instanceUuid, root);
+      await originStore.recordLocalWrite(creator.ledger.instanceUuid, lost);
+      await originStore.close();
+      final restored = workspace(
+        ledger: MemoryLedgerStore.restore(before),
+        store: SyncStore.memory(initial: metadata),
+        existingSecrets: creator.secrets,
+      );
+
+      expect(
+        await restored.shareState(group),
+        GroupShareState.unsharedLocalWrites,
+      );
+      expect(
+        await restored.syncStore.readUnsharedLocalWrites(
+          restored.ledger.instanceUuid,
+          group,
+        ),
+        {root.opId.toHex()},
+      );
+    },
+  );
+
+  test(
+    'manifest ACK invalidates while another relay is still waiting',
+    () async {
+      final slowManifest = Completer<void>();
+      final releaseSlow = Completer<void>();
+      final slow = TestRelay('slow')
+        ..accept = (event) async {
+          if (event.tag('d') != manifestDTag) return true;
+          slowManifest.complete();
+          await releaseSlow.future;
+          return false;
+        };
+      final fast = TestRelay('fast');
+      final connections = [
+        slow.connect(timeout: const Duration(seconds: 8)),
+        fast.connect(),
+      ];
+      late GroupSyncEngine engine;
+      final local = workspace(
+        relays: [slow.uri, fast.uri],
+        synchronize: (_, {bool force = false}) => engine.publish(),
+      );
+      final group = await create(local);
+      engine = GroupSyncEngine(
+        groupId: group,
+        groupSecret32: (await local.keys.loadGroupSecret(group))!,
+        ledger: RepositorySyncLedger(local.ledger),
+        store: local.syncStore,
+        secretsStore: local.secrets,
+        relays: connections,
+      );
+      addTearDown(() async {
+        await engine.close();
+        for (final connection in connections) {
+          connection.close();
+        }
+      });
+      final changed = local.changes.first.timeout(const Duration(seconds: 2));
+      final publishing = local.synchronize(group);
+      try {
+        await slowManifest.future;
+        expect(await changed, group);
+        expect(
+          await local.shareState(group),
+          GroupShareState.noUnsharedLocalWrites,
+        );
+      } finally {
+        releaseSlow.complete();
+        expect(await publishing, PublishResult.advertised);
+      }
+    },
+  );
+
+  test(
+    'receipt is observable even if saving the advertised writer fails',
+    () async {
+      final failure = StateError('writer cleanup failed');
+      final cleanupStarted = Completer<void>();
+      final releaseCleanup = Completer<void>();
+      final store = SyncStore.memory(
+        persist: (values) async {
+          for (final entry in values.entries) {
+            if (!entry.key.startsWith('writer/')) continue;
+            if (jsonDecode(entry.value) case {'advertised': final Object _}) {
+              cleanupStarted.complete();
+              await releaseCleanup.future;
+              throw failure;
+            }
+          }
+        },
+      );
+      final mock = TestRelay('cleanup');
+      final connection = mock.connect();
+      final local = workspace(relays: [mock.uri], store: store);
+      final group = await create(local);
+      final engine = GroupSyncEngine(
+        groupId: group,
+        groupSecret32: (await local.keys.loadGroupSecret(group))!,
+        ledger: RepositorySyncLedger(local.ledger),
+        store: store,
+        secretsStore: local.secrets,
+        relays: [connection],
+      );
+      addTearDown(() async {
+        await engine.close();
+        connection.close();
+      });
+      final changed = local.changes.first.timeout(const Duration(seconds: 2));
+      final failed = expectLater(engine.publish(), throwsA(same(failure)));
+      try {
+        await cleanupStarted.future;
+        expect(await changed, group);
+      } finally {
+        releaseCleanup.complete();
+        await failed;
+      }
+      expect(
+        await local.shareState(group),
+        GroupShareState.noUnsharedLocalWrites,
+      );
+    },
+  );
+
+  test(
+    'failed post-append creation metadata still notifies and schedules',
+    () async {
+      final failure = StateError('relay metadata failed');
+      final secrets = _FailingSecrets()..failAfterWrite = ('/relays', failure);
+      addTearDown(secrets.close);
+      final scheduled = Completer<GroupId>();
+      final local = workspace(
+        relays: [relay],
+        existingSecrets: secrets,
+        debounce: Duration.zero,
+        synchronize: (group, {bool force = false}) async {
+          scheduled.complete(group);
+          return PublishResult.unchanged;
+        },
+      );
+      final changed = local.changes.first.timeout(const Duration(seconds: 2));
+      await expectLater(create(local), throwsA(same(failure)));
+      final group = (await local.listGroups()).single.groupId;
+      expect(await local.ledger.readOps(group), hasLength(1));
+      expect(await changed, group);
+      expect(await scheduled.future.timeout(const Duration(seconds: 2)), group);
+    },
+  );
+
+  test(
+    'failed post-append claim metadata still notifies and schedules',
+    () async {
+      final creator = workspace(relays: [relay]);
+      final group = await create(creator);
+      final secrets = _FailingSecrets();
+      addTearDown(secrets.close);
+      final joined = Completer<void>();
+      final claimed = Completer<void>();
+      final guest = workspace(
+        existingSecrets: secrets,
+        debounce: Duration.zero,
+        synchronize: (_, {bool force = false}) async {
+          (joined.isCompleted ? claimed : joined).complete();
+          return PublishResult.unchanged;
+        },
+      );
+      await guest.join((await creator.inviteLink(group)).fragment);
+      await joined.future;
+      final failure = StateError('claim metadata failed');
+      secrets.failAfterWrite = ('/me', failure);
+      final changed = guest.changes.first.timeout(const Duration(seconds: 2));
+      await expectLater(
+        guest.claim(group, MemberId('m1')),
+        throwsA(same(failure)),
+      );
+      expect(await guest.ledger.readOps(group), hasLength(2));
+      expect(await changed, group);
+      await claimed.future.timeout(const Duration(seconds: 2));
+    },
+  );
+}
+
+final class _FailingSecrets extends SecretsStore {
+  final _store = InMemorySecretsStore();
+  (String, StateError)? failAfterWrite;
+
+  @override
+  bool get isPersistent => false;
+
+  @override
+  Future<Uint8List?> read(String key) => _store.read(key);
+
+  @override
+  Future<void> write(String key, Uint8List value) async {
+    await _store.write(key, value);
+    if (failAfterWrite case (final suffix, final failure)
+        when key.endsWith(suffix)) {
+      throw failure;
+    }
+  }
+
+  @override
+  Future<bool> writeIfAbsent(String key, Uint8List value) =>
+      _store.writeIfAbsent(key, value);
+
+  @override
+  Future<void> delete(String key) => _store.delete(key);
+
+  @override
+  void close() => _store.close();
 }
