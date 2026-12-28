@@ -214,6 +214,7 @@ extension _Onboarding on _GroupScreenState {
       t.invitationInputLabel,
       t.joinAction,
       emptyError: t.invitationEmptyError,
+      privateEntry: true,
     );
     if (fragment == null || !context.mounted) return;
     await _openInvite(context, fragment);
@@ -588,16 +589,21 @@ extension _Onboarding on _GroupScreenState {
     String label,
     String action, {
     String? emptyError,
-  }) => _sheet<String>(
-    context,
-    (sheet) => _TextForm(
-      heading: heading,
-      label: label,
-      action: action,
-      emptyError: emptyError,
-      paste: () => _pasteOrPrompt(sheet, label),
-    ),
-  );
+    bool privateEntry = false,
+  }) {
+    final open = privateEntry ? _protectedInviteSheet<String> : _sheet<String>;
+    return open(
+      context,
+      (sheet) => _TextForm(
+        heading: heading,
+        label: label,
+        action: action,
+        emptyError: emptyError,
+        privateEntry: privateEntry,
+        paste: () => _pasteOrPrompt(sheet, label, privateEntry: privateEntry),
+      ),
+    );
+  }
 }
 
 class _TextForm extends StatefulWidget {
@@ -608,6 +614,7 @@ class _TextForm extends StatefulWidget {
     this.paste,
     this.emptyError,
     this.autofocus = false,
+    this.privateEntry = false,
     this.initial = '',
   });
   final String heading;
@@ -616,6 +623,7 @@ class _TextForm extends StatefulWidget {
   final Future<String?> Function()? paste;
   final String? emptyError;
   final bool autofocus;
+  final bool privateEntry;
   final String initial;
 
   @override
@@ -655,6 +663,7 @@ class _TextFormState extends State<_TextForm> {
                   controller: _text,
                   label: widget.label,
                   autofocus: widget.autofocus,
+                  privateEntry: widget.privateEntry,
                   onChanged: (_) => _clearError(),
                 ),
                 if (widget.paste case final paste?)

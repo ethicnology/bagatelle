@@ -649,6 +649,7 @@ class KitTextInput extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.outlined = false,
+    this.privateEntry = false,
     this.height = 48,
     this.textStyle,
   });
@@ -662,6 +663,7 @@ class KitTextInput extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final bool outlined;
+  final bool privateEntry;
   final double height;
   final TextStyle? textStyle;
 
@@ -758,6 +760,9 @@ class _KitTextInputState extends State<KitTextInput> {
                     controller: widget.controller,
                     focusNode: _focus,
                     autofocus: widget.autofocus,
+                    autocorrect: !widget.privateEntry,
+                    enableSuggestions: !widget.privateEntry,
+                    enableIMEPersonalizedLearning: !widget.privateEntry,
                     style: widget.textStyle ?? type.style(15),
                     cursorColor: type.colors.ink,
                     keyboardType: widget.keyboardType,

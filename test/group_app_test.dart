@@ -819,6 +819,7 @@ void main() {
         ),
       );
       await _tap(tester, find.text('Rejoindre avec une invitation'));
+      await _awaitWidget(tester, find.text('Rejoindre'));
       await tester.tap(find.text('Rejoindre'));
       await tester.pump();
       expect(
@@ -829,6 +830,13 @@ void main() {
       );
       await _tap(tester, find.text('Coller'));
       await _awaitWidget(tester, find.text('Coller manuellement'));
+      final invitation = tester.widget<EditableText>(
+        find.byType(EditableText).last,
+      );
+      expect(invitation.enableSuggestions, isFalse);
+      expect(invitation.autocorrect, isFalse);
+      expect(invitation.enableIMEPersonalizedLearning, isFalse);
+      expect(invitation.obscureText, isFalse);
       await tester.enterText(
         find.byType(EditableText).last,
         '#bagatelle=v1.invalid',

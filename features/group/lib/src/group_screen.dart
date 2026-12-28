@@ -820,7 +820,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<String?> _pasteOrPrompt(BuildContext context, String label) async {
+  Future<String?> _pasteOrPrompt(
+    BuildContext context,
+    String label, {
+    bool privateEntry = false,
+  }) async {
     try {
       final text = (await io.readClipboard())?.trim();
       if (text != null && text.isNotEmpty) return text;
@@ -829,13 +833,15 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
     if (!context.mounted) return null;
     final t = _l10n(context);
-    return _sheet<String>(
+    final open = privateEntry ? _protectedInviteSheet<String> : _sheet<String>;
+    return open(
       context,
       (_) => _TextForm(
         heading: t.pasteManually,
         label: label,
         action: t.useAction,
         autofocus: true,
+        privateEntry: privateEntry,
       ),
     );
   }
