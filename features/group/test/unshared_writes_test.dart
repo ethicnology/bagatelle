@@ -9,7 +9,7 @@ import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 import 'package:test/test.dart';
 
-import '../../../packages/sync/test/doubles.dart' show TestRelay;
+import '../../../packages/sync/test/doubles.dart' show TestRelay, expense;
 
 void main() {
   final relay = Uri.parse('wss://example.invalid');
@@ -210,6 +210,97 @@ void main() {
   });
 
   test(
+    'one failed startup repair does not poison later reads and writes',
+    () async {
+      final creator = workspace(relays: [relay]);
+      final group = await create(creator);
+      final failure = StateError('transient sharing metadata failure');
+      var attempts = 0;
+      final store = SyncStore.memory(
+        persist: (_) async {
+          if (++attempts == 1) throw failure;
+        },
+      );
+      final reopened = workspace(
+        ledger: MemoryLedgerStore.restore(
+          (creator.ledger as MemoryLedgerStore).snapshot(),
+        ),
+        store: store,
+        existingSecrets: creator.secrets,
+      );
+      await expectLater(reopened.listGroups(), throwsA(same(failure)));
+      expect((await reopened.listGroups()).single.groupId, group);
+      expect(await reopened.shareState(group), GroupShareState.unknown);
+      await reopened.renameMember(group, MemberId('m0'), 'After retry');
+      expect(
+        await reopened.shareState(group),
+        GroupShareState.unsharedLocalWrites,
+      );
+      expect(await reopened.ledger.readOps(group), hasLength(2));
+    },
+  );
+
+  test(
+    'a failed origin reservation cannot leave an untracked saved write',
+    () async {
+      final failure = StateError('origin metadata unavailable');
+      var fail = false;
+      final store = SyncStore.memory(
+        persist: (_) async {
+          if (fail) throw failure;
+        },
+      );
+      final local = workspace(relays: [relay], store: store);
+      final group = await create(local);
+      final root = (await local.ledger.readOps(group)).single.op;
+      await store.recordSharedWrites(local.ledger.instanceUuid, group, [
+        root.opId.toHex(),
+      ]);
+      expect(
+        await local.shareState(group),
+        GroupShareState.noUnsharedLocalWrites,
+      );
+      fail = true;
+      await expectLater(local.append(group, expense()), throwsA(same(failure)));
+      expect(await local.ledger.readOps(group), hasLength(1));
+      expect(
+        await local.shareState(group),
+        GroupShareState.noUnsharedLocalWrites,
+      );
+      fail = false;
+      await local.append(group, expense());
+      expect(
+        await local.shareState(group),
+        GroupShareState.unsharedLocalWrites,
+      );
+    },
+  );
+
+  test('a creation interrupted before its group row stays invisible', () async {
+    final failure = StateError('interrupted group creation');
+    final secrets = _FailingSecrets()..failBeforeWrite = ('group.v1/', failure);
+    addTearDown(secrets.close);
+    Map<String, String> persisted = {};
+    final store = SyncStore.memory(persist: (next) async => persisted = next);
+    final local = workspace(store: store, existingSecrets: secrets);
+    await expectLater(create(local), throwsA(same(failure)));
+    final key = persisted.keys.singleWhere(
+      (key) => key.startsWith('local-writes/'),
+    );
+    final group = GroupId.fromHex(key.substring('local-writes/'.length));
+    final reopened = workspace(
+      ledger: MemoryLedgerStore.restore(
+        (local.ledger as MemoryLedgerStore).snapshot(),
+      ),
+      store: SyncStore.memory(initial: persisted),
+      existingSecrets: secrets,
+    );
+    expect(await reopened.listGroups(), isEmpty);
+    expect(await reopened.ledger.readOps(group), isEmpty);
+    expect(await reopened.shareState(group), GroupShareState.noRelayConfigured);
+  });
+
+  test(
     'restart reclaims only origin reservations absent from the journal',
     () async {
       final creator = workspace(relays: [relay]);
@@ -405,10 +496,41 @@ void main() {
       await claimed.future.timeout(const Duration(seconds: 2));
     },
   );
+
+  test('joining and claiming share one debounced post-claim sync', () async {
+    final creator = workspace(relays: [relay]);
+    final group = await creator.create(
+      title: 'Reserved seat',
+      members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+      currency: Currency.eur,
+      policy: AccountingPolicy.twoPocketFiatPreserved,
+      reserveSlots: true,
+    );
+    final postClaim = Completer<void>();
+    const debounce = Duration(milliseconds: 40);
+    var calls = 0;
+    final guest = workspace(
+      debounce: debounce,
+      synchronize: (group, {bool force = false}) async {
+        if (++calls == 2) postClaim.complete();
+        return PublishResult.unchanged;
+      },
+    );
+    final link = await creator.inviteLink(
+      group,
+      targetMemberId: MemberId('m1'),
+    );
+    await guest.join(link.fragment);
+    expect(calls, 1); // Pre-claim lookup.
+    await postClaim.future.timeout(const Duration(seconds: 2));
+    await Future<void>.delayed(debounce * 3);
+    expect(calls, 2);
+  });
 }
 
 final class _FailingSecrets extends SecretsStore {
   final _store = InMemorySecretsStore();
+  (String, StateError)? failBeforeWrite;
   (String, StateError)? failAfterWrite;
 
   @override
@@ -419,6 +541,10 @@ final class _FailingSecrets extends SecretsStore {
 
   @override
   Future<void> write(String key, Uint8List value) async {
+    if (failBeforeWrite case (final prefix, final failure)
+        when key.startsWith(prefix)) {
+      throw failure;
+    }
     await _store.write(key, value);
     if (failAfterWrite case (final suffix, final failure)
         when key.endsWith(suffix)) {
