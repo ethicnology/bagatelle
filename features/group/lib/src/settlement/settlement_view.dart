@@ -4,8 +4,9 @@ extension _SettlementView on _GroupScreenState {
   Widget _transferCard(
     BuildContext context,
     _GroupData data,
-    SuggestedTransfer transfer,
-  ) {
+    SuggestedTransfer transfer, {
+    required VoidCallback dismiss,
+  }) {
     final t = _l10n(context);
     final request = SettlementCubit.openRequest(data.projection, transfer);
     final party =
@@ -17,8 +18,8 @@ extension _SettlementView on _GroupScreenState {
       transfer.creditorId,
     );
     return KitSettlementActionCard(
-      from: _name(transfer.debtorId),
-      to: _name(transfer.creditorId),
+      from: _memberLabel(data, transfer.debtorId),
+      to: _memberLabel(data, transfer.creditorId),
       amount: kitAmount(transfer.amount, transfer.pocket),
       viewerIsPayer: party ? data.me == transfer.debtorId : null,
       recordLabel: t.settlementDetailsBitcoin,
@@ -26,71 +27,83 @@ extension _SettlementView on _GroupScreenState {
           ? t.recordingPayment
           : t.markAsPaid,
       onQuickMarkPaid: _canWrite && party
-          ? () => unawaited(
-              _quickWrite(
-                quickKey,
-                data.local.groupId,
-                (cubit) async {
-                  final latest = await workspace.project(data.local.groupId);
-                  final stillSuggested = workspace
-                      .transfers(latest, transfer.pocket)
-                      .any(
-                        (item) =>
-                            item.debtorId == transfer.debtorId &&
-                            item.creditorId == transfer.creditorId &&
-                            item.amount == transfer.amount,
+          ? () {
+              dismiss();
+              unawaited(
+                _quickWrite(
+                  quickKey,
+                  data.local.groupId,
+                  (cubit) async {
+                    final latest = await workspace.project(data.local.groupId);
+                    final stillSuggested = workspace
+                        .transfers(latest, transfer.pocket)
+                        .any(
+                          (item) =>
+                              item.debtorId == transfer.debtorId &&
+                              item.creditorId == transfer.creditorId &&
+                              item.amount == transfer.amount,
+                        );
+                    if (!stillSuggested ||
+                        !await cubit.record(transfer, transfer.amount, null)) {
+                      throw StateError(
+                        'The suggestion changed or could not be recorded',
                       );
-                  if (!stillSuggested ||
-                      !await cubit.record(transfer, transfer.amount, null)) {
-                    throw StateError(
-                      'The suggestion changed or could not be recorded',
-                    );
-                  }
-                },
-                t.repaymentRecorded,
-                optimistic: (data.projection, transfer),
-              ),
-            )
+                    }
+                  },
+                  t.repaymentRecorded,
+                  optimistic: (data.projection, transfer),
+                ),
+              );
+            }
           : null,
       requestRemaining: request == null
           ? null
           : kitAmount(request.remainingAmount, transfer.pocket),
       onRequest: _canWrite && data.me == transfer.creditorId && request == null
-          ? () => unawaited(
-              _act(() async {
-                final cubit = SettlementCubit(
-                  workspace,
-                  data.local.groupId,
-                  l10n: _t,
-                );
-                try {
-                  await cubit.request(transfer);
-                } finally {
-                  await cubit.close();
-                }
-              }, done: t.requestRecordedNoBalanceChange),
-            )
+          ? () {
+              dismiss();
+              unawaited(
+                _act(() async {
+                  final cubit = SettlementCubit(
+                    workspace,
+                    data.local.groupId,
+                    l10n: _t,
+                  );
+                  try {
+                    await cubit.request(transfer);
+                  } finally {
+                    await cubit.close();
+                  }
+                }, done: t.requestRecordedNoBalanceChange),
+              );
+            }
           : null,
       onRecord: _canWrite && party
-          ? () => unawaited(_recordSheet(context, data, transfer))
+          ? () {
+              dismiss();
+              unawaited(_recordSheet(context, data, transfer));
+            }
           : null,
       onReminder: request != null && party
-          ? () => unawaited(
-              _act(
-                () => io.copy(
-                  t.settlementReminder(
-                    _name(transfer.debtorId),
-                    _name(transfer.creditorId),
-                    localizedAmountText(
-                      kitAmount(request.remainingAmount, transfer.pocket),
-                      _settings.state.bitcoinUnit,
-                      t,
+          ? () {
+              dismiss();
+              unawaited(
+                _act(
+                  () => io.copy(
+                    t.settlementReminder(
+                      _name(transfer.debtorId),
+                      _name(transfer.creditorId),
+                      localizedAmountText(
+                        kitAmount(request.remainingAmount, transfer.pocket),
+                        _settings.state.bitcoinUnit,
+                        t,
+                      ),
                     ),
                   ),
+                  done: t.reminderCopied,
                 ),
-                done: t.reminderCopied,
-              ),
-            )
+              );
+            }
           : null,
     );
   }
@@ -138,7 +151,8 @@ extension _SettlementView on _GroupScreenState {
         (sheet) => _SettlementForm(
           cubit: cubit,
           transfer: transfer,
-          title: '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)}',
+          title:
+              '${_memberLabel(data, transfer.debtorId)} → ${_memberLabel(data, transfer.creditorId)}',
           viewerIsPayer: data.me == transfer.debtorId,
           canConvert:
               transfer.pocket != Pocket.sats &&
@@ -177,10 +191,13 @@ extension _SettlementView on _GroupScreenState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KitTextControl(
-          '${_name(item.record.payerId)} → ${_name(item.record.payeeId)} · ',
+        KitAmountRow(
+          title:
+              '${_memberLabel(data, item.record.payerId)} → ${_memberLabel(data, item.record.payeeId)}',
           amount: kitAmount(item.record.amountDischarged, item.record.pocket),
-          amountSuffix: ' · ${_settlementStatus(item, t)}',
+          subtitle: _settlementStatus(item, t),
+          leading: _memberMark(data, item.record.payerId),
+          chevron: true,
           onTap: () => unawaited(_settlementDetails(context, data, item)),
         ),
         if (canConfirm)

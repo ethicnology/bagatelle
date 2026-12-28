@@ -11,24 +11,28 @@ extension _ExpensesView on _GroupScreenState {
   }) {
     final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
     final selected = _expensesPocket ?? fiat;
-    final balancePocket =
-        data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0
-        ? Pocket.sats
-        : selected;
-    final balance =
-        data.projection.netBalancesByPocket[balancePocket]?[data.me] ??
-        BigInt.zero;
-    final other = balancePocket == Pocket.sats ? fiat : Pocket.sats;
-    final otherBalance =
-        data.projection.netBalancesByPocket[other]?[data.me] ?? BigInt.zero;
+    final satsStandard =
+        data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0;
+    final fiatBlocked = satsStandard && selected != Pocket.sats;
+    final posted = data.projection.netBalancesByPocket;
+    final balance = posted[selected]?[data.me] ?? BigInt.zero;
+    final other = selected == Pocket.sats ? fiat : Pocket.sats;
+    final otherBalance = posted[other]?[data.me];
+    final provisional = _awaitingRate(data);
+    final hasUnposted =
+        satsStandard && data.projection.provisionalExpenses.isNotEmpty;
+    final waiting = hasUnposted && (fiatBlocked || balance == BigInt.zero);
     final requests = data.projection.openSettlementRequests.values
         .where((item) => item.request.debtorId == data.me)
         .length;
-    final timeTravel = _timeTravel(data);
     final type = KitTheme.typeOf(context);
     final query = _search.text.trim().toLowerCase();
-    final visible = workspace.expenses(data.projection).where((item) {
-      if (_pendingVoidedExpenses.contains(item.rootOpId)) return false;
+    final filtered =
+        query.isNotEmpty || _filterMember != null || _filterCategory != null;
+    final expenses = workspace
+        .expenses(data.projection)
+        .where((item) => !_pendingVoidedExpenses.contains(item.rootOpId));
+    final visible = expenses.where((item) {
       final expense = item.expense;
       final member = _filterMember;
       return expense.pocket == selected &&
@@ -45,19 +49,45 @@ extension _ExpensesView on _GroupScreenState {
               _name(expense.payerId).toLowerCase().contains(query));
     }).toList();
     final t = _l10n(context);
+    final waitingLabel = provisional.isNotEmpty
+        ? t.balanceWaitingForRate
+        : KitTheme.stringsOf(context).provisionalBalances;
+    final markProvisional = visible.any(
+      (item) => !provisional.contains(item.effectiveOpId),
+    );
     final shares = workspace.stayShares(data.projection, selected);
+    final large = MediaQuery.textScalerOf(context).scale(15) > 19.5;
+    final deferredSummary = hero && waiting && large && visible.isNotEmpty;
+    final summary = KitStaySummaryStrip(
+      share: kitAmount(shares[data.me] ?? BigInt.zero, selected),
+      groupTotal: kitAmount(
+        shares.values.fold(BigInt.zero, (a, b) => a + b),
+        selected,
+      ),
+      onOpenBreakdown: () => unawaited(_staySheet(context, data, selected)),
+      compactLabels: (t.shortGroup, t.shortShare),
+      // The menu retains the same time-travel entry point without crowding the feed.
+    );
+    final otherDirection = switch (otherBalance) {
+      null || BigInt()
+          when (otherBalance == null || otherBalance == BigInt.zero) &&
+              other == Pocket.sats &&
+              hasUnposted =>
+        waitingLabel,
+      null => t.expenseCount(
+        expenses.where((item) => item.expense.pocket == other).length,
+      ),
+      final value when value == BigInt.zero => t.atBalance,
+      final value when value.isNegative => t.youOwe,
+      _ => t.owedToYou,
+    };
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KitPocketSelector(
-          pockets: [kitPocket(fiat), KitPocket.sats],
-          active: kitPocket(selected),
-          onChanged: (pocket) => _change(
-            () => _expensesPocket = pocket.isSats ? Pocket.sats : fiat,
-          ),
-          onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
-          durability: data.durability,
-        ),
+        _pocketSelector(context, fiat, selected, KitTab.expenses),
+        const SizedBox(height: 8),
+        if (provisional.isNotEmpty)
+          KitStatusLine(t.rateUnavailable, detail: t.pendingRateExplanation),
         if (!widget.readOnly && data.me == null && !data.lostClaim)
           KitTextControl(
             t.whoAreYou,
@@ -65,66 +95,86 @@ extension _ExpensesView on _GroupScreenState {
           ),
         if (hero)
           KitPersonalBalance(
-            eyebrow: balance > BigInt.zero
+            status: waiting
+                ? waitingLabel
+                : fiatBlocked || (satsStandard && expenses.isEmpty)
+                ? t.bitcoinRepayments
+                : null,
+            eyebrow:
+                waiting || fiatBlocked || (satsStandard && expenses.isEmpty)
+                ? null
+                : balance > BigInt.zero
                 ? t.owedToYou
                 : balance < BigInt.zero
                 ? t.youOwe
                 : t.yourBalance,
-            balance: kitAmount(balance, balancePocket, signed: true),
-            onTapBalance: balancePocket == Pocket.sats
+            balance:
+                waiting ||
+                    fiatBlocked ||
+                    (satsStandard && expenses.isEmpty) ||
+                    data.me == null
+                ? null
+                : kitAmount(balance.abs(), selected),
+            onTapBalance: selected == Pocket.sats
                 ? _settings.toggleBitcoinUnit
                 : null,
-            otherPocketLabel: otherBalance > BigInt.zero
-                ? t.alsoOwedToYou
-                : t.youAlsoOwe,
-            otherPocket: otherBalance == BigInt.zero
-                ? null
-                : kitAmount(otherBalance.abs(), other),
-            onOpenOtherPocket: otherBalance == BigInt.zero
-                ? null
-                : () {
-                    _balance.select(other);
-                    _change(() => _tab = KitTab.balances);
-                  },
             pendingLabel: requests == 0
                 ? null
                 : t.pendingSettlementRequests(requests),
             onReview: requests == 0
                 ? null
-                : () => _change(() => _tab = KitTab.balances),
+                : () {
+                    if (fiatBlocked) _selectPocket(Pocket.sats);
+                    _change(() => _tab = KitTab.balances);
+                  },
           ),
-        KitStaySummaryStrip(
-          share: kitAmount(shares[data.me] ?? BigInt.zero, selected),
-          groupTotal: kitAmount(
-            shares.values.fold(BigInt.zero, (a, b) => a + b),
-            selected,
+        if (!deferredSummary) summary,
+        if (hero)
+          KitOtherPocketRow(
+            summary: '${_pocketTitle(other, t)} · $otherDirection',
+            amount: otherBalance == null || otherBalance == BigInt.zero
+                ? null
+                : kitAmount(otherBalance.abs(), other),
+            onTap: () => _selectPocket(other),
           ),
-          onOpenBreakdown: () => unawaited(_staySheet(context, data, selected)),
-          timeTravel: timeTravel,
-        ),
-        KitExpenseFilterBar(
-          searchController: _search,
-          onSearchChanged: (_) => _change(() {}),
-          participants: [
-            for (final id in data.projection.members.keys)
-              (id: id, name: _name(id)),
-          ],
-          selectedParticipant: _filterMember,
-          onParticipantSelected: (value) =>
-              _change(() => _filterMember = value),
-          selectedCategory: _filterCategory,
-          onCategorySelected: (value) => _change(() => _filterCategory = value),
-          onClearCategory: () => _change(() => _filterCategory = null),
+        if (_filtersOpen)
+          KitExpenseFilterBar(
+            searchController: _search,
+            onSearchChanged: (_) => _change(() {}),
+            participants: [
+              for (final id in data.projection.members.keys)
+                (id: id, name: _memberLabel(data, id)),
+            ],
+            selectedParticipant: _filterMember,
+            onParticipantSelected: (value) =>
+                _change(() => _filterMember = value),
+            selectedCategory: _filterCategory,
+            onCategorySelected: (value) =>
+                _change(() => _filterCategory = value),
+            onClearCategory: () => _change(() => _filterCategory = null),
+          ),
+        if (filtered && !_filtersOpen)
+          KitTextControl(
+            t.searchAndFilter,
+            onTap: () => _change(() => _filtersOpen = true),
+            size: 12,
+            alignment: Alignment.centerLeft,
+            padding: EdgeInsets.zero,
+          ),
+        ColoredBox(
+          color: type.colors.hairline,
+          child: const SizedBox(height: 1),
         ),
         if (visible.isEmpty) ...[
+          const SizedBox(height: 12),
           Text(
-            query.isNotEmpty || _filterMember != null || _filterCategory != null
-                ? t.noResults
-                : t.noExpenses,
+            filtered ? t.noResults : t.noExpenses,
+            style: type.style(18, weight: 800),
           ),
           if (_canWrite && data.projection.expenses.isEmpty)
             KitTextControl(
               t.firstExpenseButton,
+              primary: true,
               onTap: () => unawaited(_expenseSheet(context, data)),
             ),
           KitTextControl(
@@ -134,42 +184,63 @@ extension _ExpensesView on _GroupScreenState {
         ],
       ],
     );
-    return ListView.builder(
-      key: PageStorageKey(hero ? 'expenses-mobile' : 'expenses-desktop'),
-      padding: const EdgeInsets.all(16),
-      itemCount: visible.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) return header;
-        final item = visible[index - 1];
-        final expense = item.expense;
-        final date = _dayLabel(expense.occurredAtUtcMinute);
-        return Column(
-          key: ValueKey(item.rootOpId),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (index == 1 ||
-                date !=
-                    _dayLabel(visible[index - 2].expense.occurredAtUtcMinute))
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(date, style: type.caption),
+    return KitEdgeFade(
+      child: ListView.builder(
+        key: PageStorageKey(hero ? 'expenses-mobile' : 'expenses-desktop'),
+        controller: hero ? _expensesMobileScroll : _expensesDesktopScroll,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        itemCount: visible.length + 1 + (deferredSummary ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == 0) return header;
+          if (index > visible.length) return summary;
+          final item = visible[index - 1];
+          final expense = item.expense;
+          final date = _dayLabel(expense.occurredAtUtcMinute);
+          return Column(
+            key: ValueKey(item.rootOpId),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (index == 1 ||
+                  date !=
+                      _dayLabel(visible[index - 2].expense.occurredAtUtcMinute))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 2),
+                  child: Text(
+                    date,
+                    style: type.style(
+                      12,
+                      weight: 700,
+                      color: type.colors.secondary,
+                    ),
+                  ),
+                ),
+              KitExpenseListTile(
+                title: _expenseLabel(data, item.effectiveOpId),
+                payer: _name(expense.payerId),
+                payerLabel: expense.payerId == data.me
+                    ? expense.kind == ExpenseKind.refund
+                          ? t.receivedByYou
+                          : t.paidByYou
+                    : null,
+                payerMark: _memberMark(data, expense.payerId),
+                statusLabel:
+                    markProvisional && provisional.contains(item.effectiveOpId)
+                    ? t.provisionalRate
+                    : null,
+                amount: kitAmount(expense.amount, expense.pocket),
+                kind: expense.kind,
+                categoryKind: _kitCategory(expense.category),
+                redacted:
+                    (data.ops[item.effectiveOpId]?.redactedMask ?? 0) & 1 != 0,
+                verification:
+                    expense.evidence?.verificationStatus ??
+                    VerificationStatus.none,
+                onTap: () => unawaited(_expenseDetail(context, data, item)),
               ),
-            KitExpenseListTile(
-              title: _expenseLabel(data, item.effectiveOpId),
-              payer: _name(expense.payerId),
-              amount: kitAmount(expense.amount, expense.pocket),
-              kind: expense.kind,
-              categoryKind: _kitCategory(expense.category),
-              redacted:
-                  (data.ops[item.effectiveOpId]?.redactedMask ?? 0) & 1 != 0,
-              verification:
-                  expense.evidence?.verificationStatus ??
-                  VerificationStatus.none,
-              onTap: () => unawaited(_expenseDetail(context, data, item)),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -330,7 +401,7 @@ extension _ExpensesView on _GroupScreenState {
         ),
       );
       if (pocket != null) {
-        _change(() => _expensesPocket = pocket);
+        _selectPocket(pocket);
         unawaited(_backfill());
       }
     } finally {
@@ -398,13 +469,16 @@ extension _ExpensesView on _GroupScreenState {
             item.lastEditedByMemberId == data.me ||
             expense.payerId == data.me);
     final mayRedact = _canWrite && op.authorXOnlyPubkeyHex == myKey;
+    final provisional =
+        data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0 &&
+        data.projection.provisionalExpenses.any(
+          (op) => op.opId == item.effectiveOpId,
+        );
     final converted =
         data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0 &&
         expense.pocket != Pocket.sats &&
         item.t0Rate?.finality == RateFinality.finalized &&
-        !data.projection.provisionalExpenses.any(
-          (op) => op.opId == item.effectiveOpId,
-        );
+        !provisional;
     final sharePocket = converted ? Pocket.sats : expense.pocket;
     final shares = SplitCalculator.previewMemberAmounts(
       allocationScopeId: item.effectiveOpId.toHex(),
@@ -417,54 +491,33 @@ extension _ExpensesView on _GroupScreenState {
           : AccountingPolicy.twoPocketFiatPreserved,
     );
     final t = _l10n(context);
-    final categoryLabel = KitTheme.stringsOf(context)
-        .categoryLabel(_kitCategory(expense.category));
-    final action = await _listSheet<Object>(
-      context,
-      _expenseLabel(data, op.opId),
-      (sheet) => [
-        KitFormattedAmount(
-          prefix: '${_name(expense.payerId)} · ',
-          amount: kitAmount(expense.amount, expense.pocket),
-        ),
-        Text(t.expenseDate(_dayLabel(expense.occurredAtUtcMinute))),
-        Text(t.expenseCategory(categoryLabel)),
-        if (item.lastEditedByMemberId case final editor?)
-          Text(t.expenseEditedBy(_name(editor))),
-        Text(t.splitLabel),
-        for (final entry in shares.entries)
-          Row(
-            children: [
-              Expanded(child: Text(_name(entry.key))),
-              Flexible(
-                child: KitFormattedAmount(
-                  amount: kitAmount(entry.value, sharePocket),
-                ),
-              ),
-            ],
-          ),
-        if (expense.evidence case final evidence?)
-          Text(verificationLabel(evidence.verificationStatus, t)),
-        if (_canWrite) ...[
-          KitTextControl(
-            t.editAction,
-            primary: true,
-            onTap: () => Navigator.pop(sheet, 'edit'),
-          ),
-          KitTextControl(
-            t.duplicateAction,
-            onTap: () => Navigator.pop(sheet, 'duplicate'),
-          ),
-        ],
+    final title = _expenseLabel(data, op.opId);
+    final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
+    final categoryLabel = strings.categoryLabel(_kitCategory(expense.category));
+    final payer = _name(expense.payerId);
+    final payerLabel = switch ((expense.payerId == data.me, expense.kind)) {
+      (true, ExpenseKind.refund) => t.receivedByYou,
+      (true, _) => t.paidByYou,
+      (false, ExpenseKind.refund) => strings.receivedBy(payer),
+      _ => strings.paidBy(payer),
+    };
+    const gutter = EdgeInsets.symmetric(horizontal: 16);
+    Widget rule() =>
+        SizedBox(height: 1, child: ColoredBox(color: type.colors.hairline));
+    var showOptions = false;
+    final action = await _sheet<Object>(context, (sheet) {
+      final date = DateTime.fromMillisecondsSinceEpoch(
+        expense.occurredAtUtcMinute * 60000,
+        isUtc: true,
+      ).toLocal();
+      final categoryAndDate =
+          '${strings.formatCalendarDayLabel(date.day, date.month, date.year)} · $categoryLabel';
+      final options = [
         if (chainUrl != null)
           KitTextControl(
             t.copyMempoolLink,
             onTap: () => Navigator.pop(sheet, chainUrl),
-          ),
-        if (mayDelete)
-          KitTextControl(
-            t.deleteAction,
-            onTap: () => Navigator.pop(sheet, const OpVoidedIntent()),
           ),
         if (mayRedact)
           for (final field in op.commitments.keys)
@@ -475,8 +528,138 @@ extension _ExpensesView on _GroupScreenState {
                     : t.redactReferenceAction,
                 onTap: () => Navigator.pop(sheet, field),
               ),
-      ],
-    );
+        if (mayDelete)
+          KitTextControl(
+            t.deleteAction,
+            onTap: () => Navigator.pop(sheet, const OpVoidedIntent()),
+          ),
+      ];
+      return SizedBox(
+        height:
+            MediaQuery.sizeOf(sheet).height *
+            (MediaQuery.sizeOf(sheet).width < 600 ? .94 : .72),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            KitSheetHeader(
+              title: t.expenseDetail,
+              onDismiss: () => Navigator.pop(sheet),
+            ),
+            rule(),
+            Expanded(
+              child: KitEdgeFade(
+                child: StatefulBuilder(
+                  builder: (context, setState) => ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                    children: [
+                      Text(title, style: type.style(23, weight: 800)),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: KitFormattedAmount(
+                          amount: kitAmount(expense.amount, expense.pocket),
+                          keepWhole: true,
+                          style: type.amountBalanceHero,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            _memberMark(data, expense.payerId),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    payerLabel,
+                                    style: type.style(16, weight: 700),
+                                  ),
+                                  Text(categoryAndDate, style: type.caption),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (provisional &&
+                          item.t0Rate?.finality != RateFinality.finalized)
+                        KitStatusLine(
+                          t.rateUnavailable,
+                          detail: t.pendingRateExplanation,
+                        )
+                      else if (provisional)
+                        Text(strings.provisionalBalances, style: type.caption)
+                      else if (item.t0Rate?.finality == RateFinality.finalized)
+                        Text(t.rateFrozen, style: type.caption),
+                      if (data.me case final me?) ...[
+                        rule(),
+                        KitAmountRow(
+                          title: t.shortShare,
+                          amount: kitAmount(
+                            shares[me] ?? BigInt.zero,
+                            sharePocket,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Text(t.splitLabel, style: type.caption),
+                      const SizedBox(height: 8),
+                      for (final entry in shares.entries) ...[
+                        rule(),
+                        KitAmountRow(
+                          title: _memberLabel(data, entry.key),
+                          leading: _memberMark(data, entry.key),
+                          amount: kitAmount(entry.value, sharePocket),
+                        ),
+                      ],
+                      if (item.lastEditedByMemberId case final editor?)
+                        Text(
+                          editor == data.me
+                              ? t.editedByYou
+                              : t.expenseEditedBy(_name(editor)),
+                        ),
+                      if (expense.evidence case final evidence?)
+                        Text(verificationLabel(evidence.verificationStatus, t)),
+                      if (_canWrite) ...[
+                        const SizedBox(height: 16),
+                        KitTextControl(
+                          t.duplicateAction,
+                          secondary: true,
+                          onTap: () => Navigator.pop(sheet, 'duplicate'),
+                        ),
+                      ],
+                      if (options.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        KitDisclosureControl(
+                          t.moreOptions,
+                          expanded: showOptions,
+                          onTap: () =>
+                              setState(() => showOptions = !showOptions),
+                        ),
+                        if (showOptions) ...options,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_canWrite) ...[
+              rule(),
+              Padding(
+                padding: gutter.add(const EdgeInsets.symmetric(vertical: 8)),
+                child: KitTextControl(
+                  t.editAction,
+                  primary: true,
+                  onTap: () => Navigator.pop(sheet, 'edit'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    });
     if (!context.mounted) return;
     switch (action) {
       case 'edit':

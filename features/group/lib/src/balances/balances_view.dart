@@ -5,6 +5,7 @@ extension _BalancesView on _GroupScreenState {
     final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
     final satsStandard =
         data.created.accountingPolicy == AccountingPolicy.satsStandardAtT0;
+    final fiatBlocked = satsStandard && pocket != Pocket.sats;
     final projection = data.projection;
     final posted =
         projection.netBalancesByPocket[pocket] ?? const <MemberId, BigInt>{};
@@ -20,101 +21,268 @@ extension _BalancesView on _GroupScreenState {
           (balances[transfer.creditorId] ?? BigInt.zero) - transfer.amount;
     }
     final transfers = workspace.transfers(projection, pocket);
-    final myBalance = balances[data.me] ?? BigInt.zero;
-    final max = balances.values.fold(
+    final myBalance = posted[data.me] ?? BigInt.zero;
+    final maximum = balances.values.fold(
       BigInt.zero,
       (max, value) => value.abs() > max ? value.abs() : max,
     );
     final members = projection.members.keys.toList()..sort();
     final provisional =
         satsStandard && projection.provisionalExpenses.isNotEmpty;
+    final ratePending = _awaitingRate(data).isNotEmpty;
+    final waiting =
+        provisional &&
+        (fiatBlocked ||
+            (posted.values.every((amount) => amount == BigInt.zero)));
     final requests = projection.openSettlementRequests.values.where(
       (item) =>
           item.request.debtorId == data.me && item.request.pocket == pocket,
     );
-    final settlements = projection.settlements.values.where(
-      (item) => item.record.pocket == pocket,
-    );
+    final settlements = projection.settlements.values
+        .where((item) => item.record.pocket == pocket)
+        .toList();
+    final pendingReceipts = settlements
+        .where(
+          (item) =>
+              _isSettlementPending(item) &&
+              (item.record.payerId == data.me ||
+                  item.record.payeeId == data.me),
+        )
+        .toSet();
+    final history = settlements
+        .where((item) => !pendingReceipts.contains(item))
+        .toList();
+    final awaitingConfirmation = settlements.any(_isSettlementPending);
     final hasActivity =
         settlements.isNotEmpty ||
         projection.expenses.any(
           (item) => item.expense.pocket == pocket || satsStandard,
         );
     final t = _l10n(context);
-    return ListView(
-      key: const PageStorageKey('balances'),
-      padding: const EdgeInsets.all(16),
-      children: [
-        KitPocketSelector(
-          pockets: satsStandard
-              ? [KitPocket.sats]
-              : [kitPocket(fiat), KitPocket.sats],
-          active: kitPocket(pocket),
-          onChanged: (value) =>
-              _balance.select(value.isSats ? Pocket.sats : fiat),
-          onToggleBitcoinUnit: _settings.toggleBitcoinUnit,
+    final type = KitTheme.typeOf(context);
+    final strings = KitTheme.stringsOf(context);
+    final prioritize =
+        MediaQuery.textScalerOf(context).scale(15) > 19.5 ||
+        MediaQuery.sizeOf(context).height <= 700;
+    bool personal(SuggestedTransfer transfer) =>
+        transfer.debtorId == data.me || transfer.creditorId == data.me;
+    final own = transfers.where(personal);
+    final others = transfers.where((transfer) => !personal(transfer)).toList();
+    final repayments = [
+      if (own.isNotEmpty)
+        Text(
+          t.repayments,
+          style: type.style(12, weight: 700, color: type.colors.secondary),
         ),
-        if (satsStandard) Text(t.satsStandardBanner),
-        if (provisional) _note(t.provisionalRatesNotice),
-        for (final item in requests)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                t.settlementRequestFrom(
-                  _name(item.request.creditorId),
-                  localizedAmountText(
-                    kitAmount(item.remainingAmount, pocket),
-                    _settings.state.bitcoinUnit,
-                    t,
+      for (final transfer in own) _transferRow(context, data, transfer),
+      for (final item in pendingReceipts) _settlementTile(context, data, item),
+    ];
+    return KitEdgeFade(
+      child: ListView(
+        key: const PageStorageKey('balances'),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          _pocketSelector(context, fiat, pocket, KitTab.balances),
+          const SizedBox(height: 8),
+          if (ratePending && !fiatBlocked)
+            KitStatusLine(t.rateUnavailable, detail: t.pendingRateExplanation),
+          KitPersonalBalance(
+            status: waiting
+                ? (ratePending
+                      ? t.balanceWaitingForRate
+                      : strings.provisionalBalances)
+                : fiatBlocked
+                ? t.bitcoinRepayments
+                : null,
+            eyebrow: data.me == null || waiting || fiatBlocked || !hasActivity
+                ? null
+                : myBalance.isNegative
+                ? t.youOwe
+                : myBalance == BigInt.zero
+                ? t.yourBalance
+                : t.owedToYou,
+            balance: data.me == null || waiting || fiatBlocked || !hasActivity
+                ? null
+                : kitAmount(myBalance.abs(), pocket),
+            onTapBalance: pocket == Pocket.sats
+                ? _settings.toggleBitcoinUnit
+                : null,
+          ),
+          if (fiatBlocked) ...[
+            const SizedBox(height: 8),
+            Text(t.bitcoinOnlyRepayments, style: type.caption),
+            const SizedBox(height: 8),
+            KitTextControl(
+              t.openBitcoinBalances,
+              secondary: true,
+              onTap: () => _selectPocket(Pocket.sats),
+            ),
+            if (ratePending)
+              KitStatusLine(
+                t.rateUnavailable,
+                detail: t.pendingRateExplanation,
+              ),
+          ] else ...[
+            if (pocket == Pocket.sats &&
+                (data.me == null || waiting || !hasActivity))
+              KitTextControl(
+                '',
+                label: t.bitcoinUnitValue(
+                  _settings.state.bitcoinUnit == BitcoinUnit.btc
+                      ? 'BTC'
+                      : 'sats',
+                ),
+                pocket: KitPocket.sats,
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerLeft,
+                onTap: _settings.toggleBitcoinUnit,
+              ),
+            for (final item in requests)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    t.settlementRequestFrom(
+                      _name(item.request.creditorId),
+                      localizedAmountText(
+                        kitAmount(item.remainingAmount, pocket),
+                        _settings.state.bitcoinUnit,
+                        t,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-        KitTotemSculpture(
-          viewerId: data.me,
-          personalHeadline: data.me == null
-              ? null
-              : myBalance > BigInt.zero
-              ? t.owedToYou
-              : myBalance < BigInt.zero
-              ? t.youOwe
-              : t.allBalanced,
-          personalAmount: myBalance == BigInt.zero
-              ? null
-              : kitAmount(myBalance.abs(), pocket),
-          balances: [
-            for (final member in members)
-              KitTotemBalance(
-                id: member,
-                name: _name(member),
-                initials: _name(member).isEmpty
-                    ? '?'
-                    : String.fromCharCode(_name(member).runes.first)
-                          .toUpperCase(),
-                amount: kitAmount(
-                  balances[member] ?? BigInt.zero,
-                  pocket,
-                  signed: true,
-                ),
-                extent: max == BigInt.zero
-                    ? 0
-                    : (balances[member] ?? BigInt.zero).toDouble() /
-                          max.toDouble(),
+            if (prioritize) ...repayments,
+            if (optimistic.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: Text(t.recordingBalancePreview, style: type.caption),
+              ),
+            if (waiting && awaitingConfirmation)
+              Text(strings.awaitingConfirmation, style: type.caption),
+            if (!waiting)
+              KitTotemSculpture(
+                key: ValueKey(pocket),
+                compact: true,
+                viewerId: data.me,
+                balances: [
+                  for (final member in members)
+                    KitTotemBalance(
+                      id: member,
+                      name: _memberLabel(data, member),
+                      initials: _memberInitial(data, member),
+                      amount: kitAmount(
+                        balances[member] ?? BigInt.zero,
+                        pocket,
+                        signed: true,
+                      ),
+                      extent: _totemExtent(
+                        balances[member] ?? BigInt.zero,
+                        maximum,
+                      ),
+                    ),
+                ],
+                emptyGroup:
+                    maximum == BigInt.zero && transfers.isEmpty && !hasActivity,
+                provisional: provisional,
+                awaitingConfirmation: awaitingConfirmation,
+                preview: optimistic.isNotEmpty,
+                onExplain: (member) =>
+                    unawaited(_whySheet(context, data, member, pocket)),
+              ),
+            if (data.me case final member? when hasActivity && !waiting)
+              KitTextControl(
+                strings.whyThisAmount,
+                trailing: const KitNextIcon(),
+                alignment: Alignment.centerLeft,
+                padding: EdgeInsets.zero,
+                onTap: () =>
+                    unawaited(_whySheet(context, data, member, pocket)),
+              ),
+            if (!prioritize) ...repayments,
+            if (others.isNotEmpty)
+              _BalancesDisclosure(
+                key: ValueKey(('others', pocket)),
+                label: (_) => t.otherSettlements(others.length),
+                children: [
+                  for (final transfer in others)
+                    _transferRow(context, data, transfer),
+                ],
+              ),
+            if (history.isNotEmpty)
+              _BalancesDisclosure(
+                key: ValueKey(('history', pocket)),
+                label: (expanded) => expanded
+                    ? t.hideSettlementHistory(history.length)
+                    : t.showSettlementHistory(history.length),
+                children: [
+                  for (final item in history.reversed)
+                    _settlementTile(context, data, item),
+                ],
               ),
           ],
-          emptyGroup: max == BigInt.zero && transfers.isEmpty && !hasActivity,
-          provisional: provisional,
-          awaitingConfirmation: projection.contestedSettlements.isNotEmpty,
-          onExplain: (member) =>
-              unawaited(_whySheet(context, data, member, pocket)),
+        ],
+      ),
+    );
+  }
+
+  bool _isSettlementPending(ProjectedSettlement item) =>
+      item.verificationStatus != VerificationStatus.payeeConfirmed &&
+      (item.isPosted || item.contestReasonCode != null);
+
+  // Normalize geometry without converting an unbounded monetary value to a
+  // floating-point number. A non-zero posted amount remains distinguishable.
+  double _totemExtent(BigInt amount, BigInt maximum) {
+    if (amount == BigInt.zero || maximum == BigInt.zero) return 0;
+    final scaled = (amount.abs() * BigInt.from(10000) ~/ maximum).toInt();
+    return amount.sign * (scaled == 0 ? .0001 : scaled / 10000);
+  }
+
+  Widget _transferRow(
+    BuildContext context,
+    _GroupData data,
+    SuggestedTransfer transfer,
+  ) {
+    final t = _l10n(context);
+    final (title, other) = switch ((
+      transfer.debtorId == data.me,
+      transfer.creditorId == data.me,
+    )) {
+      (true, _) => (
+        t.oweToMember(_name(transfer.creditorId)),
+        transfer.creditorId,
+      ),
+      (_, true) => (
+        t.memberOwesYou(_name(transfer.debtorId)),
+        transfer.debtorId,
+      ),
+      _ => (
+        '${_name(transfer.debtorId)} → ${_name(transfer.creditorId)}',
+        transfer.debtorId,
+      ),
+    };
+    return KitAmountRow(
+      title: title,
+      leading: _memberMark(data, other),
+      amount: kitAmount(transfer.amount, transfer.pocket),
+      minHeight: 52,
+      chevron: true,
+      onTap: () => unawaited(
+        _listSheet<void>(
+          context,
+          title,
+          (sheet) => [
+            _transferCard(
+              context,
+              data,
+              transfer,
+              dismiss: () => Navigator.pop(sheet),
+            ),
+          ],
         ),
-        for (final transfer in transfers)
-          _transferCard(context, data, transfer),
-        for (final item in settlements) _settlementTile(context, data, item),
-      ],
+      ),
     );
   }
 
@@ -132,7 +300,7 @@ extension _BalancesView on _GroupScreenState {
       (sheet) => SizedBox(
         height: MediaQuery.sizeOf(sheet).height * 0.75,
         child: KitWhyAmountSheet(
-          member: _name(member),
+          member: _memberLabel(data, member),
           balance: kitAmount(amount, pocket, signed: true),
           lines: [
             for (final line in lines)
@@ -146,4 +314,34 @@ extension _BalancesView on _GroupScreenState {
       ),
     );
   }
+}
+
+class _BalancesDisclosure extends StatefulWidget {
+  const _BalancesDisclosure({
+    super.key,
+    required this.label,
+    required this.children,
+  });
+  final String Function(bool expanded) label;
+  final List<Widget> children;
+
+  @override
+  State<_BalancesDisclosure> createState() => _BalancesDisclosureState();
+}
+
+class _BalancesDisclosureState extends State<_BalancesDisclosure> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      KitDisclosureControl(
+        widget.label(_expanded),
+        expanded: _expanded,
+        onTap: () => setState(() => _expanded = !_expanded),
+      ),
+      if (_expanded) ...widget.children,
+    ],
+  );
 }

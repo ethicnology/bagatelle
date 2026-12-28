@@ -272,8 +272,11 @@ class _GroupScreenState extends State<GroupScreen> {
   bool _claimOpen = false;
   Timer? _toast;
   final _search = TextEditingController();
+  final _expensesMobileScroll = ScrollController();
+  final _expensesDesktopScroll = ScrollController();
   MemberId? _filterMember;
   KitCategoryKind? _filterCategory;
+  bool _filtersOpen = false;
   final _quickWrites = <Object>{};
   final _pendingTransfers = <Object, (GroupProjection, SuggestedTransfer)>{};
   final _pendingVoidedExpenses = <OpId>{};
@@ -409,6 +412,7 @@ class _GroupScreenState extends State<GroupScreen> {
       _search.clear();
       _filterMember = null;
       _filterCategory = null;
+      _filtersOpen = false;
     });
     if (id != null) _activate(id);
     await _refresh();
@@ -476,13 +480,7 @@ class _GroupScreenState extends State<GroupScreen> {
       final startsInSats = await workspace.startsInSats(data.local.groupId);
       if (!mounted || _group != id) return;
       _expensesPocket = startsInSats ? Pocket.sats : fiat;
-      _balance.select(
-        startsInSats ||
-                data.created.accountingPolicy ==
-                    AccountingPolicy.satsStandardAtT0
-            ? Pocket.sats
-            : fiat,
-      );
+      _balance.select(_expensesPocket!);
     }
     setState(() {
       _groups = groups;
@@ -583,6 +581,8 @@ class _GroupScreenState extends State<GroupScreen> {
     _toast?.cancel();
     _flushPendingVoid();
     _search.dispose();
+    _expensesMobileScroll.dispose();
+    _expensesDesktopScroll.dispose();
     unawaited(_changes.cancel());
     unawaited(_settings.close());
     unawaited(_balance.close());
@@ -761,6 +761,87 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   String _name(MemberId id) => _data?.names[id] ?? id.value;
+
+  String _memberLabel(_GroupData data, MemberId id) =>
+      id == data.me ? _t.youMember : (data.names[id] ?? id.value);
+
+  KitParticipantMark _memberMark(_GroupData data, MemberId id) =>
+      KitParticipantMark(id: id, initials: _memberInitial(data, id));
+
+  String _memberInitial(_GroupData data, MemberId id) {
+    final name = data.names[id]?.trim();
+    return name == null || name.isEmpty
+        ? '?'
+        : String.fromCharCode(name.runes.first).toUpperCase();
+  }
+
+  Set<OpId> _awaitingRate(_GroupData data) {
+    if (data.created.accountingPolicy != AccountingPolicy.satsStandardAtT0) {
+      return const {};
+    }
+    final unresolved = data.projection.provisionalExpenses
+        .map((op) => op.opId)
+        .toSet();
+    return {
+      for (final item in data.projection.expenses)
+        if (unresolved.contains(item.effectiveOpId) &&
+            item.t0Rate?.finality != RateFinality.finalized)
+          item.effectiveOpId,
+    };
+  }
+
+  void _selectPocket(Pocket pocket) {
+    _change(() => _expensesPocket = pocket);
+    _balance.select(pocket);
+  }
+
+  void _toggleExpenseFilters() {
+    _change(() => _filtersOpen = !_filtersOpen);
+    if (_filtersOpen) {
+      for (final controller in [
+        _expensesMobileScroll,
+        _expensesDesktopScroll,
+      ]) {
+        if (controller.hasClients) controller.jumpTo(0);
+      }
+    }
+  }
+
+  String _pocketTitle(Pocket pocket, BagatelleLocalizations t) =>
+      switch (pocket.currency) {
+        Currency.sats => t.bitcoin,
+        Currency.eur => t.euros,
+        final currency => currency.code,
+      };
+
+  KitPocketSelector _pocketSelector(
+    BuildContext context,
+    Pocket fiat,
+    Pocket active,
+    KitTab tab,
+  ) {
+    final t = _l10n(context);
+    return KitPocketSelector(
+      pockets: [kitPocket(fiat), KitPocket.sats],
+      active: kitPocket(active),
+      onChanged: (pocket) => _selectPocket(pocket.isSats ? Pocket.sats : fiat),
+      segmentLabels: (pocket) {
+        final destination = switch ((pocket.isSats, fiat.currency, tab)) {
+          (true, _, KitTab.expenses) => t.showBitcoinExpenses,
+          (true, _, KitTab.balances) => t.showBitcoinBalances,
+          (false, Currency.eur, KitTab.expenses) => t.showFiatExpenses,
+          (false, Currency.eur, KitTab.balances) => t.showFiatBalances,
+          (false, _, KitTab.expenses) => t.showCurrencyExpenses(pocket.code),
+          (false, _, KitTab.balances) => t.showCurrencyBalances(pocket.code),
+        };
+        return (
+          title: _pocketTitle(pocket.isSats ? Pocket.sats : fiat, t),
+          destination: destination,
+        );
+      },
+    );
+  }
+
   bool get _canWrite => !widget.readOnly && _data?.me != null;
 
   Widget _note(String text) => Padding(
@@ -859,6 +940,8 @@ class _GroupScreenState extends State<GroupScreen> {
           },
           onOpenGroups: () => unawaited(_switcher(context)),
           onOpenMenu: () => unawaited(_settingsSheet(context, data)),
+          onSearch: _toggleExpenseFilters,
+          searchLabel: _l10n(context).searchAndFilter,
           onExitPrototype: widget.onExitPrototype,
         ),
       );
