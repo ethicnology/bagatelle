@@ -972,6 +972,11 @@ void main() {
       );
       expect(find.byType(KitTotemSculpture), findsNothing);
       await _tap(tester, find.bySemanticsLabel('Menu'));
+      await tester.scrollUntilVisible(
+        find.text('Et si gardé en BTC'),
+        140,
+        scrollable: find.byType(Scrollable).last,
+      );
       final btcSetting = find.ancestor(
         of: find.text('Et si gardé en BTC'),
         matching: find.byType(KitTextControl),

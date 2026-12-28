@@ -197,7 +197,8 @@ void main() {
           await _tap(tester, find.bySemanticsLabel(spec.menuLabel));
           expect(find.text(spec.settingsTitle), findsWidgets);
           expect(find.text(spec.languageRow), findsOneWidget);
-          await _tap(tester, find.bySemanticsLabel(kitStrings.close).last);
+          await _tap(tester, find.bySemanticsLabel(kitStrings.back));
+          expect(find.text(spec.settingsTitle), findsNothing);
 
           // Open Balances tab and back to Expenses
           await _tap(tester, find.text(spec.balancesTab));
