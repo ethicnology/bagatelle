@@ -3358,6 +3358,15 @@ void main() {
         );
         await _capture('join-ready');
         await _tap(tester, find.text('Envoyer la demande'));
+        await _awaitWidget(
+          tester,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is KitTextControl &&
+                widget.text == 'Envoyer la demande' &&
+                widget.onTap != null,
+          ),
+        );
         expect(find.text('Demande à envoyer'), findsOneWidget);
         expect(find.text('En attente d’autorisation'), findsNothing);
         final saved = (await _drive(
@@ -3371,7 +3380,7 @@ void main() {
           isEmpty,
         );
 
-        Future<void> restart() async {
+        Future<void> restart({required bool unconfirmed}) async {
           await tester.pumpWidget(const SizedBox.shrink());
           final previous = guest;
           final snapshot = (previous.workspace.ledger as MemoryLedgerStore)
@@ -3387,10 +3396,15 @@ void main() {
               ..group = previous.group;
           }))!;
           await _mount(tester, guest, io: io);
-          await _awaitWidget(tester, find.text('En attente d’autorisation'));
+          await _awaitWidget(
+            tester,
+            find.text(
+              unconfirmed ? 'En attente d’autorisation' : 'Demande à envoyer',
+            ),
+          );
           expect(
             find.text('La réception n’est pas confirmée.'),
-            findsOneWidget,
+            unconfirmed ? findsOneWidget : findsNothing,
           );
           expect(
             await _drive(tester, guest.workspace.currentMember(guest.group)),
@@ -3406,18 +3420,24 @@ void main() {
         }
 
         // A restarted request does not assume the first (dismissed) share sent anything.
-        await restart();
+        await restart(unconfirmed: false);
         await _tap(tester, find.text('Copier la demande'));
         expect(io.copied == saved.text, isTrue);
         io.shareGate = Completer<JoinRequestShareOutcome>();
-        await tester.tap(find.text('Renvoyer la demande'));
-        await tester.pump();
+        io.handed = null;
+        await tester.tap(find.text('Envoyer la demande'));
+        for (var frame = 0; frame < 50 && io.handed == null; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
         expect(io.handed == saved.text, isTrue);
         // Interrupt the widget with the system share response still outstanding.
         await tester.pumpWidget(const SizedBox.shrink());
         io.shareGate!.complete(JoinRequestShareOutcome.unconfirmed);
         io.shareGate = null;
-        await restart();
+        await restart(unconfirmed: true);
         io.outcome = JoinRequestShareOutcome.unconfirmed;
         await _tap(tester, find.text('Renvoyer la demande'));
         expect(find.text('La réception n’est pas confirmée.'), findsOneWidget);

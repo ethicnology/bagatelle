@@ -278,7 +278,7 @@ extension _Onboarding on _GroupScreenState {
         data,
         pending.name,
         pending.text,
-        restored: true,
+        restored: pending.unconfirmed,
       );
       return;
     }
@@ -357,6 +357,7 @@ extension _Onboarding on _GroupScreenState {
     bool restored = false,
   }) async {
     var waiting = restored;
+    var sharing = false;
     String? feedback;
     await _protectedInviteSheet<void>(
       context,
@@ -366,17 +367,31 @@ extension _Onboarding on _GroupScreenState {
           final type = KitTheme.typeOf(sheet);
           void close() => Navigator.pop(sheet);
           Future<void> send(BuildContext button) async {
+            if (sharing) return;
+            final group = data.local.groupId;
+            final origin = _shareOrigin(button);
+            update(() => sharing = true);
             try {
-              final result = await io.shareJoinRequest(
+              await workspace.setNamedSlotHandoff(
+                group,
                 request,
-                _shareOrigin(button),
+                unconfirmed: true,
               );
-              if (sheet.mounted &&
-                  result == JoinRequestShareOutcome.unconfirmed) {
+              if (!sheet.mounted) return;
+              final result = await io.shareJoinRequest(request, origin);
+              if (result == JoinRequestShareOutcome.dismissed) {
+                await workspace.setNamedSlotHandoff(
+                  group,
+                  request,
+                  unconfirmed: waiting,
+                );
+              } else if (sheet.mounted) {
                 update(() => waiting = true);
               }
             } on Object {
               if (sheet.mounted) update(() => feedback = t.actionFailed);
+            } finally {
+              if (sheet.mounted) update(() => sharing = false);
             }
           }
 
@@ -437,7 +452,7 @@ extension _Onboarding on _GroupScreenState {
                         builder: (button) => KitTextControl(
                           waiting ? t.joinRequestResend : t.joinRequestSend,
                           primary: true,
-                          onTap: () => send(button),
+                          onTap: sharing ? null : () => unawaited(send(button)),
                         ),
                       ),
                       if (waiting)

@@ -657,11 +657,11 @@ final class GroupWorkspace {
       } else if (spec.authorXOnlyPubkeyHex != publicKey) {
         throw const FormatException('This slot already has a signing key');
       }
+      final completedPending = await pendingMember(group) != null;
       await _write(group, 'me', member.value);
-      if (await pendingMember(group) == member) {
-        await secrets.delete(_entry(group, 'pendingMember'));
-      }
       changed = true;
+      if (completedPending)
+        await _write(group, 'pendingSlot', const <String, Object?>{});
     } finally {
       if (changed) _localWriteChanged(group);
     }
@@ -691,27 +691,83 @@ final class GroupWorkspace {
     return await memberPublicKey(group, member) == binding ? member : null;
   }
 
-  Future<MemberId?> pendingMember(GroupId group) async =>
-      switch (await _read(group, 'pendingMember')) {
-        final String id => MemberId(id),
-        _ => null,
-      };
-
-  Future<({MemberId member, String name, String text})?> pendingNamedSlot(
+  Future<({MemberId member, String? name, bool unconfirmed})?> _pendingSlot(
     GroupId group,
   ) async {
-    final member = await pendingMember(group);
-    final name = await _read(group, 'pendingDisplayName');
-    if (member == null ||
-        name is! String ||
+    if (await currentMember(group) != null) return null;
+    try {
+      final current = await _read(group, 'pendingSlot');
+      if (current != null) {
+        return switch (current) {
+          {
+            'member': final String id,
+            'name': final String? name,
+            'unconfirmed': final bool unconfirmed,
+          } =>
+            (member: MemberId(id), name: name, unconfirmed: unconfirmed),
+          _ => null,
+        };
+      }
+      final legacy = await _read(group, 'pendingMember');
+      final name = await _read(group, 'pendingDisplayName');
+      return legacy is String
+          ? (
+              member: MemberId(legacy),
+              name: name is String ? name : null,
+              unconfirmed: false,
+            )
+          : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<MemberId?> pendingMember(GroupId group) async =>
+      (await _pendingSlot(group))?.member;
+
+  Future<({MemberId member, String name, String text, bool unconfirmed})?>
+  pendingNamedSlot(GroupId group) async {
+    final pending = await _pendingSlot(group);
+    final name = pending?.name;
+    if (pending == null ||
+        name == null ||
         !FieldOpening.isAllowedValue(name) ||
         name.trim().isEmpty) {
       return null;
     }
+    final member = pending.member;
     final key = await memberPublicKey(group, member);
-    if (await pendingMember(group) != member) return null;
-    return (member: member, name: name, text: '${member.value} $key $name');
+    if (await _pendingSlot(group) != pending) return null;
+    return (
+      member: member,
+      name: name,
+      text: '${member.value} $key $name',
+      unconfirmed: pending.unconfirmed,
+    );
   }
+
+  Future<void> setNamedSlotHandoff(
+    GroupId group,
+    String request, {
+    required bool unconfirmed,
+  }) => _serial(() async {
+    final pending = await pendingNamedSlot(group);
+    if (pending == null || pending.text != request) {
+      throw StateError('The local join request changed');
+    }
+    await _savePendingSlot(group, pending.member, pending.name, unconfirmed);
+  });
+
+  Future<void> _savePendingSlot(
+    GroupId group,
+    MemberId member,
+    String? name,
+    bool unconfirmed,
+  ) => _write(group, 'pendingSlot', {
+    'member': member.value,
+    'name': name,
+    'unconfirmed': unconfirmed,
+  });
 
   Future<String> requestNewSlot(GroupId group, MemberId requested) =>
       _serial(() async {
@@ -720,7 +776,7 @@ final class GroupWorkspace {
           throw const FormatException('The requested member already exists');
         }
         final key = await memberPublicKey(group, requested);
-        await _write(group, 'pendingMember', requested.value);
+        await _savePendingSlot(group, requested, null, false);
         return '${requested.value} $key';
       });
 
@@ -813,8 +869,7 @@ final class GroupWorkspace {
         }
         final id = _unusedMember(await project(group));
         final key = await memberPublicKey(group, id);
-        await _write(group, 'pendingMember', id.value);
-        await _write(group, 'pendingDisplayName', name);
+        await _savePendingSlot(group, id, name, false);
         return '${id.value} $key $name';
       });
 
