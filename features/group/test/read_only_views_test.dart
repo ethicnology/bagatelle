@@ -186,6 +186,12 @@ final class _LostRepaymentResult implements GroupLedgerStore {
   @override
   Future<void> merge(Iterable<LedgerOpEntry> entries) => _store.merge(entries);
   @override
+  Future<void> mergeWithLocalGroup(
+    Iterable<LedgerOpEntry> entries,
+    GroupId group,
+    LocalLedgerGroup Function(LocalLedgerGroup?) update,
+  ) => _store.mergeWithLocalGroup(entries, group, update);
+  @override
   Future<List<StoredLedgerOp>> readOps(
     GroupId groupId, {
     int afterLocalSeq = 0,

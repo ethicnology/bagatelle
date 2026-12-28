@@ -168,13 +168,29 @@ final class MemoryLedgerStore implements GroupLedgerStore {
   @override
   Future<void> merge(Iterable<LedgerOpEntry> entries) => _merge(entries);
 
+  @override
+  Future<void> mergeWithLocalGroup(
+    Iterable<LedgerOpEntry> entries,
+    GroupId group,
+    LocalLedgerGroup Function(LocalLedgerGroup?) update,
+  ) => _merge(entries, localGroupUpdate: (group, update));
+
   Future<void> _merge(
     Iterable<LedgerOpEntry> entries, {
     LedgerAppendValidator? validate,
+    (GroupId, LocalLedgerGroup Function(LocalLedgerGroup?))? localGroupUpdate,
   }) {
     final input = entries.toList();
     return _write(() async {
-      if (input.isEmpty) return;
+      if (input.isEmpty && localGroupUpdate == null) return;
+      var groups = _groups;
+      if (localGroupUpdate case (final id, final update)) {
+        final localGroup = update(_groups[id]);
+        if (localGroup.groupId != id) {
+          throw ArgumentError('Cannot change the local group ID');
+        }
+        groups = {..._groups, id: localGroup};
+      }
       if (validate != null) {
         final group = input.single.op.groupId;
         _validateAppend(
@@ -241,7 +257,7 @@ final class MemoryLedgerStore implements GroupLedgerStore {
           );
         }
       }
-      await _commit(_groups, journal);
+      await _commit(groups, journal);
     });
   }
 

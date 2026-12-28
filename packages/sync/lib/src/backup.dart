@@ -70,12 +70,15 @@ final class BagatelleBackupCodec {
     required GroupLedgerStore ledger,
   }) async {
     final decoded = await _decode(bytes, groupId);
-    await ledger.merge(decoded.entries);
     final incoming = decoded.group;
-    if (incoming == null) return;
-    final existing = await ledger.readLocalGroup(groupId);
-    await ledger.saveLocalGroup(
-      existing == null
+    if (incoming == null) {
+      await ledger.merge(decoded.entries);
+      return;
+    }
+    await ledger.mergeWithLocalGroup(
+      decoded.entries,
+      groupId,
+      (existing) => existing == null
           ? incoming
           : LocalLedgerGroup(
               groupId: groupId,
@@ -150,9 +153,9 @@ final class BagatelleBackupCodec {
               ] =>
                 LocalLedgerGroup(
                   groupId: groupId,
-                  localTitle: title,
-                  charterJson: charter,
-                  localPrivateRefsJson: refs,
+                  localTitle: _normalizeTitle(title),
+                  charterJson: _normalizeCharter(charter),
+                  localPrivateRefsJson: _normalizeReferences(refs),
                   createdAtUtcMinute: time,
                 ),
               _ => throw const SyncAuthException(),
@@ -194,6 +197,39 @@ String _mergeJson(String incoming, String local) => jsonEncode({
   ...(jsonDecode(incoming) as JsonObject),
   ...(jsonDecode(local) as JsonObject),
 });
+
+String _normalizeTitle(String raw) {
+  final title = raw.trim();
+  if (title.isEmpty) throw const FormatException('Empty group title');
+  return title;
+}
+
+String _normalizeCharter(String raw) {
+  final charter = jsonDecode(raw) as JsonObject;
+  if (charter.containsKey('members')) {
+    final members = charter['members'];
+    if (members is! List<Object?>) {
+      throw const FormatException('Invalid charter members');
+    }
+    final seen = <MemberId>{};
+    for (final member in members) {
+      if (member case [final String id, final int weight, final String _]
+          when weight > 0 && seen.add(MemberId(id))) {
+        continue;
+      }
+      throw const FormatException('Invalid charter member');
+    }
+  }
+  return jsonEncode(charter);
+}
+
+String _normalizeReferences(String raw) {
+  final references = jsonDecode(raw) as JsonObject;
+  if (references.values.any((value) => value is! String)) {
+    throw const FormatException('Invalid private references');
+  }
+  return jsonEncode(references);
+}
 
 Uint8List _u32(int value) =>
     (ByteData(4)..setUint32(0, value)).buffer.asUint8List();

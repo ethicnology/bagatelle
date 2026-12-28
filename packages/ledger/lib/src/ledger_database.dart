@@ -134,6 +134,13 @@ abstract interface class GroupLedgerStore {
     LedgerAppendValidator? validate,
   });
   Future<void> merge(Iterable<LedgerOpEntry> entries);
+
+  /// Merge a backup and its local metadata as a single durable change.
+  Future<void> mergeWithLocalGroup(
+    Iterable<LedgerOpEntry> entries,
+    GroupId group,
+    LocalLedgerGroup Function(LocalLedgerGroup?) update,
+  );
   Future<List<StoredLedgerOp>> readOps(
     GroupId groupId, {
     int afterLocalSeq,
@@ -213,9 +220,17 @@ final class LedgerRepository implements GroupLedgerStore {
   @override
   Future<void> merge(Iterable<LedgerOpEntry> entries) => _merge(entries);
 
+  @override
+  Future<void> mergeWithLocalGroup(
+    Iterable<LedgerOpEntry> entries,
+    GroupId group,
+    LocalLedgerGroup Function(LocalLedgerGroup?) update,
+  ) => _merge(entries, localGroupUpdate: (group, update));
+
   Future<void> _merge(
     Iterable<LedgerOpEntry> entries, {
     LedgerAppendValidator? validate,
+    (GroupId, LocalLedgerGroup Function(LocalLedgerGroup?))? localGroupUpdate,
   }) async {
     final byGroup = <GroupId, List<LedgerOpEntry>>{};
     for (final entry in entries.toList()) {
@@ -228,9 +243,16 @@ final class LedgerRepository implements GroupLedgerStore {
           .putIfAbsent(op.groupId, () => [])
           .add(LedgerOpEntry(op, openings: verified));
     }
-    if (byGroup.isEmpty) return;
+    if (byGroup.isEmpty && localGroupUpdate == null) return;
     final inserted = <OpId, SignedLedgerOp>{};
     await _sql.transaction(() async {
+      LocalLedgerGroup? localGroup;
+      if (localGroupUpdate case (final id, final update)) {
+        localGroup = update(await readLocalGroup(id));
+        if (localGroup.groupId != id) {
+          throw ArgumentError('Cannot change the local group ID');
+        }
+      }
       for (final group in byGroup.entries) {
         final existing = await readOps(group.key);
         _validateAppend(validate, existing.map((stored) => stored.op));
@@ -290,6 +312,7 @@ final class LedgerRepository implements GroupLedgerStore {
           );
         }
       }
+      if (localGroup != null) await saveLocalGroup(localGroup);
     });
     _verified.addAll(inserted);
   }
