@@ -359,6 +359,12 @@ extension _SettlementView on _GroupScreenState {
     BuildContext context,
     PendingRepayment pending,
   ) async {
+    if (pending.status == PendingRepaymentStatus.uncertain) {
+      if (identical(workspace.pendingRepayment.active, pending)) {
+        await workspace.pendingRepayment.flush();
+      }
+      return;
+    }
     if (_group != pending.group) {
       for (final key in _expenseForms) {
         if (key.currentState case final form? when form.hasUnsavedInput) {
@@ -387,14 +393,6 @@ extension _SettlementView on _GroupScreenState {
         current.me != pending.actor ||
         !_canWrite) {
       return;
-    }
-    if (pending.status == PendingRepaymentStatus.failed) {
-      if (await workspace.pendingRepayment.flush()) return;
-      if (!context.mounted ||
-          _group != pending.group ||
-          !identical(workspace.pendingRepayment.active, pending)) {
-        return;
-      }
     }
     final old = pending.expectation.transfer;
     final fresh = workspace
@@ -820,6 +818,8 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
         final t = _l10n(context);
         final awaiting = pending.status == PendingRepaymentStatus.waiting;
         final writing = pending.status == PendingRepaymentStatus.writing;
+        final checking = pending.status == PendingRepaymentStatus.checking;
+        final uncertain = pending.status == PendingRepaymentStatus.uncertain;
         if (awaiting && widget.owner.takeAnnouncement(pending)) {
           _announcing = pending;
         }
@@ -836,6 +836,8 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
               : t.pendingRepaymentReceivedFrom(amount, pending.counterparty),
           status: switch (pending.status) {
             PendingRepaymentStatus.writing => t.pendingRepaymentWriting,
+            PendingRepaymentStatus.checking => t.pendingRepaymentChecking,
+            PendingRepaymentStatus.uncertain => t.pendingRepaymentUncertain,
             PendingRepaymentStatus.needsReview => t.settlementChangedError,
             PendingRepaymentStatus.failed => t.settlementSaveError,
             _ => t.pendingRepaymentWaiting,
@@ -848,19 +850,21 @@ class _RepaymentBannerState extends State<_RepaymentBanner> {
           maximum: awaiting ? t.pendingRepaymentMaximum : null,
           remaining: awaiting ? pending.timeLeft : null,
           window: PendingRepaymentOwner.window,
-          action: awaiting || writing
+          action: awaiting || writing || checking
               ? null
               : KitTextControl(
-                  t.pendingRepaymentReview,
+                  uncertain
+                      ? t.pendingRepaymentCheckAgain
+                      : t.pendingRepaymentReview,
                   onTap: () => widget.onReview(pending),
                 ),
-          undo: writing
-              ? null
-              : KitTextControl(
+          undo: pending.canUndo
+              ? KitTextControl(
                   t.pendingRepaymentUndo,
                   size: 12,
                   onTap: () => widget.owner.undo(pending),
-                ),
+                )
+              : null,
         );
       },
     );

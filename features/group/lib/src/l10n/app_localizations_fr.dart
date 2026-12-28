@@ -1057,6 +1057,15 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Termine ou ferme la dépense avant de changer de groupe.';
 
   @override
+  String get pendingRepaymentChecking => 'Vérification du journal…';
+
+  @override
+  String get pendingRepaymentUncertain => 'Écriture non confirmée.';
+
+  @override
+  String get pendingRepaymentCheckAgain => 'Réessayer la vérification';
+
+  @override
   String get pendingRepaymentReview => 'Vérifier le remboursement';
 
   @override

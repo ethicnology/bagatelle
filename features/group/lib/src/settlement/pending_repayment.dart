@@ -3,6 +3,8 @@ part of '../workspace.dart';
 enum PendingRepaymentStatus {
   waiting,
   writing,
+  checking,
+  uncertain,
   needsReview,
   failed,
   posted,
@@ -29,6 +31,10 @@ final class PendingRepayment {
   final String? privateReference;
   PendingRepaymentStatus _status = PendingRepaymentStatus.waiting;
   PendingRepaymentStatus get status => _status;
+  bool get canUndo =>
+      status == PendingRepaymentStatus.waiting ||
+      status == PendingRepaymentStatus.needsReview ||
+      status == PendingRepaymentStatus.failed;
   Object? _writeError;
   Object? get writeError => _writeError;
   bool _privateReferenceFailed = false;
@@ -185,8 +191,7 @@ final class PendingRepaymentOwner {
   }
 
   bool undo(PendingRepayment draft) {
-    if (!identical(draft, _active) ||
-        draft.status == PendingRepaymentStatus.writing) {
+    if (!identical(draft, _active) || !draft.canUndo) {
       return false;
     }
     _timer?.cancel();
@@ -204,8 +209,8 @@ final class PendingRepaymentOwner {
     if (_write case final writing?) return writing;
     final draft = _active;
     if (draft == null) return Future.value(true);
-    if (draft.status == PendingRepaymentStatus.failed) {
-      return _write = _recoverWritten(draft).whenComplete(() => _write = null);
+    if (draft.status == PendingRepaymentStatus.uncertain) {
+      return _write = _reconcile(draft).whenComplete(() => _write = null);
     }
     if (draft.status != PendingRepaymentStatus.waiting) {
       return Future.value(false);
@@ -221,12 +226,12 @@ final class PendingRepaymentOwner {
   }
 
   ({SignedLedgerOp? op, bool conflictingId}) _findWritten(
-    GroupProjection projection,
+    Iterable<SignedLedgerOp> journal,
     PendingRepayment draft,
   ) {
     final expected = LedgerOpCodec.encodePayloadForSigning(draft.record);
     var conflictingId = false;
-    for (final candidate in projection.orderedOps) {
+    for (final candidate in journal) {
       if (candidate.payload case final SettlementRecorded record
           when record.settlementId == draft.record.settlementId) {
         if (candidate.authorXOnlyPubkeyHex == draft._authorPublicKey &&
@@ -239,17 +244,31 @@ final class PendingRepaymentOwner {
     return (op: null, conflictingId: conflictingId);
   }
 
-  Future<bool> _recoverWritten(PendingRepayment draft) async {
-    final SignedLedgerOp? op;
+  Future<bool> _reconcile(PendingRepayment draft) async {
+    _emit(draft, PendingRepaymentStatus.checking);
+    final ({SignedLedgerOp? op, bool conflictingId}) written;
     try {
-      op = _findWritten(await _workspace.project(draft.group), draft).op;
+      // A persisted core can be absent from the effective projection. Use
+      // the exact authored declaration in the journal to settle ambiguity.
+      final rows = await _workspace.ledger.readOps(draft.group);
+      written = _findWritten(rows.map((row) => row.op), draft);
     } on Object {
+      _emit(draft, PendingRepaymentStatus.uncertain);
       return false;
     }
-    if (op == null || !identical(_active, draft)) return false;
-    _emit(draft, PendingRepaymentStatus.writing);
-    _workspace._localWriteChanged(draft.group);
-    return _finishWritten(draft, op);
+    if (written.op case final op?) {
+      _workspace._localWriteChanged(draft.group);
+      return _finishWritten(draft, op);
+    }
+    _emit(
+      draft,
+      draft.writeError is SettlementDebtChanged ||
+              draft.writeError is SettlementRequestChanged ||
+              written.conflictingId
+          ? PendingRepaymentStatus.needsReview
+          : PendingRepaymentStatus.failed,
+    );
+    return false;
   }
 
   Future<bool> _commit(PendingRepayment draft) async {
@@ -259,7 +278,7 @@ final class PendingRepaymentOwner {
       // was lost after persistence. Never sign another operation in that case.
       op = await _workspace._serial(() async {
         final projection = await _workspace.project(draft.group);
-        final written = _findWritten(projection, draft);
+        final written = _findWritten(projection.orderedOps, draft);
         if (written.op case final posted?) return posted;
         if (written.conflictingId) throw const SettlementRequestChanged();
         final member = await _workspace.currentMember(draft.group);
@@ -275,13 +294,7 @@ final class PendingRepaymentOwner {
       });
     } on Object catch (error) {
       draft._writeError = error;
-      _emit(
-        draft,
-        error is SettlementDebtChanged || error is SettlementRequestChanged
-            ? PendingRepaymentStatus.needsReview
-            : PendingRepaymentStatus.failed,
-      );
-      return false;
+      return _reconcile(draft);
     }
     return _finishWritten(draft, op);
   }
@@ -310,6 +323,7 @@ final class PendingRepaymentOwner {
     _acceptingPreparations = false;
     await _preparation;
     await flush();
+    if (_active?.status == PendingRepaymentStatus.uncertain) await _flush();
   }
 
   Future<void> _close() async {

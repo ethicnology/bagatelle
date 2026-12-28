@@ -1042,6 +1042,15 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Ավարտիր կամ փակիր ծախսը՝ խումբը փոխելուց առաջ։';
 
   @override
+  String get pendingRepaymentChecking => 'Մատյանը ստուգվում է…';
+
+  @override
+  String get pendingRepaymentUncertain => 'Գրառումը չի հաստատվել։';
+
+  @override
+  String get pendingRepaymentCheckAgain => 'Կրկին ստուգել';
+
+  @override
   String get pendingRepaymentReview => 'Ստուգել մարումը';
 
   @override

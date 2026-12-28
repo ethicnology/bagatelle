@@ -1059,6 +1059,15 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Заверши или закрой расход перед сменой группы.';
 
   @override
+  String get pendingRepaymentChecking => 'Проверяем журнал…';
+
+  @override
+  String get pendingRepaymentUncertain => 'Запись не подтверждена.';
+
+  @override
+  String get pendingRepaymentCheckAgain => 'Проверить снова';
+
+  @override
   String get pendingRepaymentReview => 'Проверить платёж';
 
   @override

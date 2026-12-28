@@ -1058,6 +1058,15 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Заверши або закрий витрату перед зміною групи.';
 
   @override
+  String get pendingRepaymentChecking => 'Перевіряємо журнал…';
+
+  @override
+  String get pendingRepaymentUncertain => 'Запис не підтверджено.';
+
+  @override
+  String get pendingRepaymentCheckAgain => 'Перевірити знову';
+
+  @override
   String get pendingRepaymentReview => 'Перевірити платіж';
 
   @override

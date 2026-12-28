@@ -1917,6 +1917,24 @@ abstract class BagatelleLocalizations {
   /// **'Finish or close the expense before switching groups.'**
   String get finishExpenseBeforeGroupSwitch;
 
+  /// No description provided for @pendingRepaymentChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the journal…'**
+  String get pendingRepaymentChecking;
+
+  /// No description provided for @pendingRepaymentUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'Write not confirmed.'**
+  String get pendingRepaymentUncertain;
+
+  /// No description provided for @pendingRepaymentCheckAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get pendingRepaymentCheckAgain;
+
   /// No description provided for @pendingRepaymentReview.
   ///
   /// In en, this message translates to:

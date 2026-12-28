@@ -164,6 +164,7 @@ final class _Trip {
 final class _LostRepaymentResult implements GroupLedgerStore {
   final _store = MemoryLedgerStore();
   int writes = 0;
+  Future<void> Function()? reconciliationRead;
 
   @override
   String get instanceUuid => _store.instanceUuid;
@@ -184,7 +185,11 @@ final class _LostRepaymentResult implements GroupLedgerStore {
     GroupId groupId, {
     int afterLocalSeq = 0,
     int? limit,
-  }) => _store.readOps(groupId, afterLocalSeq: afterLocalSeq, limit: limit);
+  }) async {
+    if (writes != 0) await reconciliationRead?.call();
+    return _store.readOps(groupId, afterLocalSeq: afterLocalSeq, limit: limit);
+  }
+
   @override
   Future<GroupProjection> project(GroupId id) => _store.project(id);
   @override
@@ -697,32 +702,145 @@ void main() {
     );
   }
 
-  test(
-    'retry recovers a persisted repayment whose write result was lost',
-    () async {
+  for (final scenario in ['delayed lookup', 'failed lookup', 'shutdown']) {
+    test(
+      'lost repayment result keeps one signed write and its private reference: $scenario',
+      () async {
+        final store = _LostRepaymentResult();
+        final trip = _Trip(ledger: store);
+        var closed = false;
+        addTearDown(() async {
+          if (!closed) await trip.workspace.dispose();
+          await trip.workspace.ledger.close();
+          await trip.workspace.syncStore.close();
+          trip.secrets.close();
+        });
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        final projection = await trip.workspace.project(trip.group);
+        final transfer = trip.workspace.transfers(projection, _fiat).single;
+        final cubit = SettlementCubit(trip.workspace, trip.group);
+        addTearDown(cubit.close);
+        final owner = trip.workspace.pendingRepayment;
+        final reference = 'ab' * 32;
+        expect(
+          await cubit.record(
+            transfer,
+            transfer.amount,
+            KitEvidenceInput(
+              kind: KitEvidenceKind.onChainReference,
+              text: reference,
+            ),
+            pending: true,
+          ),
+          isTrue,
+        );
+        final draft = owner.active!;
+        switch (scenario) {
+          case 'delayed lookup':
+            final entered = Completer<void>();
+            final release = Completer<void>();
+            store.reconciliationRead = () async {
+              if (entered.isCompleted) return;
+              entered.complete();
+              await release.future;
+            };
+            final writing = owner.flush();
+            try {
+              final checking = await Future.any([
+                entered.future.then((_) => true),
+                writing.then((_) => false),
+              ]);
+              expect(checking, isTrue);
+              expect(draft.status.name, 'checking');
+              expect(owner.undo(draft), isFalse);
+            } finally {
+              release.complete();
+            }
+            expect(await writing, isTrue);
+          case 'failed lookup':
+            store.reconciliationRead = () async =>
+                throw StateError('Journal not readable');
+            expect(await owner.flush(), isFalse);
+            expect(draft.status.name, 'uncertain');
+            expect(owner.undo(draft), isFalse);
+            store.reconciliationRead = null;
+            expect(await owner.flush(), isTrue);
+          case 'shutdown':
+            await trip.workspace.dispose();
+            closed = true;
+        }
+        expect(owner.active, isNull);
+        expect(store.writes, 1);
+        final written = (await store.project(trip.group))
+            .settlements
+            .values
+            .single;
+        expect(
+          await trip.workspace.privateReference(trip.group, written.op.opId),
+          reference,
+        );
+      },
+    );
+  }
+
+  testWidgets('an ambiguous repayment shows checking then retry without undo', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    final (store, trip) = (await tester.runAsync(() async {
       final store = _LostRepaymentResult();
       final trip = _Trip(ledger: store);
-      addTearDown(trip.close);
       await trip.create();
       await trip.expense('Train', 7950, _fiat, shares: [2]);
-      final projection = await trip.workspace.project(trip.group);
-      final transfer = trip.workspace.transfers(projection, _fiat).single;
+      return (store, trip);
+    }))!;
+    final release = Completer<void>();
+    try {
+      await _mount(tester, trip);
+      await _tap(tester, find.text('Soldes'));
       final cubit = SettlementCubit(trip.workspace, trip.group);
       addTearDown(cubit.close);
       final owner = trip.workspace.pendingRepayment;
       expect(
-        await cubit.record(transfer, transfer.amount, null, pending: true),
+        await _drive(tester, () async {
+          final projection = await trip.workspace.project(trip.group);
+          final transfer = trip.workspace.transfers(projection, _fiat).single;
+          return cubit.record(transfer, BigInt.from(1200), null, pending: true);
+        }()),
         isTrue,
       );
-      expect(await owner.flush(), isFalse);
-      expect(owner.active!.status, PendingRepaymentStatus.failed);
-      expect((await store.project(trip.group)).settlements, hasLength(1));
-      expect(await owner.flush(), isTrue);
-      expect(owner.active, isNull);
+      store.reconciliationRead = () async {
+        await release.future;
+        throw StateError('Journal not readable');
+      };
+      late Future<bool> writing;
+      await tester.runAsync(() async {
+        writing = owner.flush();
+      });
+      final banner = find.byType(KitPendingRepaymentBanner);
+      await _awaitWidget(
+        tester,
+        find.textContaining('Vérification du journal…'),
+      );
+      expect(tester.widget<KitPendingRepaymentBanner>(banner).undo, isNull);
+      expect(tester.widget<KitPendingRepaymentBanner>(banner).action, isNull);
+      await _capture('repayment-checking');
+      release.complete();
+      expect(await _drive(tester, writing), isFalse);
+      expect(find.textContaining('Écriture non confirmée.'), findsWidgets);
+      expect(tester.widget<KitPendingRepaymentBanner>(banner).undo, isNull);
+      await _capture('repayment-uncertain');
+      store.reconciliationRead = null;
+      await _tap(tester, find.text('Réessayer la vérification'));
+      await _awaitWidget(tester, find.text('Remboursement enregistré'));
       expect(store.writes, 1);
-      expect((await store.project(trip.group)).settlements, hasLength(1));
-    },
-  );
+    } finally {
+      if (!release.isCompleted) release.complete();
+      store.reconciliationRead = null;
+      await _tearDownTrip(tester, trip);
+    }
+  });
 
   testWidgets(
     'failed repayment survives remount and cross-group review preserves a dirty expense',

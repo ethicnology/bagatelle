@@ -91,6 +91,8 @@ String _requestBlockMessage(
     '${t.settlementSaveError} ${t.pendingRepaymentFinishFirst}',
   PendingRepaymentStatus.needsReview =>
     '${t.settlementChangedError} ${t.pendingRepaymentFinishFirst}',
+  PendingRepaymentStatus.checking => t.pendingRepaymentChecking,
+  PendingRepaymentStatus.uncertain => t.pendingRepaymentUncertain,
   _ => t.repaymentRequestBlocked,
 };
 
