@@ -1942,6 +1942,12 @@ abstract class BagatelleLocalizations {
   /// **'Request {amount} from {name}'**
   String repaymentRequestDebt(String amount, String name);
 
+  /// No description provided for @repaymentRequestWaitForBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for the repayment to be recorded or undone before requesting this amount.'**
+  String get repaymentRequestWaitForBalance;
+
   /// No description provided for @repaymentRequestBlocked.
   ///
   /// In en, this message translates to:

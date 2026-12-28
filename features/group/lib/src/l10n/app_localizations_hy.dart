@@ -1063,6 +1063,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   }
 
   @override
+  String get repaymentRequestWaitForBalance =>
+      'Այս գումարը խնդրելուց առաջ սպասիր, մինչև մարումը գրանցվի կամ չեղարկվի։';
+
+  @override
   String get repaymentRequestBlocked =>
       'Այս պարտքի մարումը դեռ չի հաշվառվել։ Հարցումից առաջ գրանցիր կամ չեղարկիր այն։';
 

@@ -306,6 +306,7 @@
   "repaymentRecordAction": "Registrar el reembolso",
   "repaymentNewDeclaration": "Nueva declaración",
   "repaymentRequestDebt": "Pedir {amount} a {name}",
+  "repaymentRequestWaitForBalance": "Espera a que se registre o se deshaga el reembolso antes de solicitar este importe.",
   "repaymentRequestBlocked": "Hay un reembolso pendiente para esta deuda. Regístralo o deshazlo antes de solicitar un pago.",
   "repaymentRequestAmount": "Importe solicitado",
   "repaymentRequestHeading": "Solicitud de {amount} a {name}",

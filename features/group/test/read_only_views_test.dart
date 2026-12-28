@@ -945,6 +945,66 @@ void main() {
   }
 
   testWidgets(
+    'request actions reject a preview-only amount without blocking another pocket',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 1000, _fiat, shares: [1]);
+        await trip.expense('Bus', 800, _fiat, shares: [2]);
+        await trip.expense('Taxi', 900, Pocket.sats, shares: [2]);
+        final before = await trip.workspace.project(trip.group);
+        final transfer = trip.workspace
+            .transfers(before, _fiat)
+            .firstWhere((t) => t.debtorId == MemberId('m1'));
+        final cubit = SettlementCubit(trip.workspace, trip.group)
+          ..setOverpaymentConfirmed(true);
+        try {
+          expect(
+            await cubit.record(
+              transfer,
+              BigInt.from(1300),
+              null,
+              pending: true,
+            ),
+            isTrue,
+          );
+        } finally {
+          await cubit.close();
+        }
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _tap(tester, find.text('Soldes'));
+        final row = find.widgetWithText(KitAmountRow, 'Nadia te doit');
+        expect(
+          tester.widget<KitAmountRow>(row).amount.exactUnits,
+          BigInt.from(500),
+        );
+        await _tap(tester, row);
+        final card = find.byType(KitSettlementActionCard);
+        expect(tester.widget<KitSettlementActionCard>(card).onRequest, isNull);
+        expect(
+          tester.widget<KitSettlementActionCard>(card).requestBlocked,
+          isNotNull,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Bitcoin').first);
+        await _tap(tester, row);
+        expect(
+          tester.widget<KitSettlementActionCard>(card).onRequest,
+          isNotNull,
+        );
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  testWidgets(
     'same-pair request is disabled while pending and enabled for the posted remainder',
     (tester) async {
       _viewport(tester, const Size(390, 844));

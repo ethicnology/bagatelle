@@ -306,6 +306,7 @@
   "repaymentRecordAction": "Գրանցել մարումը",
   "repaymentNewDeclaration": "Նոր հայտարարություն",
   "repaymentRequestDebt": "Պահանջել {amount} · պարտապան՝ {name}",
+  "repaymentRequestWaitForBalance": "Այս գումարը խնդրելուց առաջ սպասիր, մինչև մարումը գրանցվի կամ չեղարկվի։",
   "repaymentRequestBlocked": "Այս պարտքի մարումը դեռ չի հաշվառվել։ Հարցումից առաջ գրանցիր կամ չեղարկիր այն։",
   "repaymentRequestAmount": "Պահանջվող գումար",
   "repaymentRequestHeading": "{amount} գումարի հարցում · պարտապան՝ {name}",

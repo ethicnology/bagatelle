@@ -1356,6 +1356,7 @@
       }
     }
   },
+  "repaymentRequestWaitForBalance": "Wait for the repayment to be recorded or undone before requesting this amount.",
   "repaymentRequestBlocked": "A repayment for this debt is pending. Record it or undo it before requesting payment.",
   "repaymentRequestAmount": "Amount requested",
   "repaymentRequestHeading": "Request for {amount} from {name}",

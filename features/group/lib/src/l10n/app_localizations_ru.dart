@@ -1080,6 +1080,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   }
 
   @override
+  String get repaymentRequestWaitForBalance =>
+      'Прежде чем запросить эту сумму, дождись записи или отмены платежа.';
+
+  @override
   String get repaymentRequestBlocked =>
       'Платёж по этому долгу ещё не учтён. Запиши или отмени его перед запросом.';
 

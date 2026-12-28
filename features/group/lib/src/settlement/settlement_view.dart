@@ -60,6 +60,11 @@ extension _SettlementView on _GroupScreenState {
       group,
       transfer,
     );
+    final previewOnly = workspace.requestUsesUncountedDebt(
+      group,
+      data.projection,
+      transfer,
+    );
     final quickKey = (
       data.local.groupId,
       transfer.pocket,
@@ -130,14 +135,17 @@ extension _SettlementView on _GroupScreenState {
           _canWrite &&
               data.me == transfer.creditorId &&
               request == null &&
-              requestBlocked
-          ? t.repaymentRequestBlocked
+              (requestBlocked || previewOnly)
+          ? requestBlocked
+                ? t.repaymentRequestBlocked
+                : t.repaymentRequestWaitForBalance
           : null,
       onRequest:
           _canWrite &&
               data.me == transfer.creditorId &&
               request == null &&
-              !requestBlocked
+              !requestBlocked &&
+              !previewOnly
           ? () {
               dismiss();
               unawaited(_openRepaymentRequest(context, data, transfer));
@@ -270,21 +278,32 @@ extension _SettlementView on _GroupScreenState {
                   return StreamBuilder<PendingRepayment>(
                     stream: workspace.pendingRepayment.changes,
                     builder: (context, _) {
-                      final blocked =
-                          current == null &&
-                          workspace.pendingRepayment.blocksRequest(
-                            cubit.group,
-                            transfer,
-                          );
+                      final projection = _data?.local.groupId == cubit.group
+                          ? _data!.projection
+                          : data.projection;
+                      final blockedReason = current != null
+                          ? null
+                          : workspace.pendingRepayment.blocksRequest(
+                              cubit.group,
+                              updated,
+                            )
+                          ? t.repaymentRequestBlocked
+                          : workspace.requestUsesUncountedDebt(
+                              cubit.group,
+                              projection,
+                              updated,
+                            )
+                          ? t.repaymentRequestWaitForBalance
+                          : null;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (blocked)
+                          if (blockedReason != null)
                             Text(
-                              t.repaymentRequestBlocked,
+                              blockedReason,
                               style: KitTheme.typeOf(context).caption,
                             ),
-                          if (blocked) const SizedBox(height: 12),
+                          if (blockedReason != null) const SizedBox(height: 12),
                           KitTextControl(
                             current == null
                                 ? t.repaymentRequestDebt(
@@ -298,7 +317,7 @@ extension _SettlementView on _GroupScreenState {
                                   )
                                 : t.repaymentViewRequest,
                             secondary: true,
-                            onTap: blocked || owed <= BigInt.zero
+                            onTap: blockedReason != null || owed <= BigInt.zero
                                 ? null
                                 : () => _openRepaymentRequest(
                                     context,

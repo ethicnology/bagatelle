@@ -1070,6 +1070,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   }
 
   @override
+  String get repaymentRequestWaitForBalance =>
+      'Espera a que se registre o se deshaga el reembolso antes de solicitar este importe.';
+
+  @override
   String get repaymentRequestBlocked =>
       'Hay un reembolso pendiente para esta deuda. Regístralo o deshazlo antes de solicitar un pago.';
 

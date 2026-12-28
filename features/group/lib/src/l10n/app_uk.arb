@@ -306,6 +306,7 @@
   "repaymentRecordAction": "Записати платіж",
   "repaymentNewDeclaration": "Нова заява",
   "repaymentRequestDebt": "Запитати {amount} · боржник: {name}",
+  "repaymentRequestWaitForBalance": "Перш ніж запитувати цю суму, дочекайся запису або скасування платежу.",
   "repaymentRequestBlocked": "Платіж за цим боргом ще не враховано. Запиши або скасуй його перед запитом.",
   "repaymentRequestAmount": "Сума запиту",
   "repaymentRequestHeading": "Запит на {amount} · боржник: {name}",

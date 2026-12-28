@@ -1078,6 +1078,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   }
 
   @override
+  String get repaymentRequestWaitForBalance =>
+      'Attends que le remboursement soit enregistré ou annulé avant de demander ce montant.';
+
+  @override
   String get repaymentRequestBlocked =>
       'Un remboursement est en attente pour cette dette. Enregistre-le ou annule-le avant de faire une demande.';
 

@@ -1062,6 +1062,10 @@ class BagatelleLocalizationsEn extends BagatelleLocalizations {
   }
 
   @override
+  String get repaymentRequestWaitForBalance =>
+      'Wait for the repayment to be recorded or undone before requesting this amount.';
+
+  @override
   String get repaymentRequestBlocked =>
       'A repayment for this debt is pending. Record it or undo it before requesting payment.';
 

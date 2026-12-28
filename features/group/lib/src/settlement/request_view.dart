@@ -24,6 +24,12 @@ extension _RepaymentRequests on _GroupScreenState {
       if (request != null) {
         id = request.request.requestId;
       } else {
+        final counted = await workspace.project(group);
+        if (workspace.requestUsesUncountedDebt(group, counted, transfer)) {
+          if (mounted && _group == group)
+            _feedback(t.repaymentRequestWaitForBalance);
+          return;
+        }
         final cubit = SettlementCubit(workspace, group, l10n: t);
         try {
           id = await cubit.request(transfer);

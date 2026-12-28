@@ -306,6 +306,7 @@
   "repaymentRecordAction": "Enregistrer le remboursement",
   "repaymentNewDeclaration": "Nouvelle déclaration",
   "repaymentRequestDebt": "Demander {amount} à {name}",
+  "repaymentRequestWaitForBalance": "Attends que le remboursement soit enregistré ou annulé avant de demander ce montant.",
   "repaymentRequestBlocked": "Un remboursement est en attente pour cette dette. Enregistre-le ou annule-le avant de faire une demande.",
   "repaymentRequestAmount": "Montant demandé",
   "repaymentRequestHeading": "Demande de {amount} à {name}",

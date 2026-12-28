@@ -146,6 +146,21 @@ final class GroupWorkspace {
         : transfers(projection, pocket);
   }
 
+  bool requestUsesUncountedDebt(
+    GroupId group,
+    GroupProjection projection,
+    SuggestedTransfer transfer,
+  ) {
+    final preview = repaymentPreview(group, projection);
+    if (preview == null || preview.pocket != transfer.pocket) return false;
+    bool sameAmount(SuggestedTransfer candidate) =>
+        candidate.debtorId == transfer.debtorId &&
+        candidate.creditorId == transfer.creditorId &&
+        candidate.amount == transfer.amount;
+    return preview.transfers.any(sameAmount) &&
+        !transfers(projection, transfer.pocket).any(sameAmount);
+  }
+
   OpenSettlementRequest? settlementRequest(
     GroupProjection projection,
     SuggestedTransfer transfer, {
