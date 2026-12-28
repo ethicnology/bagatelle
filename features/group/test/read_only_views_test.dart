@@ -4069,15 +4069,29 @@ void main() {
                 await _tap(tester, find.text('Bitcoin').first);
               }
               await _tap(tester, find.text('Jules te doit'));
+              Finder? staleChoice;
               if (replaced) {
-                expect(
+                final entry = switch (action) {
+                  'copy/share' => 'Copier / partager un rappel',
+                  'record' => 'Détails / Bitcoin',
+                  _ => 'Marquer comme payé',
+                };
+                await _tap(tester, find.text(entry));
+                await _awaitWidget(tester, find.text('Quelle demande ?'));
+                final rows = find.descendant(
+                  of: find.byType(ListView).last,
+                  matching: find.widgetWithText(
+                    KitAmountRow,
+                    'Demande à Jules',
+                  ),
+                );
+                expect(rows, findsNWidgets(2));
+                staleChoice = find.byWidget(
                   tester
-                      .widget<KitSettlementActionCard>(
-                        find.byType(KitSettlementActionCard),
-                      )
-                      .requestRemaining
-                      ?.exactUnits,
-                  BigInt.from(7950),
+                      .widgetList<KitAmountRow>(rows)
+                      .singleWhere(
+                        (row) => row.amount.exactUnits == BigInt.from(7950),
+                      ),
                 );
               }
               final record = find.byType(KitSettlementRecordSheet);
@@ -4086,7 +4100,11 @@ void main() {
                   .first;
               final typed = pocket == Pocket.sats ? '2000' : '20,00';
               if (action == 'record') {
-                await _tap(tester, find.text('Détails / Bitcoin'));
+                await _tap(
+                  tester,
+                  staleChoice ?? find.text('Détails / Bitcoin'),
+                );
+                await _awaitWidget(tester, record);
                 await tester.enterText(amountField, typed);
                 await tester.testTextInput.receiveAction(TextInputAction.done);
                 await tester.pumpAndSettle();
@@ -4154,7 +4172,9 @@ void main() {
                   isNull,
                 );
               } else {
-                await tester.tap(find.text(button).hitTestable().last);
+                await tester.tap(
+                  staleChoice ?? find.text(button).hitTestable().last,
+                );
               }
               await _awaitWidget(
                 tester,
