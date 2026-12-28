@@ -1154,6 +1154,69 @@ void main() {
     }
   });
 
+  test(
+    'a lost web snapshot result never leaves a persisted repayment undoable',
+    () async {
+      String? durable;
+      var loseCompletion = false;
+      final store = MemoryLedgerStore(
+        readPersisted: () async => durable,
+        persist: (snapshot) async {
+          durable = snapshot;
+          if (loseCompletion)
+            throw StateError('Snapshot result lost after commit');
+        },
+      );
+      final trip = _Trip(ledger: store);
+      addTearDown(trip.close);
+      await trip.create();
+      await trip.expense('Train', 7950, _fiat, shares: [2]);
+      final workspace = trip.workspace;
+      final projection = await workspace.project(trip.group);
+      final cubit = SettlementCubit(workspace, trip.group);
+      addTearDown(cubit.close);
+      expect(
+        await cubit.record(
+          workspace.transfers(projection, _fiat).single,
+          BigInt.from(1200),
+          KitEvidenceInput(
+            kind: KitEvidenceKind.onChainReference,
+            text: 'ab' * 32,
+          ),
+          pending: true,
+        ),
+        isTrue,
+      );
+      final owner = workspace.pendingRepayment;
+      final draft = owner.active!;
+      loseCompletion = true;
+      final wrote = await owner.flush();
+      final reopened = MemoryLedgerStore.restore(
+        durable!,
+        trustedPreverified: true,
+      );
+      addTearDown(reopened.close);
+      final posted = (await reopened.project(trip.group))
+          .settlements
+          .values
+          .single;
+      expect(
+        owner.undo(draft),
+        isFalse,
+        reason: 'The durable ledger contains this repayment',
+      );
+      expect(wrote, isTrue);
+      expect(owner.active, isNull);
+      expect((await workspace.project(trip.group)).settlements.keys, [
+        posted.op.opId,
+      ]);
+      expect(
+        await workspace.privateReference(trip.group, posted.op.opId),
+        'ab' * 32,
+      );
+    },
+  );
+
   for (final cachedAmount in [false, true]) {
     testWidgets(
       'failed repayment survives remount and cross-group review preserves a dirty expense (cached amount: $cachedAmount)',

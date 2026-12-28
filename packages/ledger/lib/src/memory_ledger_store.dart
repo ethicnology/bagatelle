@@ -1,16 +1,20 @@
 part of 'ledger_database.dart';
 
 /// Journal with the same validation and forward-redaction contract as SQLite.
-/// The optional sink must commit a complete snapshot atomically or throw.
+/// The optional sink must commit a complete snapshot atomically. Pass its
+/// authenticated read when a failed call can leave the commit unconfirmed.
 final class MemoryLedgerStore implements GroupLedgerStore {
-  MemoryLedgerStore({Future<void> Function(String)? persist})
-    : this._(_newUuid(), {}, [], persist);
+  MemoryLedgerStore({
+    Future<void> Function(String)? persist,
+    Future<String?> Function()? readPersisted,
+  }) : this._(_newUuid(), {}, [], persist, readPersisted);
 
   MemoryLedgerStore._(
     this.instanceUuid,
     this._groups,
     this._ops,
     this._persist,
+    this._readPersisted,
   );
 
   /// Set [trustedPreverified] only when the caller authenticated this local
@@ -19,6 +23,7 @@ final class MemoryLedgerStore implements GroupLedgerStore {
   factory MemoryLedgerStore.restore(
     String snapshot, {
     Future<void> Function(String)? persist,
+    Future<String?> Function()? readPersisted,
     bool trustedPreverified = false,
   }) {
     if (jsonDecode(snapshot)
@@ -80,7 +85,13 @@ final class MemoryLedgerStore implements GroupLedgerStore {
           throw const FormatException('Invalid journal entry');
         }
       }
-      return MemoryLedgerStore._(uuid, metadata, journal, persist);
+      return MemoryLedgerStore._(
+        uuid,
+        metadata,
+        journal,
+        persist,
+        readPersisted,
+      );
     }
     throw const FormatException('Unsupported ledger snapshot');
   }
@@ -88,10 +99,18 @@ final class MemoryLedgerStore implements GroupLedgerStore {
   @override
   final String instanceUuid;
   final Future<void> Function(String)? _persist;
+  final Future<String?> Function()? _readPersisted;
   Map<GroupId, LocalLedgerGroup> _groups;
   List<StoredLedgerOp> _ops;
   Future<void> _tail = Future.value();
   bool _closed = false;
+  ({
+    String proposed,
+    Map<GroupId, LocalLedgerGroup> groups,
+    List<StoredLedgerOp> ops,
+  })?
+  _unconfirmed;
+  Future<void>? _checkingSnapshot;
 
   String snapshot() => _encode(_groups, _ops);
 
@@ -125,7 +144,10 @@ final class MemoryLedgerStore implements GroupLedgerStore {
 
   Future<void> _write(Future<void> Function() action) {
     if (_closed) return Future.error(StateError('Closed ledger'));
-    final result = _tail.then((_) => action());
+    final result = _tail.then((_) async {
+      if (_checkDurableSnapshot() case final checking?) await checking;
+      await action();
+    });
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
@@ -134,9 +156,41 @@ final class MemoryLedgerStore implements GroupLedgerStore {
     Map<GroupId, LocalLedgerGroup> groups,
     List<StoredLedgerOp> ops,
   ) async {
-    if (_persist case final persist?) await persist(_encode(groups, ops));
+    if (_persist case final persist?) {
+      final proposed = _encode(groups, ops);
+      try {
+        await persist(proposed);
+      } on Object {
+        if (_readPersisted != null) {
+          _unconfirmed = (proposed: proposed, groups: groups, ops: ops);
+        }
+        rethrow;
+      }
+    }
     _groups = groups;
     _ops = ops;
+  }
+
+  Future<void>? _checkDurableSnapshot() {
+    final unconfirmed = _unconfirmed;
+    if (unconfirmed == null) return null;
+    return _checkingSnapshot ??= () async {
+      try {
+        final durable = await Future.sync(_readPersisted!)
+            .timeout(const Duration(seconds: 1));
+        if (_closed) throw StateError('Closed ledger');
+        if (durable == unconfirmed.proposed) {
+          _groups = unconfirmed.groups;
+          _ops = unconfirmed.ops;
+        } else if (durable != snapshot()) {
+          // Do not expose stale rows or overwrite a snapshot we cannot match.
+          throw StateError('Stored ledger snapshot could not be reconciled');
+        }
+        _unconfirmed = null;
+      } finally {
+        _checkingSnapshot = null;
+      }
+    }();
   }
 
   @override
@@ -144,10 +198,14 @@ final class MemoryLedgerStore implements GroupLedgerStore {
       _write(() => _commit({..._groups, group.groupId: group}, _ops));
 
   @override
-  Future<LocalLedgerGroup?> readLocalGroup(GroupId id) async => _groups[id];
+  Future<LocalLedgerGroup?> readLocalGroup(GroupId id) async {
+    if (_checkDurableSnapshot() case final checking?) await checking;
+    return _groups[id];
+  }
 
   @override
   Future<List<LocalLedgerGroup>> listGroups() async {
+    if (_checkDurableSnapshot() case final checking?) await checking;
     final groups = _groups.values.toList()
       ..sort((a, b) {
         final time = a.createdAtUtcMinute.compareTo(b.createdAtUtcMinute);
@@ -270,6 +328,7 @@ final class MemoryLedgerStore implements GroupLedgerStore {
     if (afterLocalSeq < 0 || (limit != null && limit < 1)) {
       throw ArgumentError('Invalid ledger journal range');
     }
+    if (_checkDurableSnapshot() case final checking?) await checking;
     final rows = _ops.where(
       (row) => row.localSeq > afterLocalSeq && row.op.groupId == groupId,
     );
@@ -284,6 +343,7 @@ final class MemoryLedgerStore implements GroupLedgerStore {
   Future<void> close() async {
     _closed = true;
     await _tail;
+    _unconfirmed = null;
     _groups.clear();
     _ops.clear();
   }

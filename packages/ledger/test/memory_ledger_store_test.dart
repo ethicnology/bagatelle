@@ -67,4 +67,39 @@ void main() {
     expect(await store.readOps(root.groupId), isEmpty);
     await store.close();
   });
+
+  test('reopening the durable snapshot blocks stale reads and writes until resolved', () async {
+    String? durable;
+    var failWrite = false;
+    var failRead = false;
+    final store = MemoryLedgerStore(
+      persist: (snapshot) async {
+        if (failWrite) throw StateError('Transaction aborted');
+        durable = snapshot;
+      },
+      readPersisted: () async {
+        if (failRead) throw StateError('Snapshot unavailable');
+        return durable;
+      },
+    );
+    addTearDown(store.close);
+    final root = genesis();
+    final bill = sign(root, expense(amount: BigInt.from(100)));
+    await store.append(root);
+    failWrite = true;
+    await expectLater(store.append(bill), throwsStateError);
+    failWrite = false;
+    failRead = true;
+    await expectLater(store.readOps(root.groupId), throwsStateError);
+    await expectLater(store.append(bill), throwsStateError);
+    failRead = false;
+    expect((await store.readOps(root.groupId)).map((row) => row.op.opId), [
+      root.opId,
+    ]);
+    await store.append(bill);
+    expect((await store.readOps(root.groupId)).map((row) => row.op.opId), [
+      root.opId,
+      bill.opId,
+    ]);
+  });
 }

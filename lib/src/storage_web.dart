@@ -83,10 +83,14 @@ Future<AppStorage> openStorage(
     final syncSnapshot = await syncBlob.read();
     // The authenticated blob contains only operations verified before storage.
     final ledger = snapshot == null
-        ? MemoryLedgerStore(persist: ledgerBlob.write)
+        ? MemoryLedgerStore(
+            persist: ledgerBlob.write,
+            readPersisted: ledgerBlob.read,
+          )
         : MemoryLedgerStore.restore(
             snapshot,
             persist: ledgerBlob.write,
+            readPersisted: ledgerBlob.read,
             trustedPreverified: true,
           );
     if (snapshot == null) await ledgerBlob.write(ledger.snapshot());
