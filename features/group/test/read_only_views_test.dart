@@ -1163,8 +1163,9 @@ void main() {
         readPersisted: () async => durable,
         persist: (snapshot) async {
           durable = snapshot;
-          if (loseCompletion)
+          if (loseCompletion) {
             throw StateError('Snapshot result lost after commit');
+          }
         },
       );
       final trip = _Trip(ledger: store);

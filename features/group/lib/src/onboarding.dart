@@ -303,7 +303,7 @@ extension _Onboarding on _GroupScreenState {
         ),
       ],
     );
-    if (!mounted || _group != group) return;
+    if (!mounted || !context.mounted || _group != group) return;
     if (selected case final MemberId member) {
       await _claimChosenIdentity(context, group, member, addExpenseAfter);
     } else if (selected == 'new') {
@@ -385,8 +385,9 @@ extension _Onboarding on _GroupScreenState {
       final projection = await workspace.project(group);
       final binding = projection.members[pending.member]?.authorXOnlyPubkeyHex;
       if (binding == null ||
-          binding != await workspace.memberPublicKey(group, pending.member))
+          binding != await workspace.memberPublicKey(group, pending.member)) {
         return null;
+      }
       return pending.member;
     }
 

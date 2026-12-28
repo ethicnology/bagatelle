@@ -660,8 +660,9 @@ final class GroupWorkspace {
       final completedPending = await pendingMember(group) != null;
       await _write(group, 'me', member.value);
       changed = true;
-      if (completedPending)
+      if (completedPending) {
         await _write(group, 'pendingSlot', const <String, Object?>{});
+      }
     } finally {
       if (changed) _localWriteChanged(group);
     }

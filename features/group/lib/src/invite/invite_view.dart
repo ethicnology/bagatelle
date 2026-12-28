@@ -126,8 +126,9 @@ extension _InviteView on _GroupScreenState {
                                           summary,
                                           _shareOrigin(sheet),
                                         )) {
-                                          if (sheet.mounted)
+                                          if (sheet.mounted) {
                                             Navigator.pop(sheet);
+                                          }
                                           _feedback(t.summaryCopied);
                                         }
                                       }),

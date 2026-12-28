@@ -333,8 +333,9 @@ extension _BalancesView on _GroupScreenState {
                 request: request,
               );
               if (!await _reviewRequestChoice(context, data, choice) ||
-                  !context.mounted)
+                  !context.mounted) {
                 return;
+              }
               await _recordSheet(
                 context,
                 data,

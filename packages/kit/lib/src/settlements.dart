@@ -831,7 +831,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                               ),
                             },
                           ),
-                        if (previous != null) previous,
+                        ?previous,
                         if (previous == null)
                           KitTextControl(
                             !_showEvidence && _text.isNotEmpty && input == null

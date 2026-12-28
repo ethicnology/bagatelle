@@ -76,8 +76,9 @@ extension _SettlementView on _GroupScreenState {
           ),
       ],
     );
-    if (selection == null || !context.mounted || _group != data.local.groupId)
+    if (selection == null || !context.mounted || _group != data.local.groupId) {
       return null;
+    }
     final result = SettlementExpectation(
       transfer: initial.transfer,
       owed: initial.owed,
@@ -110,8 +111,9 @@ extension _SettlementView on _GroupScreenState {
       );
       return true;
     } on Object {
-      if (context.mounted && _group == group)
+      if (context.mounted && _group == group) {
         _feedback(_l10n(context).settlementChangedError);
+      }
       return false;
     }
   }
