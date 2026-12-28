@@ -290,16 +290,23 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
   void clearWeights() => _update(weights: {});
 
   final _digitsByPocket = <Pocket, String>{};
+  final _exactByPocket = <Pocket, Map<MemberId, String>>{};
+
+  void _rememberPocketDraft() {
+    _digitsByPocket[state.pocket] = state.digits;
+    _exactByPocket[state.pocket] = state.exact;
+  }
 
   void togglePocket() {
     final pocket = state.pocket == Pocket.sats
         ? Pocket.fiat(_fiat)
         : Pocket.sats;
     final digits = state.digits;
-    _digitsByPocket[state.pocket] = digits;
+    _rememberPocketDraft();
     _update(
       pocket: pocket,
       digits: _digitsByPocket[pocket] ?? digits.split(RegExp(r'[,.]')).first,
+      exact: _exactByPocket[pocket] ?? const {},
       clearEvidence: true,
     );
   }
@@ -321,7 +328,6 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     if (_bitcoinUnit == unit) return;
     final from = _bitcoinUnit;
     _bitcoinUnit = unit;
-    if (state.pocket != Pocket.sats) return;
     final separator = _decimalSeparator(_l10n);
     String convert(String text) => convertBitcoinDraft(
       text,
@@ -329,11 +335,17 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
       to: unit,
       decimalSeparator: separator,
     );
-    final nextDigits = convert(state.digits);
-    final nextExact = {
-      for (final entry in state.exact.entries) entry.key: convert(entry.value),
-    };
-    _update(digits: nextDigits, exact: nextExact);
+    Map<MemberId, String> convertShares(Map<MemberId, String> shares) =>
+        shares.map((member, digits) => MapEntry(member, convert(digits)));
+    if (_digitsByPocket[Pocket.sats] case final cached?) {
+      _digitsByPocket[Pocket.sats] = convert(cached);
+    }
+    if (_exactByPocket[Pocket.sats] case final cached?) {
+      _exactByPocket[Pocket.sats] = convertShares(cached);
+    }
+    if (state.pocket == Pocket.sats) {
+      _update(digits: convert(state.digits), exact: convertShares(state.exact));
+    }
   }
 
   KitQuote get equivalent {
@@ -374,6 +386,8 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
     final status = invoiceMessage(parsed.status, _l10n);
     if (parsed.status == Bolt11PasteStatus.valid ||
         parsed.status == Bolt11PasteStatus.expiredPastReceipt) {
+      final switching = state.pocket != Pocket.sats;
+      if (switching) _rememberPocketDraft();
       _update(
         pocket: Pocket.sats,
         digits: formatAmountDraft(
@@ -382,6 +396,7 @@ final class ExpensesCubit extends Cubit<ExpenseDraft> {
           bitcoinUnit: _bitcoinUnit,
           decimalSeparator: _decimalSeparator(_l10n),
         ),
+        exact: switching ? _exactByPocket[Pocket.sats] ?? const {} : null,
         time: CoarseHlc.utcMinute(parsed.timestampUtc!),
         evidence: WireLightningEvidence(
           paymentHash: parsed.paymentHash!,

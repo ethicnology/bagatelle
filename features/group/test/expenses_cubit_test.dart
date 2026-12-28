@@ -205,6 +205,36 @@ void main() {
     expect(cubit.state.weights, split);
   });
 
+  test('exact split drafts keep EUR and satoshi amounts separate', () {
+    final alice = MemberId('m0');
+    final bob = MemberId('m1');
+    cubit.setWeight(MemberId('m2'), 0);
+    cubit.setMode(SplitMode.exactAmounts);
+    cubit.setDigits('100,00');
+    cubit.setExact(alice, '60,00');
+    cubit.setExact(bob, '40,00');
+
+    cubit.togglePocket();
+    expect(cubit.state.pocket, Pocket.sats);
+    expect(cubit.state.exact, isEmpty);
+    cubit.setDigits('1000');
+    cubit.setExact(alice, '800');
+    cubit.setExact(bob, '200');
+
+    cubit.togglePocket();
+    expect(cubit.state.digits, '100,00');
+    expect(cubit.exactAmounts, {
+      alice: BigInt.from(6000),
+      bob: BigInt.from(4000),
+    });
+    cubit.togglePocket();
+    expect(cubit.state.digits, '1000');
+    expect(cubit.exactAmounts, {
+      alice: BigInt.from(800),
+      bob: BigInt.from(200),
+    });
+  });
+
   test('saving does not wait for a five-second historical lookup', () async {
     var lookups = 0;
     historicalQuote = (_, _) async {
