@@ -65,7 +65,7 @@ final class _TricountSheet extends StatefulWidget {
 
 final class _TricountSheetState extends State<_TricountSheet> {
   final _link = TextEditingController();
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   TricountClient? _client;
   TricountCancellation? _fetchCancellation;
   TricountImportCancellation? _createCancellation;
@@ -81,7 +81,6 @@ final class _TricountSheetState extends State<_TricountSheet> {
 
   void _show(_ImportStep step) {
     if (!mounted) return;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _step = step);
   }
 
@@ -353,6 +352,7 @@ final class _TricountSheetState extends State<_TricountSheet> {
                 ),
               Expanded(
                 child: ListView.builder(
+                  key: ValueKey(_step),
                   controller: _scroll,
                   padding: const EdgeInsets.all(16),
                   itemCount: top.length + skipped.length + bottom.length,

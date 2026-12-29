@@ -56,6 +56,14 @@ void main() {
         await _wait(tester, find.text(test.t.tricountPreview));
         expect(find.text(test.t.tricountIncomplete), findsOneWidget);
         expect(find.byType(EditableText), findsNothing);
+        final title = find.text(data.title);
+        expect(
+          tester.getTopLeft(title).dy,
+          greaterThanOrEqualTo(
+            tester.getTopLeft(find.byType(ListView).last).dy,
+          ),
+          reason: 'The preview must start at the top after reading the link.',
+        );
         await _capture(tester, '320-$language-preview');
         await _tap(tester, test.t.tricountChoose);
         expect(find.byType(KitRadioChoice), findsWidgets);
@@ -129,6 +137,7 @@ void main() {
         expect(await test.workspace.currentMember(group), MemberId('m0'));
         await _tap(tester, test.t.inviteFriends);
         await _wait(tester, find.byType(KitQrCode));
+        await tester.pumpAndSettle();
         await _capture(
           tester,
           '10-invite-qr-redacted',
