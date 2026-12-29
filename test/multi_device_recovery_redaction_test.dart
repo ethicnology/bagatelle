@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -13,6 +14,100 @@ final _guest = MemberId('m1');
 final _euros = Pocket.fiat(Currency.eur);
 
 void main() {
+  for (final unavailable in [1, 4]) {
+    test(
+      'publishes and reads with $unavailable of five relays unavailable',
+      () async {
+        final root = await Directory.systemTemp.createTemp('five-relays-');
+        addTearDown(() => root.delete(recursive: true));
+        final upgradeStarted = Completer<void>();
+        final releaseUpgrade = Completer<void>();
+        final serviceUnavailable = await _LoopbackRelay.start(
+          root,
+          refusal: HttpStatus.serviceUnavailable,
+          beforeRefusal: () async {
+            if (!upgradeStarted.isCompleted) upgradeStarted.complete();
+            await releaseUpgrade.future;
+          },
+        );
+        addTearDown(serviceUnavailable.close);
+        SecurityContext.defaultContext.setTrustedCertificates(
+          serviceUnavailable.certificate,
+        );
+        final relays = [
+          serviceUnavailable,
+          for (var i = 1; i < 5; i++)
+            await _LoopbackRelay.listen(
+              serviceUnavailable.context,
+              serviceUnavailable.certificate,
+              refusal: i < unavailable ? HttpStatus.badGateway : null,
+            ),
+        ];
+        for (final relay in relays.skip(1)) {
+          addTearDown(relay.close);
+        }
+        final urls = relays.map((relay) => relay.url).toList();
+        final sender = await _openDevice(root, 'sender', defaultRelays: urls);
+        final receiver = await _openDevice(root, 'receiver');
+        final group = await sender.create(
+          title: 'Five loopback relays',
+          members: [(name: 'Sender', weight: 1), (name: 'Receiver', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        expect(await sender.relays(group), urls);
+        final invite = await sender.inviteLink(group);
+        expect(await receiver.join(invite.toString()), group);
+        expect(await receiver.relays(group), urls);
+
+        final inFlight = sender.synchronize(group);
+        late final SignedLedgerOp expense;
+        try {
+          await upgradeStarted.future.timeout(const Duration(seconds: 4));
+          // Deliberately leave the upgrade unanswered while the user's expense
+          // and projection complete. An immediate 503 alone could mask awaiting
+          // network I/O on the local write path.
+          expense = await _expense(
+            sender,
+            group,
+            'Still editable',
+            _euros,
+            900,
+          ).timeout(const Duration(seconds: 2));
+          final view = await sender
+              .project(group)
+              .timeout(const Duration(seconds: 2));
+          expect(view.expenses.single.rootOpId, expense.opId);
+          expect(serviceUnavailable.refusals, isEmpty);
+        } finally {
+          releaseUpgrade.complete();
+          expect(await inFlight, PublishResult.advertised);
+        }
+
+        expect(await receiver.synchronize(group), PublishResult.advertised);
+        expect(await _label(receiver, group, expense.opId), 'Still editable');
+        expect(
+          (await receiver.project(group)).expenses.single.expense.amount,
+          BigInt.from(900),
+        );
+        expect(
+          serviceUnavailable.refusals,
+          contains(HttpStatus.serviceUnavailable),
+        );
+        expect(
+          relays.take(unavailable).expand((relay) => relay.writes),
+          isEmpty,
+        );
+        expect(
+          relays
+              .skip(unavailable)
+              .where((relay) => relay.writes.any(_manifest)),
+          hasLength(5 - unavailable),
+        );
+      },
+    );
+  }
+
   test('three encrypted workspaces recover over WSS without restoring a '
       'redacted opening', () async {
     final root = await Directory.systemTemp.createTemp('bagatelle-recovery-');
@@ -147,7 +242,11 @@ void main() {
   });
 }
 
-Future<GroupWorkspace> _openDevice(Directory root, String name) async {
+Future<GroupWorkspace> _openDevice(
+  Directory root,
+  String name, {
+  List<Uri> defaultRelays = const [],
+}) async {
   final path = '${root.path}/$name';
   await Directory(path).create();
   // Only the platform keychain is substituted; both databases use their
@@ -176,6 +275,7 @@ Future<GroupWorkspace> _openDevice(Directory root, String name) async {
     historicalQuote: (_, _) async => null,
     spotQuote: (_) async => null,
     inviteBase: Uri.parse('bagatelle://invite'),
+    defaultRelays: defaultRelays,
     syncDebounce: const Duration(hours: 1),
     deferredSyncRetry: const Duration(hours: 1),
   );
@@ -305,10 +405,20 @@ Future<void> _expectCleanRecoveryChunks(
 /// The loopback server implements the NIP-01 frames and filter subset used by
 /// the workspace, and honors NIP-09 event-ID requests from the original author.
 final class _LoopbackRelay {
-  _LoopbackRelay(this._server, this.certificate);
+  _LoopbackRelay(
+    this._server,
+    this.context,
+    this.certificate,
+    this._refusal,
+    this._beforeRefusal,
+  );
 
   final HttpServer _server;
+  final SecurityContext context;
   final String certificate;
+  final int? _refusal;
+  final Future<void> Function()? _beforeRefusal;
+  final refusals = <int>[];
   final writes = <NostrNip01Event>[];
   final reads = <NostrNip01Event>[];
   final events = <String, NostrNip01Event>{};
@@ -318,7 +428,11 @@ final class _LoopbackRelay {
 
   Uri get url => Uri(scheme: 'wss', host: '127.0.0.1', port: _server.port);
 
-  static Future<_LoopbackRelay> start(Directory dir) async {
+  static Future<_LoopbackRelay> start(
+    Directory dir, {
+    int? refusal,
+    Future<void> Function()? beforeRefusal,
+  }) async {
     final cert = '${dir.path}/relay.pem';
     final key = '${dir.path}/relay-key.pem';
     final generated = await Process.run('openssl', [
@@ -347,17 +461,38 @@ final class _LoopbackRelay {
       ..useCertificateChain(cert)
       ..usePrivateKey(key);
     await File(key).delete();
+    return listen(
+      context,
+      cert,
+      refusal: refusal,
+      beforeRefusal: beforeRefusal,
+    );
+  }
+
+  static Future<_LoopbackRelay> listen(
+    SecurityContext context,
+    String cert, {
+    int? refusal,
+    Future<void> Function()? beforeRefusal,
+  }) async {
     final server = await HttpServer.bindSecure(
       InternetAddress.loopbackIPv4,
       0,
       context,
     );
-    final relay = _LoopbackRelay(server, cert);
+    final relay = _LoopbackRelay(server, context, cert, refusal, beforeRefusal);
     server.listen(relay._upgrade);
     return relay;
   }
 
   Future<void> _upgrade(HttpRequest request) async {
+    if (_refusal case final status?) {
+      await _beforeRefusal?.call();
+      request.response.statusCode = status;
+      refusals.add(status);
+      await request.response.close();
+      return;
+    }
     final socket = await WebSocketTransformer.upgrade(request);
     _sockets.add(socket);
     connections++;
