@@ -315,7 +315,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   final _retentionRetryAt = <GroupId, DateTime>{};
   bool _backfilling = false;
   bool _backfillAgain = false;
-  int _backfillOffset = 0;
+  final _backfillCursor = <(GroupId, bool), OpId>{};
   Future<void>? _refreshing;
   bool _refreshAgain = false;
   bool _claimOpen = false;
@@ -474,8 +474,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final wasVisible = _routeVisible;
     _routeVisible = TickerMode.valuesOf(context).enabled;
     _updateForegroundSync();
+    if (!wasVisible && _routeVisible && _data != null) {
+      unawaited(_backfill());
+    }
   }
 
   void _updateForegroundSync() {
@@ -559,7 +563,9 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     _updateForegroundSync();
     if (id != null) _activate(id);
     await _refresh();
-    return mounted && _group == id;
+    final selected = mounted && _group == id;
+    if (selected) unawaited(_backfill());
+    return selected;
   }
 
   Future<void> _refreshShare(GroupId? group) async {
@@ -681,31 +687,51 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       if (!active()) return;
       // Two-pocket expenses can use T0 for savings analytics even though
       // missing rates never make their fiat balances provisional.
-      final pending = {
+      final provisional = {
         for (final expense in projection.provisionalExpenses) expense.opId,
+      };
+      final analytics = {
         for (final line in projection.timeTravelSummary(null))
           if (line.pocket != Pocket.sats &&
               line.t0Rate?.finality != RateFinality.finalized)
             line.opId,
       };
-      final eligible = projection.expenses
-          .where(
-            (row) =>
-                pending.contains(row.effectiveOpId) &&
-                row.expense.pocket != Pocket.sats &&
-                row.t0Rate?.finality != RateFinality.finalized &&
-                !projection.finalizedExpenseRates.containsKey(
-                  row.effectiveOpId,
-                ),
-          )
-          .toList();
+      Iterable<ProjectedExpense> rotate(Set<OpId> pending, bool urgent) sync* {
+        final queue =
+            projection.expenses
+                .where(
+                  (row) =>
+                      pending.contains(row.effectiveOpId) &&
+                      row.expense.pocket != Pocket.sats &&
+                      row.t0Rate?.finality != RateFinality.finalized &&
+                      !projection.finalizedExpenseRates.containsKey(
+                        row.effectiveOpId,
+                      ),
+                )
+                .toList()
+              ..sort((a, b) => a.effectiveOpId.compareTo(b.effectiveOpId));
+        final cursor = _backfillCursor[(id, urgent)];
+        final next = cursor == null
+            ? 0
+            : queue.indexWhere(
+                (row) => row.effectiveOpId.compareTo(cursor) > 0,
+              );
+        final offset = next < 0 ? 0 : next;
+        yield* queue.skip(offset);
+        yield* queue.take(offset);
+      }
+
+      final eligible = [
+        ...rotate(provisional, true),
+        ...rotate(analytics.difference(provisional), false),
+      ];
       if (eligible.isEmpty) return;
       // The pricer's canonical historical cache key is currency and T0 UTC
       // minute. Reuse only that exact period, not a later quote on the same day.
       final quotes = <(Currency, int), RateSnapshot?>{};
       for (var seen = 0; seen < eligible.length && seen < 16; seen++) {
         if (!active()) return;
-        final row = eligible[_backfillOffset % eligible.length];
+        final row = eligible[seen];
         final expense = row.expense;
         final key = (expense.pocket.currency, expense.occurredAtUtcMinute);
         if (!quotes.containsKey(key)) {
@@ -717,9 +743,10 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             timeout: const Duration(seconds: 12),
           );
         }
-        _backfillOffset++;
         final quote = quotes[key];
         if (!active()) return;
+        _backfillCursor[(id, provisional.contains(row.effectiveOpId))] =
+            row.effectiveOpId;
         if (quote?.finality == RateFinality.finalized) {
           final latest = await workspace.project(id);
           if (!active()) return;
@@ -747,7 +774,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       _backfilling = false;
       if (_backfillAgain) {
         _backfillAgain = false;
-        if (active()) unawaited(_backfill());
+        // A different group may now own the visible screen.
+        if (mounted) unawaited(_backfill());
       }
     }
   }
