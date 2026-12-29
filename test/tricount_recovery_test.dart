@@ -21,6 +21,113 @@ const _marker = 'workspace.v1/tricountImportInProgress';
 final _relay = Uri.parse('wss://fixture.invalid');
 
 void main() {
+  for (final operation in ['create', 'join', 'claim', 'import']) {
+    test('$operation does not commit when secret durability fails', () async {
+      final fixture = await _Fixture.create();
+      final opened = await fixture.open();
+      final peer = await (await _Fixture.create()).open();
+      try {
+        Future<GroupId> create(GroupWorkspace workspace) => workspace.create(
+          title: 'Durable fixture',
+          members: [(name: 'Camille', weight: 1), (name: 'Lou', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        GroupId? joining;
+        Uri? invite;
+        if (operation == 'join' || operation == 'claim') {
+          joining = await create(peer.workspace);
+          invite = await peer.workspace.inviteLink(joining);
+          if (operation == 'claim') {
+            await opened.workspace.join(invite.toString());
+          }
+        }
+        fixture.secrets.stageWrites = true;
+        fixture.secrets.failFlush = true;
+        await expectLater(switch (operation) {
+          'create' => create(opened.workspace),
+          'join' => opened.workspace.join(invite.toString()),
+          'claim' => opened.workspace.claim(joining!, MemberId('m1')),
+          _ => _import(opened.workspace),
+        }, throwsA(anything));
+        fixture.secrets.stageWrites = false;
+        fixture.secrets.failFlush = false;
+        fixture.secrets.pending
+            .clear(); // Simulated process loss of acknowledged writes.
+        expect(
+          await opened.ledger.listGroups(),
+          hasLength(operation == 'claim' ? 1 : 0),
+        );
+        if (operation == 'claim') {
+          expect(await opened.ledger.readOps(joining!), hasLength(1));
+        }
+      } finally {
+        await peer.close();
+        await opened.close();
+      }
+    });
+  }
+
+  test(
+    'a committed group with a missing secret keeps its recovery marker',
+    () async {
+      final fixture = await _Fixture.create();
+      final opened = await fixture.open();
+      fixture.secrets.blockCleanup = true;
+      await _import(opened.workspace);
+      final id = (await opened.ledger.listGroups()).single.groupId;
+      fixture.secrets.blockCleanup = false;
+      await fixture.secrets.delete('group.v1/${id.toHex()}');
+      await opened.close();
+      final reopened = await fixture.open();
+      try {
+        expect(await reopened.workspace.listGroups(), hasLength(1));
+        expect(fixture.secrets.values.containsKey(_marker), isTrue);
+        await expectLater(
+          _import(reopened.workspace),
+          throwsA(isA<TricountImportException>()),
+        );
+      } finally {
+        await reopened.close();
+      }
+    },
+  );
+
+  test(
+    'an import waits for its workspace reader to finish reconciliation',
+    () async {
+      final fixture = await _Fixture.create();
+      final opened = await fixture.open();
+      try {
+        await opened.workspace.listGroups();
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        fixture.secrets.beforeMarkerRead = () async {
+          if (entered.isCompleted) return;
+          entered.complete();
+          await release.future;
+        };
+        final listing = opened.workspace.listGroups();
+        await entered.future;
+        final importing = _import(opened.workspace);
+        final timer = Timer(
+          const Duration(milliseconds: 750),
+          release.complete,
+        );
+        try {
+          await importing;
+          await listing;
+          expect(await opened.workspace.listGroups(), hasLength(1));
+        } finally {
+          timer.cancel();
+          if (!release.isCompleted) release.complete();
+          await listing;
+        }
+      } finally {
+        await opened.close();
+      }
+    },
+  );
   for (final afterCommit in [false, true]) {
     test(
       'killed importing process is reconciled only after lease release (committed=$afterCommit)',
@@ -745,6 +852,10 @@ final class _Opened {
 
 final class _FixtureSecrets extends SecretsStore {
   final values = <String, Uint8List>{};
+  final pending = <String, Uint8List>{};
+  bool stageWrites = false;
+  bool failFlush = false;
+  Future<void> Function()? beforeMarkerRead;
   int markerReads = 0;
   Future<void> Function()? afterMarkerWrite;
   int? failAfter;
@@ -753,13 +864,16 @@ final class _FixtureSecrets extends SecretsStore {
   bool get isPersistent => true;
   @override
   Future<Uint8List?> read(String key) async {
-    if (key == _marker) markerReads++;
-    return values[key]?.sublist(0);
+    if (key == _marker) {
+      markerReads++;
+      await beforeMarkerRead?.call();
+    }
+    return (pending[key] ?? values[key])?.sublist(0);
   }
 
   @override
   Future<void> write(String key, Uint8List value) async {
-    values[key] = value.sublist(0);
+    (stageWrites ? pending : values)[key] = value.sublist(0);
     if (key == _marker) await afterMarkerWrite?.call();
     if (failAfter case final n?) {
       failAfter = n - 1;
@@ -769,7 +883,7 @@ final class _FixtureSecrets extends SecretsStore {
 
   @override
   Future<bool> writeIfAbsent(String key, Uint8List value) async {
-    if (values.containsKey(key)) return false;
+    if (values.containsKey(key) || pending.containsKey(key)) return false;
     await write(key, value);
     return true;
   }
@@ -777,8 +891,16 @@ final class _FixtureSecrets extends SecretsStore {
   @override
   Future<void> delete(String key) async {
     if (blockCleanup) throw StateError('Synthetic interruption during cleanup');
+    pending.remove(key);
     final value = values.remove(key);
     value?.fillRange(0, value.length, 0);
+  }
+
+  @override
+  Future<void> flush() async {
+    if (failFlush) throw StateError('Synthetic durability failure');
+    values.addAll(pending);
+    pending.clear();
   }
 
   @override

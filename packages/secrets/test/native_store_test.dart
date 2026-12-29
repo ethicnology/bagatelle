@@ -13,7 +13,7 @@ void main() {
 
   test('native backend roundtrips through MockFlutterSecureStorage', () async {
     FlutterSecureStorage.setMockInitialValues({});
-    const store = NativeSecretsStore();
+    final store = NativeSecretsStore();
     expect(store.isPersistent, isTrue);
     expect(store.durability, DurabilityState.savedLocally);
     expect(await store.read('fake'), isNull);
@@ -21,10 +21,7 @@ void main() {
     expect(await store.writeIfAbsent('fake', sample), isTrue);
     expect(await store.writeIfAbsent('fake', Uint8List(1)), isFalse);
     // Backend roundtrips must not depend on the host's real Linux keyring.
-    expect(
-      await const NativeSecretsStore().read('fake'),
-      orderedEquals(sample),
-    );
+    expect(await NativeSecretsStore().read('fake'), orderedEquals(sample));
     await store.write('fake', Uint8List(2));
     expect(await store.read('fake'), orderedEquals([0, 0]));
     await store.delete('fake');
