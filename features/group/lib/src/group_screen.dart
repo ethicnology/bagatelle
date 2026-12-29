@@ -335,6 +335,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   int _repaymentForms = 0;
   late final StreamSubscription<PendingRepayment> _repaymentUpdates;
   bool _backgrounding = false;
+  bool _routeVisible = false;
+  bool _foregroundReady = false;
   final _pendingVoidedExpenses = <OpId>{};
   Timer? _pendingVoidTimer;
   (GroupId, OpId)? _pendingVoidTarget;
@@ -344,6 +346,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _backgrounding = _isHidden(WidgetsBinding.instance.lifecycleState);
     _repaymentUpdates = workspace.pendingRepayment.changes.listen((draft) {
       if (!mounted) return;
       setState(() {});
@@ -379,21 +382,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
 
   Future<void> _runMaintenance() async {
     final id = _group;
-    if (id == null || widget.readOnly) return;
+    if (id == null || widget.readOnly || _backgrounding || !_routeVisible) {
+      return;
+    }
     unawaited(_backfill());
     if (!workspace.demo) {
-      try {
-        if ((await workspace.relays(id)).isNotEmpty) {
-          unawaited(
-            workspace
-                .synchronize(id)
-                .catchError((Object _) => PublishResult.deferred),
-          );
-          unawaited(_refreshRetention(id));
-        }
-      } on Object {
-        // Relay maintenance is best-effort; local data remains intact.
-      }
+      unawaited(_refreshRetention(id));
     }
   }
 
@@ -448,6 +442,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     unawaited(_refreshShare(_group));
     await _refresh();
     if (!mounted || widget.readOnly) return;
+    _foregroundReady = true;
+    _updateForegroundSync();
     if (_data case final data?) {
       _activate(data.local.groupId);
       final restoringRequest =
@@ -462,6 +458,20 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
         });
       }
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _routeVisible = TickerMode.of(context);
+    _updateForegroundSync();
+  }
+
+  void _updateForegroundSync() {
+    if (widget.readOnly) return;
+    workspace.setForegroundSyncGroup(
+      _foregroundReady && _routeVisible && !_backgrounding ? _group : null,
+    );
   }
 
   @override
@@ -535,6 +545,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     });
     _shareStatus.value = (id, GroupShareState.unknown);
     unawaited(_refreshShare(id));
+    _updateForegroundSync();
     if (id != null) _activate(id);
     await _refresh();
     return mounted && _group == id;
@@ -710,12 +721,15 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _isHidden(AppLifecycleState? state) =>
+      state == AppLifecycleState.hidden ||
+      state == AppLifecycleState.paused ||
+      state == AppLifecycleState.detached;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _backgrounding =
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached;
+    _backgrounding = _isHidden(state);
+    _updateForegroundSync();
     if (_backgrounding && !widget.readOnly) {
       // Losing focus is not backgrounding: system overlays can be dismissed
       // while the user is still within the repayment undo window.
@@ -727,7 +741,10 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_repaymentUpdates.cancel());
-    if (!widget.readOnly) unawaited(workspace.pendingRepayment.flush());
+    if (!widget.readOnly) {
+      workspace.setForegroundSyncGroup(null);
+      unawaited(workspace.pendingRepayment.flush());
+    }
     _maintenance?.cancel();
     _toast?.cancel();
     _flushPendingVoid();

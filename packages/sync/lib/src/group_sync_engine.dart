@@ -60,7 +60,7 @@ final class GroupSyncEngine {
     required SecretsStore secretsStore,
     required Iterable<RelayConnection> relays,
     this.maxJitterSec = 30,
-    this.minPollInterval = const Duration(seconds: 15),
+    this.minPollInterval = defaultPollInterval,
     int Function()? nowSec,
     int Function(int)? randomBelow,
   }) : _secrets = secretsStore,
@@ -80,6 +80,7 @@ final class GroupSyncEngine {
   }
 
   final GroupId groupId;
+  static const defaultPollInterval = Duration(seconds: 15);
   final SyncLedger ledger;
   final SyncStore store;
   final int maxJitterSec;
@@ -104,6 +105,9 @@ final class GroupSyncEngine {
   final _relayRetryAt = <RelayConnection, int>{};
 
   Future<PublishResult> syncOnce() => synchronize();
+
+  Duration get ordinaryPollDelay =>
+      Duration(seconds: max(0, (_nextPollAt ?? 0) - _now()));
 
   /// Manual refresh skips ordinary polling cadence, not relay backoff.
   Future<PublishResult> synchronize({bool force = false}) {
@@ -759,10 +763,7 @@ final class GroupSyncEngine {
             ? await _readLegacyBatch(reusable, index)
             : reusable.batches[index];
         addBatch(
-          [
-            for (final id in batch.ids)
-              ?remaining.remove(id),
-          ],
+          [for (final id in batch.ids) ?remaining.remove(id)],
           old: batch,
           index: index,
         );

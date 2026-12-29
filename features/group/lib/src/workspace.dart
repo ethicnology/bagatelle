@@ -39,6 +39,7 @@ final class GroupWorkspace {
     this.defaultRelays = const [],
     this.syncDebounce = const Duration(milliseconds: 500),
     this.deferredSyncRetry = const Duration(seconds: 15),
+    this.openRelay = RelayConnection.new,
     this.synchronizeGroup,
   }) : clock = clock ?? DateTime.now {
     _shareChanges = syncStore.shareChanges.listen((group) {
@@ -59,9 +60,14 @@ final class GroupWorkspace {
   final List<Uri> defaultRelays;
   final Duration syncDebounce;
   final Duration deferredSyncRetry;
+  final RelayConnection Function(Uri) openRelay;
   final Future<PublishResult> Function(GroupId group, {bool force})?
   synchronizeGroup;
   final _syncTimers = <GroupId, Timer>{};
+  Timer? _foregroundPoll;
+  bool _foregroundManaged = false;
+  GroupId? _foregroundGroup;
+  int _foregroundRevision = 0;
   final _writeGen = <GroupId, int>{};
   final _syncedGen = <GroupId, int>{};
   final _activeTimes = <GroupId, int>{};
@@ -341,19 +347,59 @@ final class GroupWorkspace {
   }
 
   void _ensureSyncTimer(GroupId group, Duration delay) {
-    if (_closing || demo) return;
+    if (!_canAutoSync(group)) return;
     _syncTimers[group] ??= Timer(delay, () async {
       _syncTimers.remove(group);
       try {
-        if ((await relays(group)).isEmpty || _closing) return;
+        if ((await relays(group)).isEmpty || !_canAutoSync(group)) return;
         if ((_syncedGen[group] ?? 0) < (_writeGen[group] ?? 0) &&
             !_syncing.containsKey(group)) {
-          await synchronize(group);
+          await _synchronize(group, automatic: true);
         }
       } on Object {
         // Local changes remain durable; the next open/write can retry.
       }
     });
+  }
+
+  bool _canAutoSync(GroupId group) =>
+      !_closing && !demo && (!_foregroundManaged || _foregroundGroup == group);
+
+  /// Follow the visible group. Null pauses new automatic requests; any poll
+  /// already on the wire is allowed to finish.
+  void setForegroundSyncGroup(GroupId? group) {
+    if (_closing || demo || (_foregroundManaged && _foregroundGroup == group)) {
+      return;
+    }
+    _foregroundManaged = true;
+    _foregroundGroup = group;
+    final revision = ++_foregroundRevision;
+    _foregroundPoll?.cancel();
+    _foregroundPoll = null;
+    for (final id in _syncTimers.keys.toList()) {
+      if (id != group) _syncTimers.remove(id)?.cancel();
+    }
+    if (group != null) unawaited(_pollForeground(group, revision));
+  }
+
+  Future<void> _pollForeground(GroupId group, int revision) async {
+    bool active() => !_closing && _foregroundRevision == revision;
+    if (!active()) return;
+    try {
+      if ((await relays(group)).isNotEmpty && active()) {
+        await _synchronize(group, automatic: true);
+      }
+    } on Object {
+      // Retry on cadence. The engine owns per-relay backoff and coalescing.
+    } finally {
+      if (active()) {
+        final delay = _channels[group]?.$1.ordinaryPollDelay ?? Duration.zero;
+        _foregroundPoll = Timer(
+          delay > Duration.zero ? delay : GroupSyncEngine.defaultPollInterval,
+          () => unawaited(_pollForeground(group, revision)),
+        );
+      }
+    }
   }
 
   Future<GroupProjection> project(GroupId group) async =>
@@ -1294,9 +1340,7 @@ final class GroupWorkspace {
     final secret = await keys.loadGroupSecret(group);
     if (secret == null) throw StateError('Missing group capability');
     try {
-      final connections = (await relays(group))
-          .map(RelayConnection.new)
-          .toList();
+      final connections = (await relays(group)).map(openRelay).toList();
       final engine = GroupSyncEngine(
         groupId: group,
         groupSecret32: secret,
@@ -1304,6 +1348,7 @@ final class GroupWorkspace {
         store: syncStore,
         secretsStore: secrets,
         relays: connections,
+        nowSec: () => clock().millisecondsSinceEpoch ~/ 1000,
       );
       _channels[group] = (engine, connections);
       return engine;
@@ -1312,8 +1357,18 @@ final class GroupWorkspace {
     }
   }
 
-  Future<PublishResult> synchronize(GroupId group, {bool force = false}) {
+  Future<PublishResult> synchronize(GroupId group, {bool force = false}) =>
+      _synchronize(group, force: force);
+
+  Future<PublishResult> _synchronize(
+    GroupId group, {
+    bool force = false,
+    bool automatic = false,
+  }) {
     if (_closing) return Future.error(StateError('Closed group workspace'));
+    if (automatic && !_canAutoSync(group)) {
+      return Future.value(PublishResult.deferred);
+    }
     return _syncing.putIfAbsent(group, () async {
       int? startedGen;
       PublishResult? result;
@@ -1328,6 +1383,7 @@ final class GroupWorkspace {
         // Serialize engine setup, not the relay I/O. An offline sync must not
         // keep local projection and claim writes behind it.
         final engine = await _serial(() => _engine(group));
+        if (automatic && !_canAutoSync(group)) return PublishResult.deferred;
         startedGen = _writeGen[group] ?? 0;
         result = await engine.synchronize(force: force);
         return result;
@@ -1519,6 +1575,7 @@ final class GroupWorkspace {
   Future<void> dispose() async {
     await pendingRepayment._finishBeforeClose();
     _closing = true;
+    _foregroundPoll?.cancel();
     await _shareChanges.cancel();
     for (final timer in _syncTimers.values) {
       timer.cancel();

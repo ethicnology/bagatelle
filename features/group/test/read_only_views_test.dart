@@ -25,6 +25,8 @@ final class _Trip {
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
     GroupLedgerStore? ledger,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
+    RelayConnection Function(Uri) openRelay = RelayConnection.new,
+    DateTime Function()? clock,
     SecretsStore? store,
     bool temporary = false,
   }) : secrets = store ?? InMemorySecretsStore() {
@@ -33,11 +35,12 @@ final class _Trip {
       secrets: secrets,
       keys: BagatelleKeyManager(secrets),
       syncStore: SyncStore.memory(),
-      clock: () => DateTime.utc(2026, 6, 13, 12),
+      clock: clock ?? () => DateTime.utc(2026, 6, 13, 12),
       historicalQuote: (_, _) async => null,
       spotQuote: (_) async =>
           demoRate(Currency.eur, DateTime.utc(2026, 6, 13, 12), spot: true),
       inviteBase: Uri.https('example.invalid'),
+      openRelay: openRelay,
       synchronizeGroup: synchronizeGroup,
       temporary: temporary,
     );
@@ -462,6 +465,131 @@ Finder _section(KitTab tab) => find.byKey(
 );
 
 void main() {
+  testWidgets('foreground polling pauses, resumes once and joins manual sync', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    final calls = <(GroupId, bool)>[];
+    Completer<PublishResult>? gate;
+    final (trip, other) = (await tester.runAsync(() async {
+      final trip = _Trip(
+        synchronizeGroup: (group, {bool force = false}) async {
+          calls.add((group, force));
+          return gate?.future ?? PublishResult.unchanged;
+        },
+      );
+      await trip.create();
+      final other = await trip.workspace.create(
+        title: 'Non-visible group',
+        members: [(name: 'Camille', weight: 1)],
+        currency: Currency.eur,
+        policy: AccountingPolicy.twoPocketFiatPreserved,
+      );
+      final relay = Uri.parse('wss://127.0.0.1:1');
+      await trip.workspace.configureRelays(trip.group, [relay]);
+      await trip.workspace.configureRelays(other, [relay]);
+      return (trip, other);
+    }))!;
+    try {
+      await _mount(tester, trip);
+      expect(calls, [(trip.group, false)], reason: 'Pull immediately on open');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      await _drive(tester, trip.workspace.activate(other));
+      await _drive(tester, trip.workspace.activate(trip.group));
+      await tester.pump(const Duration(seconds: 50));
+      expect(calls, [
+        (trip.group, false),
+      ], reason: 'No automatic pull while hidden');
+
+      gate = Completer<PublishResult>();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(calls, [(trip.group, false), (trip.group, false)]);
+      final manual = trip.workspace.synchronize(trip.group, force: true);
+      await tester.pump(const Duration(seconds: 18));
+      expect(
+        calls,
+        hasLength(2),
+        reason: 'Manual sync joins the in-flight poll',
+      );
+      gate!.complete(PublishResult.unchanged);
+      gate = null;
+      expect(await _drive(tester, manual), PublishResult.unchanged);
+      await tester.pump(const Duration(seconds: 16));
+      expect(
+        calls,
+        List.filled(3, (trip.group, false)),
+        reason: 'One polling timer',
+      );
+    } finally {
+      gate?.complete(PublishResult.unchanged);
+      await _tearDownTrip(tester, trip);
+    }
+  });
+
+  testWidgets('an open group receives a relay publication within 20 seconds', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(390, 844));
+    final clock = tester.binding.clock;
+    final relay = TestRelay('foreground-poll');
+    _Trip trip() => _Trip(openRelay: (_) => relay.connect(), clock: clock.now);
+    final (sender, receiver) = (await tester.runAsync(() async {
+      final sender = trip();
+      await sender.create();
+      final receiver = trip();
+      receiver.group = await receiver.workspace.join(
+        (await sender.workspace.inviteLink(sender.group)).fragment,
+      );
+      await receiver.workspace.claim(receiver.group, MemberId('m1'));
+      await receiver.workspace.configureRelays(receiver.group, [relay.uri]);
+      return (sender, receiver);
+    }))!;
+    try {
+      await _mount(tester, receiver);
+      for (var i = 0; i < 120 && relay.queries.isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 8)),
+        );
+      }
+      expect(relay.queries, isNotEmpty, reason: 'Opening schedules a pull');
+
+      const title = 'Automatically received expense';
+      await tester.runAsync(() async {
+        await sender.expense(title, 1234, _fiat);
+        await sender.workspace.configureRelays(sender.group, [relay.uri]);
+      });
+      expect(
+        await _drive(tester, sender.workspace.synchronize(sender.group)),
+        PublishResult.advertised,
+      );
+      final started = clock.now();
+      for (var i = 0; i < 55 && find.text(title).evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(seconds: 1));
+        for (var j = 0; j < 5; j++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 6)),
+          );
+          await tester.pump();
+        }
+      }
+      final observed = clock.now().difference(started);
+      expect(find.text(title), findsOneWidget);
+      debugPrint('Test relay: publication to visible expense in $observed');
+      expect(observed, lessThanOrEqualTo(const Duration(seconds: 20)));
+    } finally {
+      await _tearDownTrip(tester, receiver);
+      await _drive(tester, sender.close());
+    }
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await (FontLoader('packages/kit/GolosText')
