@@ -347,6 +347,30 @@ void main() {
     },
   );
 
+  test(
+    'a provider echo of the link token is removed without dropping amounts',
+    () async {
+      final transport = FakeHttp((request) {
+        if (request.method == 'POST') return response(session());
+        return response(
+          envelope({
+            ...registry(rows: [entry(title: 'Copied $shareToken')]),
+            'title': 'Trip $shareToken',
+            'memberships': [member(10, 'Alice $shareToken'), member(11, 'Bob')],
+          }),
+        );
+      });
+      final client = TricountClient(httpClient: transport);
+      addTearDown(client.close);
+      final result = await client.fetch(shareLink);
+      expect(result.title, 'Trip');
+      expect(result.members['10']!.name, 'Alice');
+      expect(result.rows.single.title, 'Copied');
+      expect(result.rows.single.amount, BigInt.from(1000));
+      expect(result.rows.single.labelAdjusted, isTrue);
+    },
+  );
+
   test('cancellation before and during key generation sends nothing', () async {
     final transport = FakeHttp((_) => throw StateError(unsafeText));
     final client = TricountClient(httpClient: transport);
