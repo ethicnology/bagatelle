@@ -6,6 +6,8 @@ import 'package:primitives/primitives.dart';
 
 import 'commitment_manager.dart';
 import 'group_projector.dart';
+import 'journal_verifier.dart'
+    if (dart.library.io) 'journal_verifier_native.dart';
 import 'ledger_op.dart';
 import 'native_ledger_stub.dart'
     if (dart.library.io) 'native_ledger_io.dart'
@@ -339,25 +341,31 @@ final class LedgerRepository implements GroupLedgerStore {
           ],
         )
         .get();
+    final missing = <JournalCore>[];
+    final retained = <OpId, SignedLedgerOp>{};
+    for (final row in rows) {
+      final id = OpId.fromHex(row.read<String>('op_id'));
+      final core = row.read<Uint8List>('unsigned_core');
+      final signature = encodeLowerHex(row.read<Uint8List>('signature'));
+      final cached = _verified[id];
+      // IDs commit to the core, not the signature. Reuse only exact matches.
+      if (cached != null &&
+          cached.signatureHex == signature &&
+          _sameCore(cached.unsignedCoreBytes, core)) {
+        retained[id] = cached;
+      } else {
+        missing.add((id, core, signature));
+      }
+    }
+    if (missing.isNotEmpty) {
+      for (final op in await verifyJournalBatch(missing)) {
+        retained[op.opId] = op;
+      }
+    }
     return List.unmodifiable(
       rows.map((row) {
         final id = OpId.fromHex(row.read<String>('op_id'));
-        final core = row.read<Uint8List>('unsigned_core');
-        final signature = encodeLowerHex(row.read<Uint8List>('signature'));
-        final cached = _verified[id];
-        // IDs commit to the core, not the signature. Compare both stored
-        // byte strings before reusing an operation; never trust the row ID
-        // alone. Openings and masks are always read from the current row.
-        final op =
-            cached != null &&
-                cached.signatureHex == signature &&
-                _sameCore(cached.unsignedCoreBytes, core)
-            ? cached
-            : LedgerOpCodec.decode(
-                core,
-                declaredOpId: id,
-                signatureHex: signature,
-              );
+        final op = retained[id]!;
         if (op.groupId != groupId) {
           throw const FormatException('Invalid stored ledger group');
         }

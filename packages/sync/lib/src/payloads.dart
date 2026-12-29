@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 
+import 'backup_worker_inline.dart'
+    if (dart.library.io) 'backup_worker_native.dart';
 import 'envelope.dart';
 
 typedef JsonObject = Map<String, Object?>;
@@ -147,10 +149,44 @@ abstract final class LedgerWireCodec {
     required int opIdsCount,
     Map<OpId, SignedLedgerOp> knownOps = const {},
   }) {
+    final data = _chunkRows(body, opIdsCount);
+    return _verifyChunk(data, groupId, knownOps);
+  }
+
+  /// Verify the received batch off the native UI isolate, passing only cache
+  /// candidates for this chunk rather than copying the group's whole journal.
+  static Future<List<LedgerOpEntry>> decodeChunkAsync(
+    Uint8List body, {
+    required GroupId groupId,
+    required int opIdsCount,
+    Map<OpId, SignedLedgerOp> knownOps = const {},
+  }) {
+    final data = _chunkRows(body, opIdsCount);
+    final candidates = <OpId, SignedLedgerOp>{};
+    if (knownOps.isNotEmpty) {
+      for (final row in data) {
+        if (row case [final String hex, ...]) {
+          final id = OpId.fromHex(hex);
+          if (knownOps[id] case final known?) candidates[id] = known;
+        }
+      }
+    }
+    return runBackupDecode(() => _verifyChunk(data, groupId, candidates));
+  }
+
+  static List<Object?> _chunkRows(Uint8List body, int opIdsCount) {
     final data = decodeJson(body);
     if (data is! List<Object?> || data.length != opIdsCount) {
       throw const FormatException('Chunk count mismatch');
     }
+    return data;
+  }
+
+  static List<LedgerOpEntry> _verifyChunk(
+    List<Object?> data,
+    GroupId groupId,
+    Map<OpId, SignedLedgerOp> knownOps,
+  ) {
     final entries = data
         .map((item) => decodeEntry(item, groupId, knownOps: knownOps))
         .toList();

@@ -452,7 +452,7 @@ final class GroupSyncEngine {
             dTag: ref.chunkDTag,
             expectedChunkHashHex: ref.fullEnvelopeSha256Hex,
           );
-          chunk = LedgerWireCodec.decodeChunk(
+          chunk = await LedgerWireCodec.decodeChunkAsync(
             opened.body,
             groupId: groupId,
             opIdsCount: ref.opIdsCount,
