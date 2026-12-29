@@ -25,6 +25,7 @@ final class _Trip {
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
     GroupLedgerStore? ledger,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
+    Future<PublishResult> Function(GroupId)? publishGroup,
     RelayConnection Function(Uri) openRelay = RelayConnection.new,
     DateTime Function()? clock,
     SecretsStore? store,
@@ -42,6 +43,7 @@ final class _Trip {
       inviteBase: Uri.https('example.invalid'),
       openRelay: openRelay,
       synchronizeGroup: synchronizeGroup,
+      publishGroup: publishGroup,
       temporary: temporary,
     );
   }
@@ -316,6 +318,7 @@ final class _DelayedRelayRead extends _DurableFixtureSecrets {
 Future<void> _mount(
   WidgetTester tester,
   _Trip trip, {
+  GroupId? initialGroup,
   double scale = 1,
   String locale = 'fr',
   bool reduceMotion = true,
@@ -340,7 +343,7 @@ Future<void> _mount(
       ),
       home: GroupScreen(
         workspace: trip.workspace,
-        initialGroup: trip.group,
+        initialGroup: initialGroup ?? trip.group,
         io: io,
       ),
     ),
@@ -465,6 +468,88 @@ Finder _section(KitTab tab) => find.byKey(
 );
 
 void main() {
+  testWidgets(
+    'hiding pushes dirty A once and resuming B recovers later writes',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      final aRelay = TestRelay('background-publish-a');
+      final bRelay = TestRelay('background-publish-b');
+      final (trip, b) = (await tester.runAsync(() async {
+        final trip = _Trip(
+          clock: tester.binding.clock.now,
+          openRelay: (uri) => (uri == aRelay.uri ? aRelay : bRelay).connect(),
+        );
+        await trip.create();
+        await trip.workspace.configureRelays(trip.group, [aRelay.uri]);
+        await trip.workspace.synchronize(trip.group);
+        final b = await trip.workspace.create(
+          title: 'Visible trip B',
+          members: [(name: 'Camille', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        await trip.workspace.configureRelays(b, [bRelay.uri]);
+        await trip.workspace.synchronize(b);
+        return (trip, b);
+      }))!;
+      int manifests() => aRelay.accepted
+          .where((event) => event.tag('d') == manifestDTag)
+          .length;
+      Future<void> settleSharing() async {
+        for (var i = 0; i < 35; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        if (await _drive(tester, trip.workspace.shareState(trip.group)) ==
+            GroupShareState.noUnsharedLocalWrites) {
+          return;
+        }
+        }
+        expect(
+          await _drive(tester, trip.workspace.shareState(trip.group)),
+          GroupShareState.noUnsharedLocalWrites,
+        );
+      }
+
+      try {
+        await _mount(tester, trip, initialGroup: b);
+        await tester.pump(const Duration(seconds: 3));
+        final before = manifests();
+        aRelay.queries.clear();
+        final discoveryB = bRelay.queries.length;
+        await _drive(tester, trip.expense('Before hiding', 500, _fiat));
+        expect(manifests(), before);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await settleSharing();
+        expect(manifests(), before + 1);
+        await _drive(tester, trip.expense('While hidden', 700, _fiat));
+        await tester.pump(const Duration(seconds: 40));
+        expect(manifests(), before + 1);
+        expect(bRelay.queries.length, discoveryB);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settleSharing();
+        expect(manifests(), before + 2);
+        expect(
+          aRelay.queries.where((query) => query['limit'] == 1024),
+          isEmpty,
+        );
+        expect(
+          find.bySemanticsLabel('Groupe Visible trip B. Changer de groupe'),
+          findsOneWidget,
+        );
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   testWidgets('foreground polling pauses, resumes once and joins manual sync', (
     tester,
   ) async {
@@ -479,6 +564,7 @@ void main() {
     Completer<PublishResult>? gate;
     final (trip, other) = (await tester.runAsync(() async {
       final trip = _Trip(
+        publishGroup: (_) async => PublishResult.unchanged,
         synchronizeGroup: (group, {bool force = false}) async {
           calls.add((group, force));
           return gate?.future ?? PublishResult.unchanged;
