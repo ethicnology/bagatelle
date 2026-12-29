@@ -33,6 +33,7 @@ Future<TricountPreview> parseTricountRegistryWithPolicy(
         bytes,
         false,
         transactionFormatsConfirmed,
+        null,
       ), operation.abort.future),
     );
     operation.check();
@@ -50,13 +51,17 @@ Future<TricountPreview> parseTricountRegistryWithPolicy(
 Never _badRegistry() =>
     throw const TricountException(TricountFailure.unreadableFormat);
 
-TricountPreview _parse((List<int>, bool, bool) input) {
+TricountPreview _parse((List<int>, bool, bool, String?) input) {
   try {
-    final (bytes, wrapped, confirmed) = input;
+    final (bytes, wrapped, confirmed, token) = input;
     final document = decodeTricountObject(bytes);
-    if (!wrapped) return _registry(document, confirmed);
+    if (!wrapped) return _registry(document, confirmed, null);
     return switch (document['Response']) {
-      [{'Registry': final JsonMap registry}] => _registry(registry, confirmed),
+      [{'Registry': final JsonMap registry}] => _registry(
+        registry,
+        confirmed,
+        token,
+      ),
       _ => _badRegistry(),
     };
   } on TricountException {
@@ -71,9 +76,13 @@ final _fiatCodes = {
     if (currency != Currency.sats) currency.code: currency,
 };
 
-TricountPreview _registry(JsonMap document, bool confirmed) {
+TricountPreview _registry(JsonMap document, bool confirmed, String? token) {
   final code = _text(document['currency'], limit: 16);
-  final (title, titleAdjusted) = _displayText(document['title'], 'Tricount');
+  final (title, titleAdjusted) = _displayText(
+    document['title'],
+    'Tricount',
+    token,
+  );
   final registry = _identity(document);
   final memberships = document['memberships'];
   final entries = document['all_registry_entry'];
@@ -98,10 +107,14 @@ TricountPreview _registry(JsonMap document, bool confirmed) {
   for (final raw in memberships) {
     final member = _unwrap(raw, 'RegistryMembershipNonUser');
     final identity = _identity(member);
-    final (name, adjusted) = _displayText(switch (member?['alias']) {
-      {'display_name': final Object? name} => name,
-      _ => null,
-    }, '—');
+    final (name, adjusted) = _displayText(
+      switch (member?['alias']) {
+        {'display_name': final Object? name} => name,
+        _ => null,
+      },
+      '—',
+      token,
+    );
     final status = _text(member?['status'], limit: 32);
     if (identity == null ||
         status == null ||
@@ -135,7 +148,7 @@ TricountPreview _registry(JsonMap document, bool confirmed) {
   final balances = {for (final id in members.keys) id: BigInt.zero};
   for (final (index, raw) in rawRows.indexed) {
     final identity = _identity(raw);
-    final (title, adjusted) = _displayText(raw?['description'], '');
+    final (title, adjusted) = _displayText(raw?['description'], '', token);
     final date = _date(_text(raw?['date'], limit: 64));
     try {
       if (raw == null || identity == null) {
@@ -160,6 +173,7 @@ TricountPreview _registry(JsonMap document, bool confirmed) {
         date,
         currency,
         memberUuids,
+        token,
       );
       rows.add(row);
       final income = row.kind == TricountRowKind.income;
@@ -201,6 +215,7 @@ TricountRow _row(
   TricountDate date,
   Currency currency,
   Map<String, String> members,
+  String? token,
 ) {
   if (_text(row['type'], limit: 32) == null ||
       _text(row['category'], limit: 64) == null) {
@@ -244,7 +259,7 @@ TricountRow _row(
     labelAdjusted:
         labelAdjusted ||
         (row['category_custom'] != null &&
-            _displayText(row['category_custom'], '').$2),
+            _displayText(row['category_custom'], '', token).$2),
     kind: kind,
     category: _category(row['category']),
     date: date,
@@ -365,11 +380,13 @@ bool _unsafeRune(int rune) =>
     (rune >= 0x202a && rune <= 0x202e) ||
     (rune >= 0x2066 && rune <= 0x2069);
 
-(String, bool) _displayText(Object? value, String fallback) {
+(String, bool) _displayText(Object? value, String fallback, String? token) {
   if (value is! String) return (fallback, true);
   final safe = StringBuffer();
   var bytes = 0;
-  for (final rune in value.runes) {
+  // A provider echo of the access capability is not a publishable label.
+  final source = token == null ? value : value.replaceAll(token, '');
+  for (final rune in source.runes) {
     if (_unsafeRune(rune)) continue;
     final width = rune <= 0x7f
         ? 1
@@ -382,7 +399,8 @@ bool _unsafeRune(int rune) =>
     bytes += width;
     safe.writeCharCode(rune);
   }
-  final text = safe.toString().trim();
+  final cleaned = safe.toString();
+  final text = (token == null ? cleaned : cleaned.replaceAll(token, '')).trim();
   final result = text.isEmpty ? fallback : text;
   return (result, result != value);
 }
