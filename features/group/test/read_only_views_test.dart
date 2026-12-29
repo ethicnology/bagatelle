@@ -518,7 +518,7 @@ void main() {
         hasLength(2),
         reason: 'Manual sync joins the in-flight poll',
       );
-      gate!.complete(PublishResult.unchanged);
+      gate.complete(PublishResult.unchanged);
       gate = null;
       expect(await _drive(tester, manual), PublishResult.unchanged);
       await tester.pump(const Duration(seconds: 16));

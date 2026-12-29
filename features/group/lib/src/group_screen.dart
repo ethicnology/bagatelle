@@ -463,7 +463,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _routeVisible = TickerMode.of(context);
+    _routeVisible = TickerMode.valuesOf(context).enabled;
     _updateForegroundSync();
   }
 
