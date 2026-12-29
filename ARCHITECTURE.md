@@ -75,6 +75,10 @@ Sync publishes immutable, encrypted chunks before advertising them in the device
 
 The device can still show writes as not yet shared after a relay accepts their data if the acknowledgment was lost or its local persistence failed. Share status does not establish peer receipt.
 
+New persistent groups start with five relays (`nos.lol`, `relay.primal.net`, `offchain.pub`, `relay.nostr.net`, and `nostr.data.haus`). Invites carry the saved group list; opening a group or rejoining it does not replace that list with the defaults. Temporary, demo, and explicit in-memory sessions do not get defaults. The configurable maximum remains eight. More relay URLs lengthen the invite; an invite too large for the QR renderer remains shareable as a link.
+
+Chunk reads request one author and chunk address at a time (limit 16). Reservation recovery requests the local writer's manifest address (limit 32). NIP-09 deletion requests are published events with up to 128 `e` tags, not result queries. Discovery requests up to 1,024 manifests by group tag, so more than 100 distinct writers can legitimately need more than 100 results; a relay with a lower cap can return a partial initial view. Known writers are queried in batches of up to 64 authors, with one current replaceable manifest per author on a conforming relay. The engine combines results across relays; no single relay guarantees complete discovery.
+
 ## Kit: Totem Bauhaus × Bitkit v4.2
 
 `packages/kit` renders exact values or supplied display strings and emits intents; feature code owns navigation, state, persistence, rates, parsing, evidence, and accounting. Use Flutter `widgets.dart`/`painting.dart`; use `material_ui` only for actual Material primitives. Do not import the deprecated SDK `package:flutter/material.dart` barrel or suppress deprecation diagnostics. Keep colors and typography in tokens (exact OLED black, warm Paper, locally bundled Golos Text with tabular amounts); participant hues and patterns are stable and cannot be the only source of identity. Proven-evidence color is not a primary-action color.
