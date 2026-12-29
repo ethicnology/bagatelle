@@ -1,4 +1,4 @@
-part of '../tricount.dart';
+part of 'api.dart';
 
 enum TricountRowKind { expense, transfer, income }
 
@@ -17,6 +17,7 @@ enum TricountSkipReason {
   invalidStructure,
   duplicateIdentity,
   inactive,
+  unconfirmedFormat,
   unsupportedTransaction,
   invalidText,
   invalidDate,
@@ -29,11 +30,12 @@ enum TricountSkipReason {
 }
 
 final class TricountMember {
-  const TricountMember._(this.id, this.name, this.isActive);
+  const TricountMember._(this.id, this.name, this.isActive, this.nameAdjusted);
 
   final String id;
   final String name;
   final bool isActive;
+  final bool nameAdjusted;
 }
 
 /// An unzoned source date retains its calendar day, without an invented time.
@@ -51,6 +53,7 @@ final class TricountRow {
   TricountRow._({
     required this.id,
     required this.title,
+    required this.labelAdjusted,
     required this.kind,
     required this.category,
     required this.date,
@@ -61,6 +64,7 @@ final class TricountRow {
 
   final String id;
   final String title;
+  final bool labelAdjusted;
   final TricountRowKind kind;
   final TricountCategory category;
   final TricountDate date;
@@ -95,6 +99,7 @@ final class TricountSkippedRow {
 final class TricountPreview {
   TricountPreview._({
     required this.title,
+    required this.titleAdjusted,
     required this.currency,
     required this.registryId,
     required Map<String, TricountMember> members,
@@ -107,6 +112,7 @@ final class TricountPreview {
        balances = Map.unmodifiable(balances);
 
   final String title;
+  final bool titleAdjusted;
   final Currency currency;
 
   /// The source registry UUID, not the share token.

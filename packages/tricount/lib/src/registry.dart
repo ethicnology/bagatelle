@@ -1,15 +1,27 @@
-part of '../tricount.dart';
+part of 'api.dart';
 
 const _maxRows = 10000;
 const _maxMembers = 64;
 const _textLimit = 256;
 const _idLimit = 128;
+const _transactionFormatsConfirmed = false;
 
 /// Parses an unwrapped registry document with no network or persistence.
 /// Native platforms parse on a cancellable worker isolate.
 Future<TricountPreview> parseTricountRegistry(
   List<int> bytes, {
   TricountCancellation? cancellation,
+}) => parseTricountRegistryWithPolicy(
+  bytes,
+  cancellation: cancellation,
+  transactionFormatsConfirmed: _transactionFormatsConfirmed,
+);
+
+// Internal test seam: production must keep the gate until a real fixture.
+Future<TricountPreview> parseTricountRegistryWithPolicy(
+  List<int> bytes, {
+  TricountCancellation? cancellation,
+  required bool transactionFormatsConfirmed,
 }) async {
   if (bytes.length > _registryBytes) {
     throw const TricountException(TricountFailure.tooLarge);
@@ -17,7 +29,11 @@ Future<TricountPreview> parseTricountRegistry(
   final operation = _Operation(cancellation, null);
   try {
     final preview = await operation.run(
-      () => runWorker(_parse, (bytes, false), operation.abort.future),
+      () => runWorker(_parse, (
+        bytes,
+        false,
+        transactionFormatsConfirmed,
+      ), operation.abort.future),
     );
     operation.check();
     return preview;
@@ -34,13 +50,13 @@ Future<TricountPreview> parseTricountRegistry(
 Never _badRegistry() =>
     throw const TricountException(TricountFailure.unreadableFormat);
 
-TricountPreview _parse((List<int>, bool) input) {
+TricountPreview _parse((List<int>, bool, bool) input) {
   try {
-    final (bytes, wrapped) = input;
+    final (bytes, wrapped, confirmed) = input;
     final document = decodeTricountObject(bytes);
-    if (!wrapped) return _registry(document);
+    if (!wrapped) return _registry(document, confirmed);
     return switch (document['Response']) {
-      [{'Registry': final JsonMap registry}] => _registry(registry),
+      [{'Registry': final JsonMap registry}] => _registry(registry, confirmed),
       _ => _badRegistry(),
     };
   } on TricountException {
@@ -55,14 +71,13 @@ final _fiatCodes = {
     if (currency != Currency.sats) currency.code: currency,
 };
 
-TricountPreview _registry(JsonMap document) {
+TricountPreview _registry(JsonMap document, bool confirmed) {
   final code = _text(document['currency'], limit: 16);
-  final title = _text(document['title']);
+  final (title, titleAdjusted) = _displayText(document['title'], 'Tricount');
   final registry = _identity(document);
   final memberships = document['memberships'];
   final entries = document['all_registry_entry'];
-  if (title == null ||
-      code == null ||
+  if (code == null ||
       registry == null ||
       memberships is! List<Object?> ||
       memberships.isEmpty ||
@@ -83,14 +98,12 @@ TricountPreview _registry(JsonMap document) {
   for (final raw in memberships) {
     final member = _unwrap(raw, 'RegistryMembershipNonUser');
     final identity = _identity(member);
-    final name = switch (member?['alias']) {
-      {'display_name': final String name} => _text(name),
+    final (name, adjusted) = _displayText(switch (member?['alias']) {
+      {'display_name': final Object? name} => name,
       _ => null,
-    };
+    }, '—');
     final status = _text(member?['status'], limit: 32);
     if (identity == null ||
-        name == null ||
-        name.trim().isEmpty ||
         status == null ||
         status.isEmpty ||
         memberUuids.containsKey(identity.$1) ||
@@ -99,7 +112,7 @@ TricountPreview _registry(JsonMap document) {
     }
     final (id, uuid) = identity;
     memberUuids[id] = uuid;
-    members[id] = TricountMember._(id, name, status == 'ACTIVE');
+    members[id] = TricountMember._(id, name, status == 'ACTIVE', adjusted);
   }
 
   // Do not let source order choose a winner between contested row identities.
@@ -122,7 +135,7 @@ TricountPreview _registry(JsonMap document) {
   final balances = {for (final id in members.keys) id: BigInt.zero};
   for (final (index, raw) in rawRows.indexed) {
     final identity = _identity(raw);
-    final title = _text(raw?['description']);
+    final (title, adjusted) = _displayText(raw?['description'], '');
     final date = _date(_text(raw?['date'], limit: 64));
     try {
       if (raw == null || identity == null) {
@@ -132,9 +145,22 @@ TricountPreview _registry(JsonMap document) {
           duplicateUuids.contains(identity.$2)) {
         throw TricountSkipReason.duplicateIdentity;
       }
-      if (title == null) throw TricountSkipReason.invalidText;
+      if (raw['status'] != 'ACTIVE') throw TricountSkipReason.inactive;
+      if (!confirmed &&
+          (raw['type_transaction'] == 'BALANCE' ||
+              raw['type_transaction'] == 'INCOME')) {
+        throw TricountSkipReason.unconfirmedFormat;
+      }
       if (date == null) throw TricountSkipReason.invalidDate;
-      final row = _row(raw, identity.$1, title, date, currency, memberUuids);
+      final row = _row(
+        raw,
+        identity.$1,
+        title,
+        adjusted,
+        date,
+        currency,
+        memberUuids,
+      );
       rows.add(row);
       final income = row.kind == TricountRowKind.income;
       balances[row.payerId] =
@@ -148,7 +174,7 @@ TricountPreview _registry(JsonMap document) {
         TricountSkippedRow._(
           index + 1,
           reason,
-          title: title,
+          title: title.isEmpty ? null : title,
           date: date,
           currency: _amountCurrency(raw?['amount']),
         ),
@@ -157,6 +183,7 @@ TricountPreview _registry(JsonMap document) {
   }
   return TricountPreview._(
     title: title,
+    titleAdjusted: titleAdjusted,
     currency: currency,
     registryId: registry.$2,
     members: members,
@@ -170,15 +197,13 @@ TricountRow _row(
   JsonMap row,
   String id,
   String title,
+  bool labelAdjusted,
   TricountDate date,
   Currency currency,
   Map<String, String> members,
 ) {
-  if (row['status'] != 'ACTIVE') throw TricountSkipReason.inactive;
   if (_text(row['type'], limit: 32) == null ||
-      _text(row['category'], limit: 64) == null ||
-      (row['category_custom'] != null &&
-          _text(row['category_custom']) == null)) {
+      _text(row['category'], limit: 64) == null) {
     throw TricountSkipReason.invalidText;
   }
   final signed = _amount(row['amount'], currency);
@@ -216,6 +241,10 @@ TricountRow _row(
   return TricountRow._(
     id: id,
     title: title,
+    labelAdjusted:
+        labelAdjusted ||
+        (row['category_custom'] != null &&
+            _displayText(row['category_custom'], '').$2),
     kind: kind,
     category: _category(row['category']),
     date: date,
@@ -321,15 +350,41 @@ String? _memberId(Object? wrapped, Map<String, String> members) {
 String? _text(Object? value, {int limit = _textLimit}) {
   if (value is! String || value.length > limit) return null;
   for (final rune in value.runes) {
-    if (rune < 32 ||
-        (rune >= 127 && rune <= 159) ||
-        (rune >= 0xd800 && rune <= 0xdfff) ||
-        (rune >= 0x202a && rune <= 0x202e) ||
-        (rune >= 0x2066 && rune <= 0x2069)) {
-      return null;
-    }
+    if (_unsafeRune(rune)) return null;
   }
   return utf8.encode(value).length <= limit ? value : null;
+}
+
+bool _unsafeRune(int rune) =>
+    rune < 32 ||
+    (rune >= 127 && rune <= 159) ||
+    (rune >= 0xd800 && rune <= 0xdfff) ||
+    rune == 0x061c ||
+    rune == 0x200e ||
+    rune == 0x200f ||
+    (rune >= 0x202a && rune <= 0x202e) ||
+    (rune >= 0x2066 && rune <= 0x2069);
+
+(String, bool) _displayText(Object? value, String fallback) {
+  if (value is! String) return (fallback, true);
+  final safe = StringBuffer();
+  var bytes = 0;
+  for (final rune in value.runes) {
+    if (_unsafeRune(rune)) continue;
+    final width = rune <= 0x7f
+        ? 1
+        : rune <= 0x7ff
+        ? 2
+        : rune <= 0xffff
+        ? 3
+        : 4;
+    if (bytes + width > _textLimit) break;
+    bytes += width;
+    safe.writeCharCode(rune);
+  }
+  final text = safe.toString().trim();
+  final result = text.isEmpty ? fallback : text;
+  return (result, result != value);
 }
 
 final _sourceDate = RegExp(

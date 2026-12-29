@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:primitives/primitives.dart';
 import 'package:test/test.dart';
+import 'package:tricount/src/api.dart' show parseTricountRegistryWithPolicy;
 import 'package:tricount/src/decimal.dart';
 import 'package:tricount/tricount.dart';
 
@@ -12,11 +13,38 @@ Future<TricountPreview> preview(
   List<Object?> rows, {
   String currency = 'CAD',
   List<Object?>? members,
-}) => parseTricountRegistry(
+}) => parseTricountRegistryWithPolicy(
   bytes(registry(rows: rows, currency: currency, members: members)),
+  transactionFormatsConfirmed: true,
 );
 
 void main() {
+  test(
+    'production marks unconfirmed transactions and inactive rows separately',
+    () async {
+      final result = await parseTricountRegistry(
+        bytes(
+          registry(
+            rows: [
+              entry(),
+              entry(id: 21, transaction: 'BALANCE'),
+              entry(id: 22, transaction: 'INCOME'),
+              entry(id: 23, transaction: 'BALANCE', status: 'UNKNOWN'),
+            ],
+          ),
+        ),
+      );
+      expect(result.rows, hasLength(1));
+      expect(result.hasSkippedRows, isTrue);
+      expect(result.skipped.map((row) => row.reason), [
+        TricountSkipReason.unconfirmedFormat,
+        TricountSkipReason.unconfirmedFormat,
+        TricountSkipReason.inactive,
+      ]);
+      expect(result.balances['10'], BigInt.from(1000));
+    },
+  );
+
   test(
     'previews exact signed balances and distinct IDs across all three kinds',
     () async {
@@ -147,11 +175,12 @@ void main() {
         entry(id: 38, title: 'Bad\u202e title'),
         {'not a row': unsafeText},
       ]);
-      expect(result.rows, hasLength(1));
+      expect(result.rows, hasLength(3));
       expect(result.balances, {
-        '10': BigInt.from(1000),
-        '11': BigInt.from(-1000),
+        '10': BigInt.from(3000),
+        '11': BigInt.from(-3000),
       });
+      expect(result.rows.skip(1).every((row) => row.labelAdjusted), isTrue);
       expect(result.hasSkippedRows, isTrue);
       expect(result.skipped.map((row) => row.reason), [
         TricountSkipReason.invalidAmount,
@@ -170,8 +199,6 @@ void main() {
         TricountSkipReason.invalidAmount,
         TricountSkipReason.invalidAllocation,
         TricountSkipReason.invalidAllocation,
-        TricountSkipReason.invalidText,
-        TricountSkipReason.invalidText,
         TricountSkipReason.invalidStructure,
       ]);
       expect(result.skipped.first.sourceIndex, 2);

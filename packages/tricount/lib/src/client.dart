@@ -1,4 +1,4 @@
-part of '../tricount.dart';
+part of 'api.dart';
 
 const _apiHost = 'api.tricount.bunq.com';
 const _userAgent = 'Bagatelle-Tricount-Import/1';
@@ -130,7 +130,11 @@ final class TricountClient {
       _registryBytes,
     );
     operation.check();
-    return runWorker(_parse, (registry, true), operation.abort.future);
+    return runWorker(_parse, (
+      registry,
+      true,
+      _transactionFormatsConfirmed,
+    ), operation.abort.future);
   }
 
   Future<Uint8List> _request(
