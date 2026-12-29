@@ -17,6 +17,14 @@ export 'src/storage.dart' show BrowserCapabilities, WriterLockStatus;
 
 const _configuredWebOrigin = String.fromEnvironment('BAGATELLE_WEB_ORIGIN');
 
+const defaultGroupRelayUrls = [
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+  'wss://offchain.pub',
+  'wss://relay.nostr.net',
+  'wss://nostr.data.haus',
+];
+
 final class AppDependencies {
   AppDependencies._(
     this._storage,
@@ -119,14 +127,7 @@ final class AppDependencies {
       demo: demo,
       defaultRelays: inMemory || demo || !secrets.isPersistent
           ? const []
-          : [
-              for (final url in const [
-                'wss://relay.damus.io',
-                'wss://nos.lol',
-                'wss://relay.primal.net',
-              ])
-                Uri.parse(url),
-            ],
+          : defaultGroupRelayUrls.map(Uri.parse).toList(),
     );
     return AppDependencies._(
       storage,
