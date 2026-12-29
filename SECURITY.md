@@ -35,6 +35,12 @@ An archive can outlive redaction and relay expiry. Minimization applies both bef
 
 Five default relays improve redundancy for newly created persistent groups, but five operators can observe the client's apparent IP address, connection and event timing, and ciphertext/message sizes. Changing the defaults does not alter existing groups' relay lists. Distinct operator claims are not evidence of separate hosting, legal control, or resistance to correlated outages.
 
+## Tricount source (isolated package; not wired to the app)
+
+Only an explicit fetch contacts Tricount, using `https://api.tricount.bunq.com`. The provider sees ordinary network metadata (including apparent IP, timing and sizes), the neutral User-Agent where the platform permits it, a fresh installation ID and public RSA key in a session POST, then the share token, the anonymous user/session credentials and a fresh request ID in a registry GET. The POST can create provider session state; the package does not create or edit a Tricount. No private key leaves the device. Responses are bounded and redirects are disabled. The bearer link, IDs, credentials, bodies and preview are transient: do not log or persist them. Safe exception types omit underlying provider and transport text. A browser may mask redirect/CORS details as a generic network error.
+
+The source protocol and accepted link syntax were ported from Moula. Bagatelle has not exercised this client against the live service: neutral User-Agent acceptance, browser CORS, and the `BALANCE` and `INCOME` shapes are unverified. The preview is not evidence of authenticated ledger history; unexpected rows are skipped and marked as such.
+
 ## Platform storage
 
 **Android invitation privacy.** Invite links and join requests copied through the app are marked sensitive in the clipboard description on all supported Android versions. Android 13 (API 33) and later hide the content in the system clipboard preview and let the app disable recent-apps screenshots while an invitation or join-request sheet is visible. The Galaxy S10e below API 33 does not have that recents protection. The app does not use `FLAG_SECURE`: users can still capture a QR code, and the clipboard flag does not prevent pasting or sharing the link.

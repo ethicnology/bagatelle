@@ -4,11 +4,11 @@ This is the v3.1 implementation contract, not a claim that the integrated applic
 
 ## Workspace and composition
 
-The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`). The seven prefix-free packages and the single `features/group` package share one root lockfile under the pinned Flutter 3.50.4 toolchain. The feature's `expenses`, `balances`, `settlement`, `invite`, and `settings` folders are not workspace members.
+The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`). The eight prefix-free packages and the single `features/group` package share one root lockfile under the pinned Flutter 3.50.4 toolchain. The feature's `expenses`, `balances`, `settlement`, `invite`, and `settings` folders are not workspace members.
 
 | Workspace member | Internal dependencies | Responsibility |
 | --- | --- | --- |
-| `bagatelle` | `features/group` and all seven packages | Entry point, explicit wiring, typed navigation. |
+| `bagatelle` | `features/group` and the seven integrated packages | Entry point, explicit wiring, typed navigation. |
 | `features/group` | `kit`, `ledger`, `pay`, `pricer`, `secrets`, `sync`, `primitives` | Group journeys and application state. |
 | `sync` | `ledger`, `secrets`, `primitives` | Handwritten NIP-01 client, replication and `sync.sqlite`. |
 | `ledger` | `pay`, `primitives` | Canonical ops, policy projection and `ledger.sqlite`. |
@@ -17,6 +17,7 @@ The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`)
 | `secrets` | `primitives` | Key material, envelope primitives and storage backends; no DB. |
 | `kit` | `primitives` | Presentational Flutter widgets, tokens, accessibility and invite QR. |
 | `primitives` | None | Exact value types, canonical identifiers and the narrow curve adapter. |
+| `tricount` | `primitives` | Isolated read-only source client and exact immutable import preview; not wired to the app, ledger, or persistence. |
 
 `AppDependencies.open(...)` in `lib/bootstrap.dart` constructs dependencies at startup and passes them through explicit constructors. No package depends on the root or the feature. Use Cubit only for UI state and a simple typed `Navigator`; there is no event-driven Bloc, service locator or generated routing. UI state and view models are derived, not a second authoritative ledger.
 
