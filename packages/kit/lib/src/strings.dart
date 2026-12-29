@@ -29,7 +29,6 @@ final class KitStrings {
     required this.durabilityTemporaryHint,
     required this.durabilitySavedLocally,
     required this.durabilityRelayed,
-    required this.durabilitySyncedWithPeers,
     required this.durabilityBackupExported,
     required this.expenseDateTitle,
     required this.today,
@@ -170,8 +169,7 @@ final class KitStrings {
         durabilityTemporaryHint:
             'Fermer cet onglet peut faire perdre les données.',
         durabilitySavedLocally: 'Enregistré sur cet appareil',
-        durabilityRelayed: 'Relayé',
-        durabilitySyncedWithPeers: 'Synchronisé avec les pairs',
+        durabilityRelayed: 'Accepté par les relais',
         durabilityBackupExported: 'Sauvegarde exportée',
         expenseDateTitle: 'Date de la dépense',
         today: 'Aujourd’hui',
@@ -328,8 +326,7 @@ final class KitStrings {
         durabilityTemporaryHint:
             'Cerrar esta pestaña puede hacer perder los datos.',
         durabilitySavedLocally: 'Guardado en este dispositivo',
-        durabilityRelayed: 'Retransmitido',
-        durabilitySyncedWithPeers: 'Sincronizado con los pares',
+        durabilityRelayed: 'Aceptado por los relés',
         durabilityBackupExported: 'Copia exportada',
         expenseDateTitle: 'Fecha del gasto',
         today: 'Hoy',
@@ -485,8 +482,7 @@ final class KitStrings {
         durabilityTemporaryHint:
             'Закрытие этой вкладки может привести к потере данных.',
         durabilitySavedLocally: 'Сохранено на устройстве',
-        durabilityRelayed: 'Отправлено через релей',
-        durabilitySyncedWithPeers: 'Синхронизировано с участниками',
+        durabilityRelayed: 'Принято реле',
         durabilityBackupExported: 'Резервная копия экспортирована',
         expenseDateTitle: 'Дата расхода',
         today: 'Сегодня',
@@ -643,8 +639,7 @@ final class KitStrings {
         durabilityTemporaryHint:
             'Закриття цієї вкладки може призвести до втрати даних.',
         durabilitySavedLocally: 'Збережено на пристрої',
-        durabilityRelayed: 'Надіслано через релей',
-        durabilitySyncedWithPeers: 'Синхронізовано з учасниками',
+        durabilityRelayed: 'Прийнято реле',
         durabilityBackupExported: 'Резервну копію експортовано',
         expenseDateTitle: 'Дата витрати',
         today: 'Сьогодні',
@@ -801,8 +796,7 @@ final class KitStrings {
         durabilityTemporaryHint:
             'Այս ներդիրը փակելը կարող է հանգեցնել տվյալների կորստի։',
         durabilitySavedLocally: 'Պահված է սարքում',
-        durabilityRelayed: 'Փոխանցված է',
-        durabilitySyncedWithPeers: 'Համաժամեցված է մասնակիցների հետ',
+        durabilityRelayed: 'Ընդունվել է ռելեների կողմից',
         durabilityBackupExported: 'Պահուստային պատճենը արտահանված է',
         expenseDateTitle: 'Ծախսի ամսաթիվ',
         today: 'Այսօր',
@@ -957,8 +951,7 @@ final class KitStrings {
         durabilityTemporary: 'Temporary session',
         durabilityTemporaryHint: 'Closing this tab may lose your data.',
         durabilitySavedLocally: 'Saved on this device',
-        durabilityRelayed: 'Relayed',
-        durabilitySyncedWithPeers: 'Synced with peers',
+        durabilityRelayed: 'Accepted by relays',
         durabilityBackupExported: 'Backup exported',
         expenseDateTitle: 'Expense date',
         today: 'Today',
@@ -1126,7 +1119,6 @@ final class KitStrings {
   final String durabilityTemporaryHint;
   final String durabilitySavedLocally;
   final String durabilityRelayed;
-  final String durabilitySyncedWithPeers;
   final String durabilityBackupExported;
 
   final String expenseDateTitle;

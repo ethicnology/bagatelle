@@ -499,9 +499,10 @@ class KitDurabilityPill extends StatelessWidget {
         strings.durabilityTemporaryHint,
       ),
       DurabilityState.savedLocally => (strings.durabilitySavedLocally, null),
-      DurabilityState.relayed => (strings.durabilityRelayed, null),
-      DurabilityState.syncedWithPeers => (
-        strings.durabilitySyncedWithPeers,
+      // Neither publication evidence nor a remote ACK is a read-back of an
+      // independently stored copy by this device.
+      DurabilityState.relayed || DurabilityState.syncedWithPeers => (
+        strings.durabilityRelayed,
         null,
       ),
       DurabilityState.backupExported => (
