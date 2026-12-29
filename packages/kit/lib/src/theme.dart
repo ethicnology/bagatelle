@@ -1,9 +1,37 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:primitives/primitives.dart';
 
 import 'strings.dart';
 
 enum KitBrightness { oled, paper }
+
+class KitSystemBars extends StatelessWidget {
+  const KitSystemBars({
+    super.key,
+    this.brightness = KitBrightness.oled,
+    required this.child,
+  });
+
+  final KitBrightness brightness;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final oled = brightness == KitBrightness.oled;
+    final icons = oled ? Brightness.light : Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: const Color(0x00000000),
+        statusBarBrightness: oled ? Brightness.dark : Brightness.light,
+        statusBarIconBrightness: icons,
+        systemNavigationBarColor: KitColors(brightness).field,
+        systemNavigationBarIconBrightness: icons,
+      ),
+      child: child,
+    );
+  }
+}
 
 enum KitEdgePattern {
   verticalBars,

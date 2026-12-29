@@ -11,7 +11,8 @@ import 'package:flutter/services.dart'
         MethodCall,
         MethodChannel,
         PlatformException,
-        StandardMethodCodec;
+        StandardMethodCodec,
+        SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
@@ -225,6 +226,69 @@ Future<void> _checkCreation(WidgetTester tester, AppDependencies deps) async {
 }
 
 void main() {
+  testWidgets(
+    'Android system bars follow the visible theme, including sheets',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final styles = <Map<Object?, Object?>>[];
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setSystemUIOverlayStyle') {
+          styles.add(call.arguments as Map<Object?, Object?>);
+        }
+        return null;
+      });
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.reset();
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      void expectIcons(String brightness) {
+        expect(styles, isNotEmpty);
+        expect(
+          styles.last['statusBarIconBrightness'],
+          'Brightness.$brightness',
+        );
+        expect(
+          styles.last['systemNavigationBarIconBrightness'],
+          'Brightness.$brightness',
+        );
+      }
+
+      await tester.pumpWidget(
+        BagatelleApp(openPersistent: () => Completer<AppDependencies>().future),
+      );
+      await tester.pump();
+      expectIcons('light');
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      await tester.runAsync(
+        () async => tester.pumpWidget(
+          const BagatelleApp(
+            initialLocale: Locale('fr'),
+            initialRoute: '/prototype',
+          ),
+        ),
+      );
+      await _awaitWidget(tester, find.byType(KitStaySummaryStrip));
+      expectIcons('light');
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      expectIcons('light');
+      final appearance = find.widgetWithText(KitSummaryRow, 'Apparence');
+      await _tap(tester, appearance);
+      expect(find.text('Bauhaus Paper'), findsOneWidget);
+      expectIcons('dark');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expectIcons('dark');
+      await _tap(tester, find.bySemanticsLabel('Menu'));
+      expectIcons('dark');
+      await _tap(tester, appearance);
+      expectIcons('light');
+    },
+  );
+
   testWidgets(
     'an unconfirmed backup handoff explains how to verify the save without '
     'advancing durability',

@@ -1133,63 +1133,69 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           strings: KitStrings.forLocale(
             Localizations.maybeLocaleOf(context) ?? const Locale('fr'),
           ),
-          child: Builder(
-            builder: (context) {
-              final type = KitTheme.typeOf(context);
-              final t = _l10n(context);
-              final data = _data;
-              return ColoredBox(
-                color: type.colors.field,
-                child: SafeArea(
-                  child: DefaultTextStyle(
-                    style: type.body,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Column(
-                          children: [
-                            if (widget.readOnly) ...[
-                              _note(t.readOnlyNotice),
-                              if (widget.onActivateTab case final activate?)
-                                KitTextControl(t.activateTab, onTap: activate),
-                              if (widget.activationError case final error?)
-                                _note(error),
-                            ] else if (widget.insecureBrowser) ...[
-                              if (_message != t.insecureBrowserNotice)
-                                _note(t.insecureBrowserNotice),
-                            ] else if (workspace.temporary)
-                              _note(t.temporarySessionNotice),
-                            _pendingRepaymentNotice(context),
-                            if (!widget.readOnly &&
-                                data != null &&
-                                data.lostClaim)
-                              KitTextControl(
-                                t.lostClaimNotice,
-                                onTap: () =>
-                                    unawaited(_claimSheet(context, data)),
+          child: KitSystemBars(
+            brightness: settings.brightness,
+            child: Builder(
+              builder: (context) {
+                final type = KitTheme.typeOf(context);
+                final t = _l10n(context);
+                final data = _data;
+                return ColoredBox(
+                  color: type.colors.field,
+                  child: SafeArea(
+                    child: DefaultTextStyle(
+                      style: type.body,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Column(
+                            children: [
+                              if (widget.readOnly) ...[
+                                _note(t.readOnlyNotice),
+                                if (widget.onActivateTab case final activate?)
+                                  KitTextControl(
+                                    t.activateTab,
+                                    onTap: activate,
+                                  ),
+                                if (widget.activationError case final error?)
+                                  _note(error),
+                              ] else if (widget.insecureBrowser) ...[
+                                if (_message != t.insecureBrowserNotice)
+                                  _note(t.insecureBrowserNotice),
+                              ] else if (workspace.temporary)
+                                _note(t.temporarySessionNotice),
+                              _pendingRepaymentNotice(context),
+                              if (!widget.readOnly &&
+                                  data != null &&
+                                  data.lostClaim)
+                                KitTextControl(
+                                  t.lostClaimNotice,
+                                  onTap: () =>
+                                      unawaited(_claimSheet(context, data)),
+                                ),
+                              Expanded(
+                                child: _loading
+                                    ? Center(child: Text(t.loading))
+                                    : data == null
+                                    ? _welcome(context)
+                                    : _active(context, data),
                               ),
-                            Expanded(
-                              child: _loading
-                                  ? Center(child: Text(t.loading))
-                                  : data == null
-                                  ? _welcome(context)
-                                  : _active(context, data),
-                            ),
-                          ],
-                        ),
-                        if (_message case final text?)
-                          KitFloatingToast(
-                            message: text,
-                            actionLabel: _toastActionLabel,
-                            onAction: _toastAction,
-                            onDismiss: () => _feedback(null),
+                            ],
                           ),
-                      ],
+                          if (_message case final text?)
+                            KitFloatingToast(
+                              message: text,
+                              actionLabel: _toastActionLabel,
+                              onAction: _toastAction,
+                              onDismiss: () => _feedback(null),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       );

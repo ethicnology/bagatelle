@@ -88,6 +88,7 @@ final class _BagatelleAppState extends State<BagatelleApp> {
       onGenerateTitle: (context) =>
           BagatelleLocalizations.of(context)?.appTitle ?? 'Bagatelle',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) => KitSystemBars(child: child!),
       locale: locale,
       localizationsDelegates: BagatelleLocalizations.localizationsDelegates,
       supportedLocales: _supportedLocales,
