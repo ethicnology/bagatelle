@@ -4,16 +4,95 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
+import 'package:group/src/tricount_import.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
+
+import '../features/group/test/tricount_fixture.dart';
 
 final _creator = MemberId('m0');
 final _guest = MemberId('m1');
 final _euros = Pocket.fiat(Currency.eur);
 
 void main() {
+  test('a new Tricount publishes once through pending sync and a peer receives all rows', () async {
+    final root = await Directory.systemTemp.createTemp('tricount-relay-');
+    addTearDown(() => root.delete(recursive: true));
+    final relay = await _LoopbackRelay.start(root);
+    addTearDown(relay.close);
+    SecurityContext.defaultContext.setTrustedCertificates(relay.certificate);
+    final sender = await _openDevice(
+      root,
+      'importer',
+      defaultRelays: [relay.url],
+      debounce: const Duration(milliseconds: 100),
+    );
+    final receiver = await _openDevice(root, 'peer');
+    final preview = await tricountFixture(partial: true);
+    final result = await sender.importTricount(
+      preview,
+      '1',
+      cancellation: TricountImportCancellation(),
+      onCommit: () {},
+    );
+    final group = result.group;
+    for (var i = 0; i < 100; i++) {
+      if (await sender.shareState(group) ==
+          GroupShareState.noUnsharedLocalWrites) {
+        break;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(
+      await sender.shareState(group),
+      GroupShareState.noUnsharedLocalWrites,
+    );
+    expect(relay.writes.where(_manifest), hasLength(1));
+    await receiver.join((await sender.inviteLink(group)).toString());
+    expect(await _sync(receiver, group), PublishResult.advertised);
+    expect(
+      (await receiver.project(group)).expenses,
+      hasLength(preview.rows.length),
+    );
+    expect(
+      (await receiver.project(group)).netBalancesByPocket,
+      (await sender.project(group)).netBalancesByPocket,
+    );
+    final backup = await sender.exportBackup(group);
+    final secret = (await sender.keys.loadGroupSecret(group))!;
+    final replay = MemoryLedgerStore();
+    addTearDown(replay.close);
+    try {
+      await BagatelleBackupCodec(secret)
+          .importAndMerge(backup.bytes, groupId: group, ledger: replay);
+    } finally {
+      secret.fillRange(0, secret.length, 0);
+    }
+    for (final device in [sender.ledger, receiver.ledger, replay]) {
+      for (final row in await device.readOps(group)) {
+        expect(
+          utf8.decode(row.op.unsignedCoreBytes),
+          isNot(contains(fixtureToken)),
+        );
+        expect(
+          row.openings.values.every(
+            (value) => !value.value.contains(fixtureToken),
+          ),
+          isTrue,
+        );
+      }
+    }
+    expect(
+      relay.writes.every(
+        (event) => !jsonEncode(event.toJson()).contains(fixtureToken),
+      ),
+      isTrue,
+    );
+    expect(String.fromCharCodes(backup.bytes), isNot(contains(fixtureToken)));
+  });
+
   for (final unavailable in [1, 4]) {
     test(
       'publishes and reads with $unavailable of five relays unavailable',
@@ -246,6 +325,7 @@ Future<GroupWorkspace> _openDevice(
   Directory root,
   String name, {
   List<Uri> defaultRelays = const [],
+  Duration debounce = const Duration(hours: 1),
 }) async {
   final path = '${root.path}/$name';
   await Directory(path).create();
@@ -276,7 +356,7 @@ Future<GroupWorkspace> _openDevice(
     spotQuote: (_) async => null,
     inviteBase: Uri.parse('bagatelle://invite'),
     defaultRelays: defaultRelays,
-    syncDebounce: const Duration(hours: 1),
+    syncDebounce: debounce,
     deferredSyncRetry: const Duration(hours: 1),
   );
   addTearDown(workspace.dispose);

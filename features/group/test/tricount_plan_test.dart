@@ -1,0 +1,164 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:group/src/tricount_import.dart';
+import 'package:ledger/ledger.dart';
+import 'package:primitives/primitives.dart';
+import 'package:sync/sync.dart';
+
+import 'tricount_fixture.dart';
+
+final _base = Uri.parse('bagatelle://invite');
+final _relays = [
+  for (var i = 0; i < 5; i++) Uri.parse('wss://relay$i.example'),
+];
+final _now = CoarseHlc.utcMinute(DateTime.utc(2026, 12, 29));
+
+void main() {
+  test(
+    'seats and charter bounds are exact and homonyms keep their identities',
+    () async {
+      final sixteen = TricountCreationPlan.fromPreview(
+        await tricountFixture(members: 16),
+        '1',
+      );
+      expect(sixteen.charter, hasLength(16));
+      expect(sixteen.charter.take(2).map((member) => member.localDisplayName), [
+        'Camille',
+        'Camille',
+      ]);
+      expect(sixteen.rows.first.payer, MemberId('m1'));
+      expect(sixteen.rows.first.shares.keys.single, MemberId('m0'));
+      final batch = await buildTricountBatch(sixteen, _now, _base, _relays);
+      expect(batch.claimKeys, hasLength(15));
+      batch.clear();
+      final seventeen = await tricountFixture(members: 17);
+      expect(
+        () => TricountCreationPlan.fromPreview(seventeen, '1'),
+        throwsA(
+          isA<TricountImportException>().having(
+            (error) => error.reason,
+            'reason',
+            TricountImportFailure.limits,
+          ),
+        ),
+      );
+      for (final length in [767, 768, 769]) {
+        final names = ['a' * 250, 'b' * 250, 'c' * 250];
+        final overhead = utf8.encode(jsonEncode(['', ...names])).length;
+        final preview = await tricountFixture(
+          names: names,
+          title: 't' * (length - overhead),
+        );
+        if (length > 768) {
+          expect(
+            () => TricountCreationPlan.fromPreview(preview, '0'),
+            throwsA(isA<TricountImportException>()),
+          );
+        } else {
+          final plan = TricountCreationPlan.fromPreview(preview, '0');
+          final encoded = await buildTricountBatch(plan, _now, _base, _relays);
+          encoded.clear();
+        }
+      }
+    },
+  );
+
+  test('label byte boundaries, local noon, and exact JPY and KWD', () async {
+    for (final (currency, amount, minor) in [
+      ('JPY', '150', 150),
+      ('KWD', '1.237', 1237),
+    ]) {
+      for (final length in [255, 256, 257]) {
+        final preview = await tricountFixture(
+          label: 'a' * length,
+          currency: currency,
+          amount: amount,
+        );
+        final plan = TricountCreationPlan.fromPreview(preview, '1');
+        expect(plan.rows.first.amount, BigInt.from(minor));
+        expect(
+          plan.rows.first.minute,
+          CoarseHlc.utcMinute(DateTime(2026, 10, 11, 12)),
+        );
+        expect(
+          utf8.encode(plan.rows.first.label!).length,
+          length > 256 ? 256 : length,
+        );
+        expect(plan.adjustedLabels, length > 256 ? 2 : 0);
+      }
+    }
+  });
+
+  test(
+    'zero balances do not admit two offsetting rows with missing parents',
+    () async {
+      final plan = TricountCreationPlan.fromPreview(
+        await tricountFixture(cancelOut: true),
+        '0',
+      );
+      expect(plan.balances.values, everyElement(BigInt.zero));
+      final batch = await buildTricountBatch(plan, _now, _base, _relays);
+      addTearDown(batch.clear);
+      final missing = OpId.fromHex('a' * 64);
+      final malformed = [
+        batch.entries.first,
+        for (final entry in batch.entries.skip(1))
+          LedgerOpEntry(
+            LedgerOpCodec.sign(
+              groupId: batch.group.groupId,
+              causalParents: [missing],
+              hlc: entry.op.hlc,
+              secretKey32: batch.authorKey,
+              payload: entry.op.payload,
+            ),
+            openings: entry.openings,
+          ),
+      ];
+      final projection = GroupProjector.project(
+        malformed.map((entry) => entry.op),
+      );
+      expect(projection.netBalancesByPocket.values, isEmpty);
+      await expectLater(
+        verifyTricountBatch(plan, malformed),
+        throwsA(isA<TricountImportException>()),
+      );
+    },
+  );
+
+  test('benchmark 220 rows by twelve members: bounded and linear', () async {
+    final source = await tricountFixture(
+      members: 12,
+      rows: 220,
+      amount: '120',
+      everyone: true,
+    );
+    final plan = TricountCreationPlan.fromPreview(source, '1');
+    for (final linear in [false, true]) {
+      final elapsed = Stopwatch()..start();
+      final batch = await buildTricountBatch(
+        plan,
+        _now,
+        _base,
+        _relays,
+        benchmarkLinear: linear,
+      );
+      final buildMs = elapsed.elapsedMilliseconds;
+      elapsed.reset();
+      final projected = GroupProjector.project(
+        batch.entries.map((entry) => entry.op),
+      );
+      final projectUs = elapsed.elapsedMicroseconds;
+      final chunks = LedgerWireCodec.splitChunks(batch.entries);
+      expect(projected.expenses, hasLength(220));
+      expect(projected.appliedTips, hasLength(linear ? 1 : 8));
+      // ignore: avoid_print
+      print(
+        '${linear ? "genesis+previous" : "8 chains"}: build ${buildMs}ms; '
+        'projection ${projectUs}us; chunks=${chunks.length}; bytes='
+        '${chunks.fold(0, (total, chunk) => total + chunk.bytes.length)}',
+      );
+      batch.clear();
+    }
+  });
+}
