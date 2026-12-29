@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/group.dart';
 import 'package:group/src/tricount_import.dart';
+import 'package:group/src/tricount_lock_native.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
@@ -18,6 +20,286 @@ const _marker = 'workspace.v1/tricountImportInProgress';
 final _relay = Uri.parse('wss://fixture.invalid');
 
 void main() {
+  test('workspace shutdown cancels preparation before any commit', () async {
+    final fixture = await _Fixture.create();
+    final opened = await fixture.open();
+    final source = await tricountFixture(rows: 20);
+    final pending = opened.workspace.importTricount(
+      source,
+      '0',
+      cancellation: TricountImportCancellation(),
+      onCommit: () => fail('closed workspace must not enter commit'),
+    );
+    final cancelled = expectLater(
+      pending,
+      throwsA(
+        isA<TricountImportException>().having(
+          (error) => error.reason,
+          'reason',
+          TricountImportFailure.cancelled,
+        ),
+      ),
+    );
+    await opened.close();
+    await cancelled;
+    expect(fixture.secrets.values.containsKey(_marker), isFalse);
+  });
+  test(
+    'a second isolate in the same app process cannot open the leased file',
+    () async {
+      final fixture = await _Fixture.create();
+      final opened = await fixture.open();
+      final path = opened.sync.nativePath!;
+      final ledger = opened.ledger.instanceUuid;
+      final release = (await tryTricountLock(path, ledger))!;
+      try {
+        final denied = await Isolate.run(() async {
+          final second = await tryTricountLock(path, ledger);
+          await second?.call();
+          return second == null;
+        });
+        expect(denied, isTrue);
+      } finally {
+        await release();
+        await opened.close();
+      }
+    },
+  );
+  test('an external process holds the recovery lease until killed', () async {
+    final fixture = await _Fixture.create();
+    final opened = await fixture.open();
+    final baseline = fixture.secrets.values.keys.toSet();
+    fixture.secrets.failAfter = 7;
+    fixture.secrets.blockCleanup = true;
+    await expectLater(
+      _import(opened.workspace),
+      throwsA(isA<TricountImportException>()),
+    );
+    await opened.close();
+    fixture.secrets.blockCleanup = false;
+    final engine = File(Platform.resolvedExecutable).parent;
+    final dart = '${engine.parent.parent.parent.path}/dart-sdk/bin/dart';
+    final child = await Process.start(dart, [
+      'test/support/tricount_lock_holder.dart',
+      '${fixture.root.path}/sync.sqlite.tricount-lock',
+    ]);
+    try {
+      expect(
+        await child.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .first,
+        'held',
+      );
+      final blocked = await fixture.open();
+      try {
+        expect(await blocked.workspace.listGroups(), isEmpty);
+        expect(fixture.secrets.values.containsKey(_marker), isTrue);
+      } finally {
+        await blocked.close();
+      }
+    } finally {
+      child.kill(ProcessSignal.sigkill);
+      await child.exitCode;
+    }
+    final recovered = await fixture.open();
+    try {
+      expect(await recovered.workspace.listGroups(), isEmpty);
+      expect(fixture.secrets.values.keys.toSet(), baseline);
+    } finally {
+      await recovered.close();
+    }
+  }, skip: !Platform.isLinux);
+
+  for (final corruption in [
+    'repeated claim',
+    'missing seat',
+    'journal exists',
+  ]) {
+    test('retains secrets of an uncertain marker ($corruption)', () async {
+      final fixture = await _Fixture.create();
+      final opened = await fixture.open();
+      fixture.secrets.failAfter = 7;
+      fixture.secrets.blockCleanup = true;
+      await expectLater(
+        _import(opened.workspace),
+        throwsA(isA<TricountImportException>()),
+      );
+      final marker = jsonDecode(
+        utf8.decode(fixture.secrets.values[_marker]!),
+      ) as Map<String, Object?>;
+      final group = GroupId.fromHex(marker['group'] as String);
+      if (corruption == 'journal exists') {
+        // A structurally valid journal row without local metadata must never
+        // be interpreted as proof that the group's keys are unowned.
+        await fixture.sql(
+          DatabaseSlot.ledger,
+          "INSERT INTO ops(group_id, op_id, unsigned_core, signature) "
+          "VALUES ('${group.toHex()}', '${'1' * 64}', X'00', X'00')",
+        );
+      } else {
+        final claims = corruption == 'repeated claim' ? ['m1', 'm1'] : ['m1'];
+        marker['claims'] = claims;
+        final fields = [
+          marker['ledger'],
+          marker['group'],
+          marker['owner'],
+          marker['seats'],
+          claims,
+        ];
+        marker['checksum'] = Bytes32.sha256(utf8.encode(jsonEncode(fields)))
+            .toHex();
+        await fixture.secrets.write(_marker, utf8.encode(jsonEncode(marker)));
+      }
+      final baseline = fixture.secrets.values.keys.toSet();
+      await opened.close();
+      fixture.secrets.blockCleanup = false;
+      final reopened = await fixture.open();
+      try {
+        expect(await reopened.workspace.listGroups(), isEmpty);
+        expect(fixture.secrets.values.keys.toSet(), baseline);
+        await expectLater(
+          _import(reopened.workspace),
+          throwsA(isA<TricountImportException>()),
+        );
+      } finally {
+        await reopened.close();
+      }
+    });
+  }
+
+  test(
+    'cold encrypted read of 220 expenses leaves the event loop responsive',
+    () async {
+      final fixture = await _Fixture.create();
+      final seeded = await fixture.open();
+      final result = await seeded.workspace.importTricount(
+        await tricountFixture(
+          rows: 220,
+          members: 12,
+          everyone: true,
+          amount: '120',
+        ),
+        '0',
+        cancellation: TricountImportCancellation(),
+        onCommit: () {},
+      );
+      await seeded.close();
+      final reopened = await fixture.open();
+      try {
+        final clock = Stopwatch()..start();
+        var last = 0;
+        var worst = 0;
+        final timer = Timer.periodic(const Duration(milliseconds: 10), (_) {
+          final now = clock.elapsedMilliseconds;
+          if (now - last > worst) worst = now - last;
+          last = now;
+        });
+        final rows = await reopened.ledger.readOps(result.group);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        timer.cancel();
+        stdout.writeln(
+          'Cold journal read: largest 10 ms timer gap = ${worst}ms',
+        );
+        expect(rows, hasLength(221));
+        expect(worst, lessThan(500));
+        await fixture.sql(DatabaseSlot.ledger, '''
+        UPDATE ops SET signature = zeroblob(64)
+         WHERE local_seq IN (SELECT local_seq FROM ops ORDER BY local_seq LIMIT 8)
+      ''');
+        await expectLater(
+          reopened.ledger.readOps(result.group),
+          throwsFormatException,
+        );
+      } finally {
+        await reopened.close();
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'another workspace cannot reconcile an import paused before SQL merge',
+    () async {
+      final fixture = await _Fixture.create();
+      final atMerge = Completer<void>();
+      final merge = Completer<void>();
+      final first = await fixture.open(
+        beforeMerge: () async {
+          atMerge.complete();
+          await merge.future;
+        },
+      );
+      final second = await fixture.open();
+      final pending = _import(first.workspace);
+      try {
+        await atMerge.future;
+        final marker =
+            jsonDecode(utf8.decode(fixture.secrets.values[_marker]!)) as Map;
+        final id = GroupId.fromHex(marker['group'] as String);
+        var remained = false;
+        try {
+          expect(await second.workspace.listGroups(), isEmpty);
+          remained = fixture.secrets.values.containsKey(_marker);
+        } finally {
+          merge.complete();
+          await pending;
+        }
+        expect(
+          fixture.secrets.values.containsKey('group.v1/${id.toHex()}'),
+          isTrue,
+        );
+        expect(
+          (await first.sync.readLocalShareProgress(
+            first.ledger.instanceUuid,
+            id,
+          )).pending,
+          hasLength(3),
+        );
+        expect(remained, isTrue);
+      } finally {
+        await second.close();
+        await first.close();
+      }
+    },
+  );
+
+  for (final marker in [
+    'broken',
+    '{"ledger":"wrong","group":"wrong","claims":[]}',
+  ]) {
+    test(
+      'ordinary groups remain available with uncertain import marker $marker',
+      () async {
+        final fixture = await _Fixture.create();
+        final opened = await fixture.open();
+        final existing = await opened.workspace.create(
+          title: 'Existing',
+          members: [(name: 'Alex', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        await fixture.secrets.write(_marker, utf8.encode(marker));
+        final baseline = fixture.secrets.values.keys.toSet();
+        await opened.close();
+        final reopened = await fixture.open();
+        try {
+          expect(
+            (await reopened.workspace.listGroups()).single.groupId,
+            existing,
+          );
+          expect(await reopened.workspace.inviteLink(existing), isA<Uri>());
+          await expectLater(
+            _import(reopened.workspace),
+            throwsA(isA<TricountImportException>()),
+          );
+          expect(fixture.secrets.values.keys.toSet(), baseline);
+        } finally {
+          await reopened.close();
+        }
+      },
+    );
+  }
   test(
     'the first concurrent group listing cannot clean up an active import',
     () async {
@@ -279,7 +561,11 @@ final class _Fixture {
     }
   }
 
-  Future<_Opened> open({bool loseReply = false, bool failRead = false}) async {
+  Future<_Opened> open({
+    bool loseReply = false,
+    bool failRead = false,
+    Future<void> Function()? beforeMerge,
+  }) async {
     final key = (await keys.getOrCreateDatabaseKey(DatabaseSlot.ledger))
         .copyBytes();
     final ledger = LedgerRepository(
@@ -288,7 +574,14 @@ final class _Fixture {
     key.fillRange(0, key.length, 0);
     final sync = await SyncStore.openNative('${root.path}/sync.sqlite', keys);
     final workspace = GroupWorkspace(
-      ledger: loseReply ? _LostReply(ledger, failRead) : ledger,
+      ledger: loseReply || beforeMerge != null
+          ? _LostReply(
+              ledger,
+              failRead,
+              loseReply: loseReply,
+              beforeMerge: beforeMerge,
+            )
+          : ledger,
       secrets: secrets,
       keys: keys,
       syncStore: sync,
@@ -357,9 +650,16 @@ final class _FixtureSecrets extends SecretsStore {
 }
 
 final class _LostReply implements GroupLedgerStore {
-  _LostReply(this.inner, this.failRead);
+  _LostReply(
+    this.inner,
+    this.failRead, {
+    required this.loseReply,
+    this.beforeMerge,
+  });
   final LedgerRepository inner;
   final bool failRead;
+  final bool loseReply;
+  final Future<void> Function()? beforeMerge;
   bool _pending = false;
   @override
   String get instanceUuid => inner.instanceUuid;
@@ -386,9 +686,12 @@ final class _LostReply implements GroupLedgerStore {
     GroupId group,
     LocalLedgerGroup Function(LocalLedgerGroup?) update,
   ) async {
+    await beforeMerge?.call();
     await inner.mergeWithLocalGroup(entries, group, update);
-    _pending = failRead;
-    throw StateError('Synthetic lost commit reply');
+    if (loseReply) {
+      _pending = failRead;
+      throw StateError('Synthetic lost commit reply');
+    }
   }
 
   @override

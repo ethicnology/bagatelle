@@ -15,6 +15,36 @@ final _relays = [
 final _now = CoarseHlc.utcMinute(DateTime.utc(2026, 12, 29));
 
 void main() {
+  test('manifest preflight uses the exact publication order', () async {
+    final plan = TricountCreationPlan.fromPreview(await tricountFixture(), '0');
+    final batch = await buildTricountBatch(plan, _now, _base, _relays);
+    addTearDown(batch.clear);
+    final sorted = LedgerWireCodec.orderedSnapshot(batch.entries);
+    final publish = LedgerWireCodec.splitChunks(sorted);
+    final preflight = tricountPublicationChunks(sorted.reversed);
+    expect(
+      preflight.map((chunk) => chunk.bytes),
+      publish.map((chunk) => chunk.bytes),
+    );
+  });
+
+  test(
+    'volume that cannot fit import headroom is rejected at planning',
+    () async {
+      final preview = await tricountFixture(rows: 3900, label: 'x' * 256);
+      expect(preview.rows, hasLength(3900));
+      expect(
+        () => TricountCreationPlan.fromPreview(preview, '0'),
+        throwsA(
+          isA<TricountImportException>().having(
+            (error) => error.reason,
+            'reason',
+            TricountImportFailure.limits,
+          ),
+        ),
+      );
+    },
+  );
   test(
     'seats and charter bounds are exact and homonyms keep their identities',
     () async {
@@ -181,7 +211,9 @@ void main() {
         batch.entries.map((entry) => entry.op),
       );
       final projectUs = elapsed.elapsedMicroseconds;
-      final chunks = LedgerWireCodec.splitChunks(batch.entries);
+      final chunks = LedgerWireCodec.splitChunks(
+        LedgerWireCodec.orderedSnapshot(batch.entries),
+      );
       expect(projected.expenses, hasLength(220));
       expect(projected.appliedTips, hasLength(linear ? 1 : 8));
       // ignore: avoid_print

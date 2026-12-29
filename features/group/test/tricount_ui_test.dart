@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show PictureRecorder;
 
+import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/rendering.dart';
@@ -421,6 +422,200 @@ void main() {
       await _close(tester, test);
     }
   });
+
+  testWidgets('system Back during preparation cancels before route disposal', (
+    tester,
+  ) async {
+    final data = (await tester.runAsync(() => tricountFixture(rows: 5)))!;
+    final test = await _mount(tester, fetch: (_, _) async => data);
+    try {
+      await _tap(tester, test.t.tricountImport);
+      await _enter(tester);
+      await _tap(tester, test.t.tricountRead);
+      await _tap(tester, test.t.tricountChoose);
+      await _tap(tester, 'Camille 2');
+      await _tap(tester, test.t.tricountCreate, settle: false);
+      expect(find.text(test.t.tricountCreating), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      // Do not advance the dismissal animation while the native worker runs.
+      for (var i = 0; i < 120; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(await test.workspace.ledger.listGroups(), isEmpty);
+    } finally {
+      await _close(tester, test);
+    }
+  });
+
+  testWidgets(
+    'the readable link uses the existing Android sensitive-sheet protection',
+    (tester) async {
+      const channel = MethodChannel('org.ethicnology.bagatelle/invite_privacy');
+      final protections = <bool>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        expect(call.method, 'setProtected');
+        protections.add(call.arguments as bool);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+      final test = await _mount(
+        tester,
+        platform: TargetPlatform.android,
+        fetch: (_, _) async => throw StateError('Do not fetch in this test'),
+      );
+      try {
+        await _tap(tester, test.t.tricountImport);
+        await _enter(tester);
+        final field = tester.widget<EditableText>(find.byType(EditableText));
+        expect(field.controller.text, _tokenLink);
+        expect(field.obscureText, isFalse);
+        expect(protections.last, isTrue);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(protections.last, isFalse);
+      } finally {
+        await _close(tester, test);
+      }
+    },
+  );
+
+  testWidgets(
+    'switching groups during a quote relaunches provisional-rate backfill',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final secrets = InMemorySecretsStore();
+      final blocked = Completer<RateSnapshot?>();
+      final requests = <int>[];
+      const firstMinute = 29000000;
+      const secondMinute = firstMinute + 1;
+      final (workspace, first, second) = (await tester.runAsync(() async {
+        final workspace = _newWorkspace(
+          secrets,
+          quote: (currency, minute) async {
+            requests.add(minute);
+            if (minute == firstMinute) return blocked.future;
+            if (requests.where((m) => m == secondMinute).length == 1) {
+              return null;
+            }
+            final time = DateTime.fromMillisecondsSinceEpoch(
+              minute * 60000,
+              isUtc: true,
+            );
+            return RateSnapshot(
+              btcUsdLeg: RateLeg(
+                pair: 'BTC/USD',
+                rate: Decimal.fromInt(200000),
+                source: 'test',
+                observedAtUtc: time,
+              ),
+              forexLeg: RateLeg(
+                pair: 'USD/EUR',
+                rate: Decimal.one,
+                source: 'test',
+                observedAtUtc: time,
+              ),
+              observedAtUtc: time,
+              finality: RateFinality.finalized,
+            );
+          },
+        );
+        Future<GroupId> group(String title, int minute) async {
+          final id = await workspace.create(
+            title: title,
+            members: [(name: 'A', weight: 1), (name: 'B', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.satsStandardAtT0,
+          );
+          await workspace.append(
+            id,
+            ExpenseAdded(
+              kind: ExpenseKind.expense,
+              pocket: Pocket.fiat(Currency.eur),
+              amount: BigInt.from(1000),
+              payerId: MemberId('m0'),
+              participants: [ExpenseShareSpec(memberId: MemberId('m1'))],
+              occurredAtUtcMinute: minute,
+            ),
+          );
+          return id;
+        }
+
+        return (
+          workspace,
+          await group('First group', firstMinute),
+          await group('Second group', secondMinute),
+        );
+      }))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: BagatelleLocalizations.localizationsDelegates,
+          supportedLocales: BagatelleLocalizations.supportedLocales,
+          home: GroupScreen(workspace: workspace, initialGroup: first),
+        ),
+      );
+      await _wait(tester, find.byType(AdaptiveScaffold));
+      final test = (
+        workspace: workspace,
+        secrets: secrets,
+        t: BagatelleLocalizations.of(tester.element(find.byType(GroupScreen)))!,
+      );
+      try {
+        expect(
+          (await workspace.project(second)).provisionalExpenses,
+          hasLength(1),
+        );
+        await tester.pump(const Duration(seconds: 46));
+        expect(requests, [firstMinute]);
+        await tester.tap(
+          find.bySemanticsLabel(RegExp('.*First group.*')).first,
+        );
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Second group');
+        blocked.complete(null);
+        // Let the native author check and queued maintenance finish without
+        // advancing the clock to the next 45-second maintenance tick.
+        for (var i = 0; i < 120 && requests.length < 2; i++) {
+          await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        expect(requests, [firstMinute, secondMinute]);
+        await tester.pump(const Duration(seconds: 46));
+        for (
+          var i = 0;
+          i < 150 &&
+              (await workspace.project(second)).provisionalExpenses.isNotEmpty;
+          i++
+        ) {
+          await tester.pump();
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        expect(requests, [firstMinute, secondMinute, secondMinute]);
+        expect((await workspace.project(second)).provisionalExpenses, isEmpty);
+        expect(
+          (await workspace.project(first)).provisionalExpenses,
+          hasLength(1),
+        );
+      } finally {
+        if (!blocked.isCompleted) blocked.complete(null);
+        await _close(tester, test);
+      }
+    },
+  );
   for (final theme in [KitBrightness.paper, KitBrightness.oled]) {
     testWidgets(
       'approved comparator link, clean preview and identity (${theme.name})',
@@ -705,13 +900,14 @@ Future<_Harness> _mount(
   bool failCreate = false,
   KitBrightness theme = KitBrightness.oled,
   double pixelRatio = 2,
+  TargetPlatform platform = TargetPlatform.linux,
   required Future<TricountPreview> Function(
     TricountShareLink,
     TricountCancellation,
   )
   fetch,
 }) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+  debugDefaultTargetPlatformOverride = platform;
   final size = narrow ? const Size(320, 844) : const Size(360, 780);
   tester.view.devicePixelRatio = pixelRatio;
   tester.view.physicalSize = size * pixelRatio;

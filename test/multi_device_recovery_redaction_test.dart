@@ -11,12 +11,76 @@ import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
 import '../features/group/test/tricount_fixture.dart';
+import '../packages/tricount/test/fixtures.dart' as source;
 
 final _creator = MemberId('m0');
 final _guest = MemberId('m1');
 final _euros = Pocket.fiat(Currency.eur);
 
 void main() {
+  test('a receiving device stays responsive while ingesting and reopening a 220-row journal', () async {
+    final root = await Directory.systemTemp.createTemp('tricount-large-relay-');
+    addTearDown(() => root.delete(recursive: true));
+    final relay = await _LoopbackRelay.start(root);
+    addTearDown(relay.close);
+    SecurityContext.defaultContext.setTrustedCertificates(relay.certificate);
+    final sender = await _openDevice(
+      root,
+      'large-importer',
+      defaultRelays: [relay.url],
+    );
+    final receiver = await _openDevice(root, 'large-peer');
+    final batch = await sender.importTricount(
+      await tricountFixture(
+        rows: 220,
+        members: 12,
+        everyone: true,
+        amount: '120',
+      ),
+      '0',
+      cancellation: TricountImportCancellation(),
+      onCommit: () {},
+    );
+    final group = batch.group;
+    final hidden = (await sender.project(group)).expenses.first.effectiveOpId;
+    await sender.append(
+      group,
+      EvidenceRedacted(targetOpId: hidden, fieldId: CommitmentFieldId.label),
+    );
+    expect(await _sync(sender, group), PublishResult.advertised);
+    await receiver.join((await sender.inviteLink(group)).toString());
+    final receiveGap = await _timerGap(() async {
+      expect(await _sync(receiver, group), PublishResult.advertised);
+    });
+    final key = (await receiver.keys.getOrCreateDatabaseKey(
+      DatabaseSlot.ledger,
+    )).copyBytes();
+    final cold = LedgerRepository(
+      await LedgerDatabase.openNative(
+        '${root.path}/large-peer/ledger.sqlite',
+        key,
+      ),
+    );
+    key.fillRange(0, key.length, 0);
+    addTearDown(cold.close);
+    final reopenGap = await _timerGap(() async {
+      final rows = await cold.readOps(group);
+      expect(rows, hasLength(222));
+      final redacted = rows.singleWhere((row) => row.op.opId == hidden);
+      expect(redacted.redactedMask, isNot(0));
+      expect(redacted.openings, isNot(contains(CommitmentFieldId.label)));
+    });
+    // ignore: avoid_print
+    print(
+      'Receiver 10ms timer: ingest max=${receiveGap}ms, cold read max=${reopenGap}ms',
+    );
+    expect(receiveGap, lessThan(800));
+    expect(reopenGap, lessThan(500));
+    expect(
+      (await receiver.project(group)).netBalancesByPocket,
+      (await sender.project(group)).netBalancesByPocket,
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
   test('a new Tricount publishes once through pending sync and a peer receives all rows', () async {
     final root = await Directory.systemTemp.createTemp('tricount-relay-');
     addTearDown(() => root.delete(recursive: true));
@@ -30,10 +94,10 @@ void main() {
       debounce: const Duration(milliseconds: 100),
     );
     final receiver = await _openDevice(root, 'peer');
-    final preview = await tricountFixture(partial: true);
+    final preview = await source.fetchCapabilityEchoFixture();
     final result = await sender.importTricount(
       preview,
-      '1',
+      '11',
       cancellation: TricountImportCancellation(),
       onCommit: () {},
     );
@@ -50,7 +114,16 @@ void main() {
       GroupShareState.noUnsharedLocalWrites,
     );
     expect(relay.writes.where(_manifest), hasLength(1));
-    await receiver.join((await sender.inviteLink(group)).toString());
+    final invite = await sender.inviteLink(group);
+    final decoded = InviteFragmentCodec.decode(invite.fragment);
+    for (final sentinel in [source.shareToken, source.sessionToken]) {
+      expect(decoded.groupTitle, isNot(contains(sentinel)));
+      expect(
+        decoded.members.map((seat) => seat.localDisplayName).join(' '),
+        isNot(contains(sentinel)),
+      );
+    }
+    await receiver.join(invite.toString());
     expect(await _sync(receiver, group), PublishResult.advertised);
     expect(
       (await receiver.project(group)).expenses,
@@ -71,26 +144,35 @@ void main() {
       secret.fillRange(0, secret.length, 0);
     }
     for (final device in [sender.ledger, receiver.ledger, replay]) {
+      final metadata = await device.readLocalGroup(group);
+      for (final sentinel in [source.shareToken, source.sessionToken]) {
+        expect(metadata?.localTitle, isNot(contains(sentinel)));
+        expect(metadata?.charterJson, isNot(contains(sentinel)));
+      }
       for (final row in await device.readOps(group)) {
-        expect(
-          utf8.decode(row.op.unsignedCoreBytes),
-          isNot(contains(fixtureToken)),
-        );
-        expect(
-          row.openings.values.every(
-            (value) => !value.value.contains(fixtureToken),
-          ),
-          isTrue,
-        );
+        for (final sentinel in [source.shareToken, source.sessionToken]) {
+          expect(
+            utf8.decode(row.op.unsignedCoreBytes),
+            isNot(contains(sentinel)),
+          );
+          expect(
+            row.openings.values.every(
+              (value) => !value.value.contains(sentinel),
+            ),
+            isTrue,
+          );
+        }
       }
     }
-    expect(
-      relay.writes.every(
-        (event) => !jsonEncode(event.toJson()).contains(fixtureToken),
-      ),
-      isTrue,
-    );
-    expect(String.fromCharCodes(backup.bytes), isNot(contains(fixtureToken)));
+    for (final sentinel in [source.shareToken, source.sessionToken]) {
+      expect(
+        relay.writes.every(
+          (event) => !jsonEncode(event.toJson()).contains(sentinel),
+        ),
+        isTrue,
+      );
+      expect(String.fromCharCodes(backup.bytes), isNot(contains(sentinel)));
+    }
   });
 
   for (final unavailable in [1, 4]) {
@@ -319,6 +401,24 @@ void main() {
       }
     }
   });
+}
+
+Future<int> _timerGap(Future<void> Function() action) async {
+  final clock = Stopwatch()..start();
+  var last = 0;
+  var max = 0;
+  final timer = Timer.periodic(const Duration(milliseconds: 10), (_) {
+    final now = clock.elapsedMilliseconds;
+    if (now - last > max) max = now - last;
+    last = now;
+  });
+  try {
+    await action();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    return max;
+  } finally {
+    timer.cancel();
+  }
 }
 
 Future<GroupWorkspace> _openDevice(
