@@ -6,6 +6,8 @@ import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:webcrypto/webcrypto.dart';
 
+import 'backup_worker_inline.dart'
+    if (dart.library.io) 'backup_worker_native.dart';
 import 'envelope.dart';
 import 'payloads.dart';
 
@@ -135,43 +137,51 @@ final class BagatelleBackupCodec {
       }
       final plain = output.takeBytes();
       try {
-        if (decodeJson(plain)
-            case [
-              final String group,
-              final Object? local,
-              final List<Object?> ops,
-            ]
-            when GroupId.fromHex(group) == groupId) {
-          return (
-            group: switch (local) {
-              null => null,
-              [
-                final String title,
-                final String charter,
-                final String refs,
-                final int time,
-              ] =>
-                LocalLedgerGroup(
-                  groupId: groupId,
-                  localTitle: _normalizeTitle(title),
-                  charterJson: _normalizeCharter(charter),
-                  localPrivateRefsJson: _normalizeReferences(refs),
-                  createdAtUtcMinute: time,
-                ),
-              _ => throw const SyncAuthException(),
-            },
-            entries: ops
-                .map((item) => LedgerWireCodec.decodeEntry(item, groupId))
-                .toList(),
-          );
-        }
-        throw const SyncAuthException();
+        return await runBackupDecode(() => _decodeBackupBody(plain, groupId));
       } finally {
         plain.fillRange(0, plain.length, 0);
       }
     } on Object {
       throw const SyncAuthException();
     }
+  }
+}
+
+({LocalLedgerGroup? group, List<LedgerOpEntry> entries}) _decodeBackupBody(
+  Uint8List plain,
+  GroupId groupId,
+) {
+  try {
+    if (decodeJson(plain)
+        case [final String group, final Object? local, final List<Object?> ops]
+        when GroupId.fromHex(group) == groupId) {
+      return (
+        group: switch (local) {
+          null => null,
+          [
+            final String title,
+            final String charter,
+            final String refs,
+            final int time,
+          ] =>
+            LocalLedgerGroup(
+              groupId: groupId,
+              localTitle: _normalizeTitle(title),
+              charterJson: _normalizeCharter(charter),
+              localPrivateRefsJson: _normalizeReferences(refs),
+              createdAtUtcMinute: time,
+            ),
+          _ => throw const SyncAuthException(),
+        },
+        entries: ops
+            .map((item) => LedgerWireCodec.decodeEntry(item, groupId))
+            .toList(),
+      );
+    }
+    throw const SyncAuthException();
+  } finally {
+    // The native worker owns a separate copy of the plaintext.
+    plain.fillRange(0, plain.length, 0);
   }
 }
 

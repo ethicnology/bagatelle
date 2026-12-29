@@ -610,12 +610,10 @@ final class GroupWorkspace {
     }
   });
 
-  Future<GroupId> join(String fragment) {
-    try {
-      return _join(InviteFragmentCodec.decode(_fragment(fragment)));
-    } on Object catch (error, stack) {
-      return Future.error(error, stack);
-    }
+  Future<GroupId> join(String fragment) async {
+    final value = _fragment(fragment);
+    final invite = await runLedgerWork(() => InviteFragmentCodec.decode(value));
+    return _join(invite);
   }
 
   Future<GroupId> _join(GroupInvite invite) async {

@@ -37,6 +37,21 @@ void main() {
   }
 
   test(
+    'native invite validation yields before reporting malformed input',
+    () async {
+      final workspace = makeWorkspace();
+      final validation = workspace.join('#bagatelle=v1.invalid');
+      final first = await Future.any([
+        validation.then((_) => 'joined', onError: (Object _) => 'rejected'),
+        Future<void>.delayed(Duration.zero).then((_) => 'event loop'),
+      ]);
+      expect(first, 'event loop');
+      await expectLater(validation, throwsFormatException);
+      expect(await workspace.ledger.listGroups(), isEmpty);
+    },
+  );
+
+  test(
     'inviteLink exports original genesis charter names, not detachable memberAlias',
     () async {
       final workspace = makeWorkspace();
