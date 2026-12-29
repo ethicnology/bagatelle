@@ -468,6 +468,92 @@ Finder _section(KitTab tab) => find.byKey(
 );
 
 void main() {
+  for (final (locale, self, other) in [
+    ('fr', 'Ajouté par toi', 'Ajouté par Camille'),
+    ('en', 'Added by you', 'Added by Camille'),
+    ('es', 'Añadido por ti', 'Añadido por Camille'),
+    ('ru', 'Добавлено тобой', 'Добавлено: Camille'),
+    ('uk', 'Додано тобою', 'Додано: Camille'),
+    ('hy', 'Ավելացրել ես դու', 'Ավելացրել է Camille'),
+  ]) {
+    testWidgets(
+      'expense detail preserves creator and payer at 320/200% ($locale)',
+      (tester) async {
+        _viewport(tester, const Size(320, 844));
+        final (host, guest) = (await tester.runAsync(() async {
+          final host = _Trip();
+          await host.create();
+          await host.expense('Train', 1000, _fiat, payer: 1);
+          final guest = _Trip();
+          guest.group = await guest.workspace.join(
+            (await host.workspace.inviteLink(host.group)).toString(),
+          );
+          await guest.workspace.ledger.merge(
+            (await host.workspace.ledger.readOps(host.group))
+                .map((row) => row.entry),
+          );
+          await guest.workspace.claim(guest.group, MemberId('m1'));
+          final root = (await guest.workspace.project(guest.group))
+              .expenses
+              .single;
+          final opening = FieldOpening.fresh(
+            fieldId: CommitmentFieldId.label,
+            value: 'Train',
+          );
+          await guest.workspace.append(
+            guest.group,
+            ExpenseUpdated(
+              targetExpenseOpId: root.rootOpId,
+              replacesOpId: root.effectiveOpId,
+              kind: root.expense.kind,
+              pocket: root.expense.pocket,
+              amount: root.expense.amount,
+              payerId: root.expense.payerId,
+              participants: root.expense.participants,
+              occurredAtUtcMinute: root.expense.occurredAtUtcMinute,
+              labelCommitmentHex: await CommitmentManager.computeCommitmentHex(
+                opening,
+              ),
+            ),
+            openings: {CommitmentFieldId.label: opening},
+          );
+          await host.workspace.ledger.merge(
+            (await guest.workspace.ledger.readOps(guest.group))
+                .map((row) => row.entry),
+          );
+          return (host, guest);
+        }))!;
+        final semantics = tester.ensureSemantics();
+        try {
+          for (final (viewer, actor) in [(host, self), (guest, other)]) {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await _mount(tester, viewer, scale: 2, locale: locale);
+            final t = BagatelleLocalizations.of(
+              tester.element(find.byType(GroupScreen)),
+            )!;
+            final payer = identical(viewer, guest)
+                ? t.paidByYou
+                : KitStrings.forLocale(Locale(locale)).paidBy('Jules');
+            await _tap(tester, find.text('Train').first);
+            final sheet = find.byWidgetPredicate(
+              (w) => w is KitSheetHeader && w.title == t.expenseDetail,
+            );
+            expect(sheet, findsOneWidget);
+            final creator = find.text(actor);
+            expect(creator, findsOneWidget);
+            expect(find.bySemanticsLabel(actor), findsOneWidget);
+            expect(find.text(payer), findsWidgets);
+            expect(tester.takeException(), isNull);
+          }
+        } finally {
+          semantics.dispose();
+          await _tearDownTrip(tester, guest);
+          await _tearDownTrip(tester, host);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'hiding pushes dirty A once and resuming B recovers later writes',
     (tester) async {
@@ -504,10 +590,10 @@ void main() {
       Future<void> settleSharing() async {
         for (var i = 0; i < 35; i++) {
           await tester.pump(const Duration(milliseconds: 100));
-        if (await _drive(tester, trip.workspace.shareState(trip.group)) ==
-            GroupShareState.noUnsharedLocalWrites) {
-          return;
-        }
+          if (await _drive(tester, trip.workspace.shareState(trip.group)) ==
+              GroupShareState.noUnsharedLocalWrites) {
+            return;
+          }
         }
         expect(
           await _drive(tester, trip.workspace.shareState(trip.group)),
