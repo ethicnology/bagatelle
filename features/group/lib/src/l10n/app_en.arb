@@ -1574,7 +1574,7 @@
   "tricountLink": "Tricount share link",
   "tricountInvalid": "This link is not recognised. Paste the Tricount share link.",
   "tricountPrivacy": "Before opening the link",
-  "tricountPrivacyBody": "Tricount will see the link and your IP address. Bagatelle sends neither your identity nor the new group’s data. The link is not saved.",
+  "tricountPrivacyBody": "Tricount will see the link and your IP address. Bagatelle doesn’t send your Bagatelle identity or the new group’s data, and it doesn’t save the link.",
   "tricountCopyOnly": "A one-time copy into a new group. The original stays unchanged and future additions won’t carry over. Photos and attachments are left out.",
   "tricountRead": "Read Tricount",
   "tricountFetching": "Reading Tricount…",

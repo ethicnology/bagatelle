@@ -402,7 +402,7 @@
   "tricountLink": "Ссылка для доступа к Tricount",
   "tricountInvalid": "Ссылка не распознана. Вставь ссылку для доступа к Tricount.",
   "tricountPrivacy": "Перед открытием ссылки",
-  "tricountPrivacyBody": "Tricount увидит ссылку и твой IP-адрес. Bagatelle не передаёт твою личность или данные новой группы. Ссылка не сохраняется.",
+  "tricountPrivacyBody": "Tricount увидит ссылку и твой IP-адрес. Bagatelle не передаёт Tricount ни твои данные профиля в Bagatelle, ни данные новой группы и не сохраняет ссылку.",
   "tricountCopyOnly": "Разовая копия в новой группе. Оригинал не изменится, новые записи не переносятся. Фото и вложения не копируются.",
   "tricountRead": "Прочитать Tricount",
   "tricountFetching": "Читаем Tricount…",

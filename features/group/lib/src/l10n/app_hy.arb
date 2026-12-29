@@ -402,7 +402,7 @@
   "tricountLink": "Tricount-ի համօգտագործման հղում",
   "tricountInvalid": "Հղումը չի ճանաչվել։ Տեղադրիր Tricount-ի համօգտագործման հղումը։",
   "tricountPrivacy": "Հղումը բացելուց առաջ",
-  "tricountPrivacyBody": "Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը չի ուղարկում ինքնության կամ նոր խմբի տվյալները։ Հղումը չի պահվում։",
+  "tricountPrivacyBody": "Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը Tricount-ին չի ուղարկում ո՛չ Bagatelle-ում քո ինքնության, ո՛չ էլ նոր խմբի տվյալները և չի պահպանում հղումը։",
   "tricountCopyOnly": "Մեկանգամյա պատճեն նոր խմբում։ Բնօրինակը չի փոխվում, նոր գրառումները չեն փոխանցվում։ Լուսանկարներն ու կցորդները չեն պատճենվում։",
   "tricountRead": "Կարդալ Tricount-ը",
   "tricountFetching": "Կարդացվում է Tricount-ը…",

@@ -1419,7 +1419,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount verá el enlace y tu dirección IP. Bagatelle no envía tu identidad ni los datos del nuevo grupo. El enlace no se guarda.';
+      'Tricount verá el enlace y tu dirección IP. Bagatelle no le envía tu identidad de Bagatelle ni los datos del nuevo grupo y tampoco guarda el enlace.';
 
   @override
   String get tricountCopyOnly =>

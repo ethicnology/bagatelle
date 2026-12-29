@@ -402,7 +402,7 @@
   "tricountLink": "Посилання для доступу до Tricount",
   "tricountInvalid": "Посилання не розпізнано. Встав посилання для доступу до Tricount.",
   "tricountPrivacy": "Перед відкриттям посилання",
-  "tricountPrivacyBody": "Tricount побачить посилання й твою IP-адресу. Bagatelle не передає твою особу або дані нової групи. Посилання не зберігається.",
+  "tricountPrivacyBody": "Tricount побачить посилання й твою IP-адресу. Bagatelle не передає Tricount ні дані твого профілю в Bagatelle, ні дані нової групи й не зберігає посилання.",
   "tricountCopyOnly": "Одноразова копія в новій групі. Оригінал не зміниться, нові записи не переносяться. Фото й вкладення не копіюються.",
   "tricountRead": "Прочитати Tricount",
   "tricountFetching": "Читаємо Tricount…",

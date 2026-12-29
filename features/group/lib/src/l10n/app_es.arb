@@ -402,7 +402,7 @@
   "tricountLink": "Enlace para compartir de Tricount",
   "tricountInvalid": "No se reconoce este enlace. Pega el enlace para compartir de Tricount.",
   "tricountPrivacy": "Antes de abrir el enlace",
-  "tricountPrivacyBody": "Tricount verá el enlace y tu dirección IP. Bagatelle no envía tu identidad ni los datos del nuevo grupo. El enlace no se guarda.",
+  "tricountPrivacyBody": "Tricount verá el enlace y tu dirección IP. Bagatelle no le envía tu identidad de Bagatelle ni los datos del nuevo grupo y tampoco guarda el enlace.",
   "tricountCopyOnly": "Copia única en un grupo nuevo. El original no cambia y no se copian las adiciones futuras, las fotos ni los archivos adjuntos.",
   "tricountRead": "Leer Tricount",
   "tricountFetching": "Leyendo Tricount…",

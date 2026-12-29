@@ -1428,7 +1428,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount verra le lien et ton adresse IP. Bagatelle ne lui envoie ni ton identité ni les données du nouveau groupe. Le lien n’est pas enregistré.';
+      'Tricount verra le lien et ton adresse IP. Bagatelle ne lui envoie ni ton identité Bagatelle ni les données du nouveau groupe, et n’enregistre pas le lien.';
 
   @override
   String get tricountCopyOnly =>

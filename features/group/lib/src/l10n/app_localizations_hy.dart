@@ -1402,7 +1402,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը չի ուղարկում ինքնության կամ նոր խմբի տվյալները։ Հղումը չի պահվում։';
+      'Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը Tricount-ին չի ուղարկում ո՛չ Bagatelle-ում քո ինքնության, ո՛չ էլ նոր խմբի տվյալները և չի պահպանում հղումը։';
 
   @override
   String get tricountCopyOnly =>

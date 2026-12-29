@@ -1424,7 +1424,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount побачить посилання й твою IP-адресу. Bagatelle не передає твою особу або дані нової групи. Посилання не зберігається.';
+      'Tricount побачить посилання й твою IP-адресу. Bagatelle не передає Tricount ні дані твого профілю в Bagatelle, ні дані нової групи й не зберігає посилання.';
 
   @override
   String get tricountCopyOnly =>
