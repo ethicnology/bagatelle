@@ -35,11 +35,13 @@ An archive can outlive redaction and relay expiry. Minimization applies both bef
 
 Five default relays improve redundancy for newly created persistent groups, but five operators can observe the client's apparent IP address, connection and event timing, and ciphertext/message sizes. Changing the defaults does not alter existing groups' relay lists. Distinct operator claims are not evidence of separate hosting, legal control, or resistance to correlated outages.
 
-## Tricount source (isolated package; not wired to the app)
+## Native Tricount copy
 
 Only an explicit fetch contacts Tricount, using `https://api.tricount.bunq.com`. The provider sees ordinary network metadata (including apparent IP, timing and sizes), the neutral User-Agent where the platform permits it, a fresh installation ID and public RSA key in a session POST, then the share token, the anonymous user/session credentials and a fresh request ID in a registry GET. The POST can create provider session state; the package does not create or edit a Tricount. No private key leaves the device. Responses are bounded and redirects are disabled. The bearer link, IDs, credentials, bodies and preview are transient: do not log or persist them. Safe exception types omit underlying provider and transport text. A browser may mask redirect/CORS details as a generic network error.
 
-The source protocol and accepted link syntax were ported from Moula. Bagatelle has not exercised this client against the live service: neutral User-Agent acceptance, browser CORS, and the `BALANCE` and `INCOME` shapes are unverified. The preview is not evidence of authenticated ledger history; unexpected rows are skipped and marked as such.
+The native surface discloses this before any connection, protects the link field like an invitation, and clears it once a preview arrives. The browser surface has no fetch control; no proxy is used. Source UUIDs and the link are not intentionally stored or shipped with the new group. Imported names and allowed expense labels are ordinary local group data and can be shared in the encrypted group, subject to the usual opening and retention rules. The secure-storage recovery marker identifies only the newly generated local group and its planned seats.
+
+The source protocol and accepted link syntax were ported from Moula. Bagatelle has not exercised this client against the live service: neutral User-Agent acceptance and the `BALANCE` and `INCOME` shapes are unverified. These transaction formats are gated off; a skipped row is not declared deleted. The preview is not evidence of authenticated ledger history and is labelled incomplete when rows are skipped. Do not ship the import as a qualified release before a controlled live fixture is verified.
 
 ## Platform storage
 

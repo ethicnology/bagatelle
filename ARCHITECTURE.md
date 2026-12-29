@@ -9,7 +9,7 @@ The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`)
 | Workspace member | Internal dependencies | Responsibility |
 | --- | --- | --- |
 | `bagatelle` | `features/group` and the seven integrated packages | Entry point, explicit wiring, typed navigation. |
-| `features/group` | `kit`, `ledger`, `pay`, `pricer`, `secrets`, `sync`, `primitives` | Group journeys and application state. |
+| `features/group` | `kit`, `ledger`, `pay`, `pricer`, `secrets`, `sync`, `primitives`, `tricount` | Group journeys and application state, including native Tricount import. |
 | `sync` | `ledger`, `secrets`, `primitives` | Handwritten NIP-01 client, replication and `sync.sqlite`. |
 | `ledger` | `pay`, `primitives` | Canonical ops, policy projection and `ledger.sqlite`. |
 | `pricer` | `primitives` | Exact quotes, canonical historical lookup and `pricer.sqlite`. |
@@ -17,7 +17,7 @@ The `bagatelle` root is the Flutter composition shell (`useRootAsPackage: true`)
 | `secrets` | `primitives` | Key material, envelope primitives and storage backends; no DB. |
 | `kit` | `primitives` | Presentational Flutter widgets, tokens, accessibility and invite QR. |
 | `primitives` | None | Exact value types, canonical identifiers and the narrow curve adapter. |
-| `tricount` | `primitives` | Isolated read-only source client and exact immutable import preview; not wired to the app, ledger, or persistence. |
+| `tricount` | `primitives` | Isolated read-only source client and exact immutable import preview; does not access the ledger or persistence. |
 
 `AppDependencies.open(...)` in `lib/bootstrap.dart` constructs dependencies at startup and passes them through explicit constructors. No package depends on the root or the feature. Use Cubit only for UI state and a simple typed `Navigator`; there is no event-driven Bloc, service locator or generated routing. UI state and view models are derived, not a second authoritative ledger.
 
@@ -77,6 +77,14 @@ Sync publishes immutable, encrypted chunks before advertising them in the device
 The device can still show writes as not yet shared after a relay accepts their data if the acknowledgment was lost or its local persistence failed. Share status does not establish peer receipt.
 
 New persistent groups start with five relays (`nos.lol`, `relay.primal.net`, `offchain.pub`, `relay.nostr.net`, and `nostr.data.haus`). Invites carry the saved group list; opening a group or rejoining it does not replace that list with the defaults. Temporary, demo, and explicit in-memory sessions do not get defaults. The configurable maximum remains eight. More relay URLs lengthen the invite; an invite too large for the QR renderer remains shareable as a link.
+
+### Native Tricount copy
+
+The app shows the privacy notice before opening the source, requires an explicit identity choice, and builds a new two-pocket group. Source identifiers are used only to map the preview to charter seats (importer `m0`); they are not copied to the ledger or used to detect repeat imports. The batch worker uses eight causal chains. Its real HLC advances in the present; only the expense timestamp carries historical time (day-only dates use local noon). It verifies each admitted row and the exact projected balances, generates and round-trips the targeted invites, and checks the existing chunk and manifest budgets before local writes.
+
+The workspace records a recoverable secure-storage marker before persisting the keys, reserves all new operation IDs in one existing-format progress write, then writes the genesis, operations, openings, and group metadata in one `mergeWithLocalGroup` transaction for an absent group. Afterward it signals one local change for automatic publication. If the outcome is ambiguous the workspace checks the committed group and its operation IDs; it does not remove keys unless it confirms absence. Startup retries marker reconciliation before the group becomes visible. No new SQL schema, ledger projection rule, or relay encoding is used.
+
+Historical backfill is foreground-only, caps each pass at 16 rows and four lookups, and deduplicates within a pass at the pricing cache's currency/UTC-minute granularity. This applies to receivers as well as importers. Unconfirmed transfer and income rows are explicitly skipped, so their preview balances are incomplete until a controlled source fixture qualifies the formats.
 
 Chunk reads request one author and chunk address at a time (limit 16). Reservation recovery requests the local writer's manifest address (limit 32). NIP-09 deletion requests are published events with up to 128 `e` tags, not result queries. Discovery requests up to 1,024 manifests by group tag, so more than 100 distinct writers can legitimately need more than 100 results; a relay with a lower cap can return a partial initial view. Known writers are queried in batches of up to 64 authors, with one current replaceable manifest per author on a conforming relay. The engine combines results across relays; no single relay guarantees complete discovery.
 
