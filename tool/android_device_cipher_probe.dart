@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:bagatelle/src/android_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
@@ -29,7 +30,7 @@ Future<void> main() async {
 Future<void> _qualify() async {
   final support = await getApplicationSupportDirectory();
   final sandbox = await support.createTemp('cipher-probe-');
-  const storage = NativeSecretsStore();
+  final storage = NativeSecretsStore(androidBarrier: flushAndroidSecureStorage);
   final entry = sandbox.uri.pathSegments.where((part) => part.isNotEmpty).last;
   final random = Random.secure();
   final key = Uint8List.fromList(List.generate(32, (_) => random.nextInt(256)));

@@ -97,6 +97,7 @@ final class GroupInvite {
       throw const FormatException('Invite conflicts with the saved group key');
     }
     if (existing == null) await keys.saveGroupSecret(groupId, _secret);
+    await keys.flush();
     await ledger.append(genesis);
     onGenesisCommitted?.call();
     if (await ledger.readLocalGroup(groupId) == null) {

@@ -12,6 +12,8 @@ import android.os.PersistableBundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
+import java.util.UUID
 
 class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
@@ -39,6 +41,37 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(
+            messenger,
+            "org.ethicnology.bagatelle/secure_storage",
+            StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue(),
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "flush") {
+                result.notImplemented()
+            } else {
+                try {
+                    val ns = "bagatelle.secrets.v1"
+                    // The pinned storage plugin uses apply() for ciphertext,
+                    // wrapped keys and configuration. Flush those exact files.
+                    val committed = listOf(
+                        "FlutterSecureKeyStorage:$ns",
+                        "FlutterSecureStorageConfiguration:$ns",
+                        ns,
+                    ).all { name ->
+                        applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+                            .edit()
+                            // Force a real disk write even after a failed apply.
+                            .putString("__bagatelle_commit_barrier", UUID.randomUUID().toString())
+                            .commit()
+                    }
+                    result.success(committed)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "org.ethicnology.bagatelle/invite_privacy",

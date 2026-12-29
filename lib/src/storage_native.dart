@@ -7,6 +7,7 @@ import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
 
 import 'android_invite_links.dart';
+import 'android_secure_storage.dart';
 import 'storage.dart';
 
 Future<String? Function()> _initialInviteInbox() async => oneShotFragment(
@@ -17,7 +18,9 @@ Future<AppStorage> openStorage(
   String? directory, {
   bool waitForWriter = false,
 }) async {
-  final secrets = await openSecretsStore();
+  final secrets = await openSecretsStore(
+    androidBarrier: Platform.isAndroid ? flushAndroidSecureStorage : null,
+  );
   if (!secrets.isPersistent) {
     secrets.close();
     return AppStorage.memory(

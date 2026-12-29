@@ -16,6 +16,12 @@ abstract class SecretsStore {
   /// Inserts atomically if the key has no value. Returns false if it exists.
   Future<bool> writeIfAbsent(String key, Uint8List value);
   Future<void> delete(String key);
+
+  /// Wait for acknowledged mutations before making dependent state durable.
+  /// Stores whose own operations already provide their backend's durability
+  /// guarantee do not require an extra barrier.
+  Future<void> flush() async {}
+
   void close();
 }
 

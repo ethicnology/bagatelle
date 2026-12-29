@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,7 +8,8 @@ import 'secrets_store.dart';
 
 /// Native secure storage. A single app isolate owns writes.
 final class NativeSecretsStore extends SecretsStore {
-  const NativeSecretsStore({
+  NativeSecretsStore({
+    this._androidBarrier,
     this._storage = const FlutterSecureStorage(
       aOptions: AndroidOptions(
         resetOnError: false,
@@ -25,6 +27,9 @@ final class NativeSecretsStore extends SecretsStore {
   });
 
   final FlutterSecureStorage _storage;
+  final Future<void> Function()? _androidBarrier;
+  int _revision = 0;
+  int _syncedRevision = -1;
   static final _writes = <String, Future<void>>{};
 
   @override
@@ -45,7 +50,10 @@ final class NativeSecretsStore extends SecretsStore {
   @override
   Future<void> write(String key, Uint8List value) {
     final encoded = base64Url.encode(value);
-    return _queueWrite(key, () => _storage.write(key: key, value: encoded));
+    return _queueWrite(
+      key,
+      () => _mutate(() => _storage.write(key: key, value: encoded)),
+    );
   }
 
   @override
@@ -53,14 +61,36 @@ final class NativeSecretsStore extends SecretsStore {
     final encoded = base64Url.encode(value);
     return _queueWrite(key, () async {
       if (await _storage.containsKey(key: key)) return false;
-      await _storage.write(key: key, value: encoded);
+      await _mutate(() => _storage.write(key: key, value: encoded));
       return true;
     });
   }
 
   @override
   Future<void> delete(String key) =>
-      _queueWrite(key, () => _storage.delete(key: key));
+      _queueWrite(key, () => _mutate(() => _storage.delete(key: key)));
+
+  Future<void> _mutate(Future<void> Function() write) async {
+    try {
+      await write();
+    } finally {
+      // A plugin failure is not proof that no mutation happened.
+      _revision++;
+    }
+  }
+
+  @override
+  Future<void> flush() async {
+    final barrier = _androidBarrier;
+    if (!Platform.isAndroid && barrier == null) return;
+    if (barrier == null) {
+      throw StateError('Native secure storage durability barrier unavailable');
+    }
+    final revision = _revision;
+    if (_syncedRevision >= revision) return;
+    await barrier();
+    if (_syncedRevision < revision) _syncedRevision = revision;
+  }
 
   @override
   void close() {}

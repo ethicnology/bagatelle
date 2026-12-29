@@ -27,8 +27,17 @@ final class BagatelleKeyManager {
   static const _tagSalt = 'bagatelle.discovery-tag.salt.v1!';
   static const _tagInfo = 'bagatelle.tag.v1';
 
-  Future<DatabaseKey32> getOrCreateDatabaseKey(DatabaseSlot slot) async =>
-      DatabaseKey32(await _getOrCreate('db.v1/${slot.name}', _random32));
+  Future<DatabaseKey32> getOrCreateDatabaseKey(DatabaseSlot slot) async {
+    final key = await _getOrCreate('db.v1/${slot.name}', _random32);
+    try {
+      await flush();
+      return DatabaseKey32(key);
+    } finally {
+      key.fillRange(0, key.length, 0);
+    }
+  }
+
+  Future<void> flush() => _store.flush();
 
   Uint8List generateGroupSecret() => _random32();
 
@@ -95,6 +104,7 @@ final class BagatelleKeyManager {
   Future<Secp256k1Keypair> rotateOuterNostrKeypair(GroupId group) async {
     final entry = _generatePair();
     await _store.write('outer.v1/${group.toHex()}', entry);
+    await flush();
     return _readPair(entry);
   }
 
@@ -103,8 +113,15 @@ final class BagatelleKeyManager {
     MemberId member,
   ) => _getOrCreatePair('author.v1/${group.toHex()}/${member.value}');
 
-  Future<Secp256k1Keypair> _getOrCreatePair(String key) async =>
-      _readPair(await _getOrCreate(key, _generatePair));
+  Future<Secp256k1Keypair> _getOrCreatePair(String key) async {
+    final entry = await _getOrCreate(key, _generatePair);
+    try {
+      await flush();
+      return _readPair(entry);
+    } finally {
+      entry.fillRange(0, entry.length, 0);
+    }
+  }
 
   Future<Uint8List> _getOrCreate(
     String key,

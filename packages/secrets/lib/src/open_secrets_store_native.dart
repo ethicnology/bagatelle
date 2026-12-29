@@ -3,11 +3,13 @@ import 'dart:io';
 import 'native_secrets_store.dart';
 import 'secrets_store.dart';
 
-Future<SecretsStore> openSecretsStore() async {
+Future<SecretsStore> openSecretsStore({
+  Future<void> Function()? androidBarrier,
+}) async {
   if (Platform.isLinux && !await _linuxSecretServiceAvailable()) {
     return InMemorySecretsStore();
   }
-  return const NativeSecretsStore();
+  return NativeSecretsStore(androidBarrier: androidBarrier);
 }
 
 Future<bool> _linuxSecretServiceAvailable() async {

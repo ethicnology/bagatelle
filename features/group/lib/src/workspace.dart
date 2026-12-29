@@ -96,6 +96,8 @@ final class GroupWorkspace {
   late final pendingRepayment = PendingRepaymentOwner._(this);
   late final StreamSubscription<GroupId> _shareChanges;
   Future<void>? _shareStartup;
+  Future<void>? _tricountReconciliation;
+  bool _tricountWriterPending = false;
   Stream<GroupId> get changes => _changes.stream;
   Future<void> _tail = Future.value();
   bool _closing = false;
@@ -783,6 +785,8 @@ final class GroupWorkspace {
     if (spec.claimXOnlyPubkeyHex != null && !rotate) {
       throw const FormatException('This seat needs its own invitation');
     }
+    // The binding must not outlive the device key it refers to.
+    await secrets.flush();
     var changed = false;
     try {
       if (spec.authorXOnlyPubkeyHex == null || rotate) {
@@ -914,11 +918,14 @@ final class GroupWorkspace {
     MemberId member,
     String? name,
     bool unconfirmed,
-  ) => _write(group, 'pendingSlot', {
-    'member': member.value,
-    'name': name,
-    'unconfirmed': unconfirmed,
-  });
+  ) async {
+    await _write(group, 'pendingSlot', {
+      'member': member.value,
+      'name': name,
+      'unconfirmed': unconfirmed,
+    });
+    await secrets.flush();
+  }
 
   Future<String> requestNewSlot(GroupId group, MemberId requested) =>
       _serial(() async {
@@ -1385,7 +1392,6 @@ final class GroupWorkspace {
   Future<void> _prepareExistingGroups() async {
     try {
       if (demo) return;
-      await _tryReconcileTricountImport();
       if (temporary) return;
       // A creation interrupted before saving its group row is not listed.
       // Its unused reservation may remain, but is not a saved journal op.
