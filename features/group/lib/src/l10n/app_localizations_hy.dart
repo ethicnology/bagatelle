@@ -1378,4 +1378,140 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWaiting => 'Սպասման մեջ';
+
+  @override
+  String get tricountImport => 'Ներմուծել Tricount';
+
+  @override
+  String get tricountWeb =>
+      'Tricount-ի ներմուծումը հասանելի է բջջային հավելվածում, ոչ թե դիտարկիչում։';
+
+  @override
+  String get tricountPersistent =>
+      'Ներմուծման համար անհրաժեշտ է մշտական պահոց։';
+
+  @override
+  String get tricountLink => 'Tricount-ի համօգտագործման հղում';
+
+  @override
+  String get tricountInvalid =>
+      'Հղումը չի ճանաչվել։ Տեղադրիր Tricount-ի համօգտագործման հղումը։';
+
+  @override
+  String get tricountPrivacy => 'Հղումը բացելուց առաջ';
+
+  @override
+  String get tricountPrivacyBody =>
+      'Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը չի ուղարկում ինքնության կամ նոր խմբի տվյալները։ Հղումը չի պահվում։ Ոչ պաշտոնական հասանելիությունը կարող է դադարել աշխատել։';
+
+  @override
+  String get tricountCopyOnly =>
+      'Մեկանգամյա պատճեն նոր խմբում։ Բնօրինակը չի փոխվում, նոր գրառումները չեն փոխանցվում։ Լուսանկարներն ու կցորդները չեն պատճենվում։';
+
+  @override
+  String get tricountRead => 'Կարդալ Tricount-ը';
+
+  @override
+  String get tricountFetching => 'Կարդացվում է Tricount-ը…';
+
+  @override
+  String get tricountOffline => 'Ինտերնետ կապ չկա';
+
+  @override
+  String get tricountTimeout => 'Tricount-ի պատասխանը ուշանում է';
+
+  @override
+  String get tricountRefused => 'Հղումը մերժվել է կամ չի գտնվել';
+
+  @override
+  String get tricountCurrency => 'Արժույթը չի աջակցվում';
+
+  @override
+  String get tricountUnreadable => 'Tricount-ի ձևաչափն անընթեռնելի է';
+
+  @override
+  String get tricountChangeLink => 'Փոխել հղումը';
+
+  @override
+  String get tricountRetry => 'Կրկին փորձել';
+
+  @override
+  String get tricountCancel => 'Չեղարկել';
+
+  @override
+  String get tricountClose => 'Փակել';
+
+  @override
+  String get tricountPreview => 'Ներմուծման նախադիտում';
+
+  @override
+  String get tricountOnePerson =>
+      'Մեկ հոգի պետք է ներմուծի Tricount-ը, ապա հրավիրի մյուսներին։';
+
+  @override
+  String get tricountIncomplete =>
+      'Որոշ տողեր չեն ներմուծվի։ Մնացորդները թերի են։';
+
+  @override
+  String get tricountUnconfirmed =>
+      'Փոխհատուցումը կամ եկամուտը չի ներմուծվել․ ձևաչափը հաստատված չէ։';
+
+  @override
+  String get tricountInactive => 'Ոչ ակտիվ տողը չի ներմուծվել։';
+
+  @override
+  String get tricountUnreadableRow => 'Անընթեռնելի տողը չի ներմուծվել։';
+
+  @override
+  String get tricountLimits =>
+      'Այս Tricount-ը գերազանցում է Bagatelle-ի ներմուծման սահմանները։';
+
+  @override
+  String get tricountEmpty =>
+      'Պատճենելու ծախսեր չկան։ Կարող ես ստեղծել խումբը իր անդամներով։';
+
+  @override
+  String get tricountChoose => 'Ընտրել, թե ով եմ ես';
+
+  @override
+  String get tricountCreate => 'Ստեղծել նոր խումբ';
+
+  @override
+  String get tricountCreating => 'Ստեղծվում է խումբը…';
+
+  @override
+  String get tricountCanCancel => 'Դեռ կարող ես չեղարկել նախապատրաստումը։';
+
+  @override
+  String get tricountCommitting =>
+      'Խումբը պահվում է։ Չեղարկել այլևս հնարավոր չէ։';
+
+  @override
+  String get tricountUnknown =>
+      'Չհաջողվեց հաստատել խմբի ստեղծումը։ Կրկին փորձելուց առաջ ստուգիր խմբերդ։';
+
+  @override
+  String get tricountFailed => 'Խումբը չի ստեղծվել։';
+
+  @override
+  String get tricountDone => 'Խումբը ներմուծված է';
+
+  @override
+  String get tricountAuthored =>
+      'Ներմուծված ծախսերը նշված են որպես քո կողմից ավելացված։';
+
+  @override
+  String get tricountOriginal => 'Նախկին Tricount-ը մնում է առցանց։';
+
+  @override
+  String tricountSkipped(String count) {
+    return 'Բաց թողնված տողեր՝ $count։ Մնացորդները թերի են։';
+  }
+
+  @override
+  String get tricountLabels =>
+      'Որոշ պիտակներ կամ անուններ փոփոխվել են․ գումարները չեն փոխվել։';
+
+  @override
+  String get tricountOpen => 'Բացել խումբը';
 }

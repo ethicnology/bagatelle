@@ -1405,4 +1405,138 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWaiting => 'В ожидании';
+
+  @override
+  String get tricountImport => 'Импортировать Tricount';
+
+  @override
+  String get tricountWeb =>
+      'Импорт из Tricount доступен в мобильном приложении, но не в браузере.';
+
+  @override
+  String get tricountPersistent => 'Для импорта нужно постоянное хранилище.';
+
+  @override
+  String get tricountLink => 'Ссылка для доступа к Tricount';
+
+  @override
+  String get tricountInvalid =>
+      'Ссылка не распознана. Вставь ссылку для доступа к Tricount.';
+
+  @override
+  String get tricountPrivacy => 'Перед открытием ссылки';
+
+  @override
+  String get tricountPrivacyBody =>
+      'Tricount увидит ссылку и твой IP-адрес. Bagatelle не передаёт твою личность или данные новой группы. Ссылка не сохраняется. Неофициальный доступ может перестать работать.';
+
+  @override
+  String get tricountCopyOnly =>
+      'Разовая копия в новой группе. Оригинал не изменится, новые записи не переносятся. Фото и вложения не копируются.';
+
+  @override
+  String get tricountRead => 'Прочитать Tricount';
+
+  @override
+  String get tricountFetching => 'Читаем Tricount…';
+
+  @override
+  String get tricountOffline => 'Нет подключения к интернету';
+
+  @override
+  String get tricountTimeout => 'Tricount слишком долго отвечает';
+
+  @override
+  String get tricountRefused => 'Ссылка отклонена или не найдена';
+
+  @override
+  String get tricountCurrency => 'Валюта не поддерживается';
+
+  @override
+  String get tricountUnreadable => 'Не удалось прочитать формат Tricount';
+
+  @override
+  String get tricountChangeLink => 'Изменить ссылку';
+
+  @override
+  String get tricountRetry => 'Попробовать снова';
+
+  @override
+  String get tricountCancel => 'Отмена';
+
+  @override
+  String get tricountClose => 'Закрыть';
+
+  @override
+  String get tricountPreview => 'Предпросмотр импорта';
+
+  @override
+  String get tricountOnePerson =>
+      'Пусть один участник импортирует Tricount, а затем пригласит остальных.';
+
+  @override
+  String get tricountIncomplete =>
+      'Некоторые строки не будут импортированы. Балансы неполные.';
+
+  @override
+  String get tricountUnconfirmed =>
+      'Возмещение или доход не импортированы: формат не подтверждён.';
+
+  @override
+  String get tricountInactive => 'Неактивная строка не импортирована.';
+
+  @override
+  String get tricountUnreadableRow => 'Нечитаемая строка не импортирована.';
+
+  @override
+  String get tricountLimits =>
+      'Этот Tricount превышает ограничения импорта Bagatelle.';
+
+  @override
+  String get tricountEmpty =>
+      'Нет расходов для копирования. Можно создать группу с её участниками.';
+
+  @override
+  String get tricountChoose => 'Выбрать, кто я';
+
+  @override
+  String get tricountCreate => 'Создать новую группу';
+
+  @override
+  String get tricountCreating => 'Создаём группу…';
+
+  @override
+  String get tricountCanCancel => 'Подготовку ещё можно отменить.';
+
+  @override
+  String get tricountCommitting => 'Сохраняем группу. Отменить уже нельзя.';
+
+  @override
+  String get tricountUnknown =>
+      'Не удалось подтвердить создание группы. Проверь список групп, прежде чем повторить попытку.';
+
+  @override
+  String get tricountFailed => 'Группа не создана.';
+
+  @override
+  String get tricountDone => 'Группа импортирована';
+
+  @override
+  String get tricountAuthored =>
+      'Импортированные расходы отображаются как добавленные тобой.';
+
+  @override
+  String get tricountOriginal => 'Исходный Tricount остаётся доступным.';
+
+  @override
+  String tricountSkipped(String count) {
+    return 'Пропущено строк: $count. Балансы неполные.';
+  }
+
+  @override
+  String get tricountLabels =>
+      'Некоторые названия или имена изменены; суммы не изменились.';
+
+  @override
+  String get tricountOpen => 'Открыть группу';
 }

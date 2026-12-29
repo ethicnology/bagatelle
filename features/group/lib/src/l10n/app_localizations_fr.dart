@@ -1404,4 +1404,140 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get pendingRepaymentWaiting => 'En attente';
+
+  @override
+  String get tricountImport => 'Importer un Tricount';
+
+  @override
+  String get tricountWeb =>
+      'L’import Tricount est disponible dans l’application mobile, pas dans le navigateur.';
+
+  @override
+  String get tricountPersistent =>
+      'L’import nécessite un espace de stockage permanent.';
+
+  @override
+  String get tricountLink => 'Lien de partage Tricount';
+
+  @override
+  String get tricountInvalid =>
+      'Ce lien n’est pas reconnu. Colle le lien de partage Tricount.';
+
+  @override
+  String get tricountPrivacy => 'Avant de lire le lien';
+
+  @override
+  String get tricountPrivacyBody =>
+      'Tricount verra le lien et ton adresse IP. Bagatelle ne lui envoie ni ton identité ni les données du nouveau groupe. Le lien n’est pas enregistré. Accès non officiel : il peut cesser de fonctionner.';
+
+  @override
+  String get tricountCopyOnly =>
+      'Copie unique dans un nouveau groupe. L’original ne change pas et les ajouts futurs ne suivent pas. Photos et pièces jointes exclues.';
+
+  @override
+  String get tricountRead => 'Lire le Tricount';
+
+  @override
+  String get tricountFetching => 'Lecture du Tricount…';
+
+  @override
+  String get tricountOffline => 'Pas de connexion Internet';
+
+  @override
+  String get tricountTimeout => 'Tricount met trop de temps à répondre';
+
+  @override
+  String get tricountRefused => 'Lien refusé ou introuvable';
+
+  @override
+  String get tricountCurrency => 'Devise non prise en charge';
+
+  @override
+  String get tricountUnreadable => 'Format Tricount illisible';
+
+  @override
+  String get tricountChangeLink => 'Changer le lien';
+
+  @override
+  String get tricountRetry => 'Réessayer';
+
+  @override
+  String get tricountCancel => 'Annuler';
+
+  @override
+  String get tricountClose => 'Fermer';
+
+  @override
+  String get tricountPreview => 'Aperçu de l’import';
+
+  @override
+  String get tricountOnePerson =>
+      'Une seule personne importe le Tricount, puis invite les autres.';
+
+  @override
+  String get tricountIncomplete =>
+      'Des lignes ne seront pas importées. Les soldes sont incomplets.';
+
+  @override
+  String get tricountUnconfirmed =>
+      'Remboursement ou revenu non importé : format non confirmé.';
+
+  @override
+  String get tricountInactive => 'Ligne non active, non importée.';
+
+  @override
+  String get tricountUnreadableRow => 'Ligne illisible, non importée.';
+
+  @override
+  String get tricountLimits =>
+      'Ce Tricount dépasse les limites d’import de Bagatelle.';
+
+  @override
+  String get tricountEmpty =>
+      'Aucune dépense à copier. Tu peux créer le groupe avec ses membres.';
+
+  @override
+  String get tricountChoose => 'Choisir qui je suis';
+
+  @override
+  String get tricountCreate => 'Créer le nouveau groupe';
+
+  @override
+  String get tricountCreating => 'Création du groupe…';
+
+  @override
+  String get tricountCanCancel => 'Tu peux encore annuler la préparation.';
+
+  @override
+  String get tricountCommitting =>
+      'Enregistrement en cours. L’annulation n’est plus possible.';
+
+  @override
+  String get tricountUnknown =>
+      'Impossible de confirmer si le groupe a été créé. Vérifie tes groupes avant de réessayer.';
+
+  @override
+  String get tricountFailed => 'Le groupe n’a pas été créé.';
+
+  @override
+  String get tricountDone => 'Groupe importé';
+
+  @override
+  String get tricountAuthored =>
+      'Les dépenses importées apparaissent comme ajoutées par toi.';
+
+  @override
+  String get tricountOriginal => 'L’ancien Tricount reste en ligne.';
+
+  @override
+  String tricountSkipped(String count) {
+    return 'Lignes ignorées : $count. Les soldes sont incomplets.';
+  }
+
+  @override
+  String get tricountLabels =>
+      'Des libellés ou des noms ont été ajustés ; les montants n’ont pas changé.';
+
+  @override
+  String get tricountOpen => 'Ouvrir le groupe';
 }

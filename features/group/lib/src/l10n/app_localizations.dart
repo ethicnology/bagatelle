@@ -2486,6 +2486,246 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Pending'**
   String get pendingRepaymentWaiting;
+
+  /// No description provided for @tricountImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import a Tricount'**
+  String get tricountImport;
+
+  /// No description provided for @tricountWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Tricount import is available in the mobile app, not in the browser.'**
+  String get tricountWeb;
+
+  /// No description provided for @tricountPersistent.
+  ///
+  /// In en, this message translates to:
+  /// **'Import requires persistent storage.'**
+  String get tricountPersistent;
+
+  /// No description provided for @tricountLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Tricount share link'**
+  String get tricountLink;
+
+  /// No description provided for @tricountInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This link is not recognised. Paste the Tricount share link.'**
+  String get tricountInvalid;
+
+  /// No description provided for @tricountPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Before opening the link'**
+  String get tricountPrivacy;
+
+  /// No description provided for @tricountPrivacyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tricount will see the link and your IP address. Bagatelle sends neither your identity nor the new group’s data. The link is not saved. Unofficial access may stop working.'**
+  String get tricountPrivacyBody;
+
+  /// No description provided for @tricountCopyOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'A one-time copy into a new group. The original stays unchanged and future additions won’t carry over. Photos and attachments are left out.'**
+  String get tricountCopyOnly;
+
+  /// No description provided for @tricountRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read Tricount'**
+  String get tricountRead;
+
+  /// No description provided for @tricountFetching.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading Tricount…'**
+  String get tricountFetching;
+
+  /// No description provided for @tricountOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get tricountOffline;
+
+  /// No description provided for @tricountTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Tricount is taking too long to respond'**
+  String get tricountTimeout;
+
+  /// No description provided for @tricountRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Link refused or not found'**
+  String get tricountRefused;
+
+  /// No description provided for @tricountCurrency.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported currency'**
+  String get tricountCurrency;
+
+  /// No description provided for @tricountUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Tricount format unreadable'**
+  String get tricountUnreadable;
+
+  /// No description provided for @tricountChangeLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Change link'**
+  String get tricountChangeLink;
+
+  /// No description provided for @tricountRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tricountRetry;
+
+  /// No description provided for @tricountCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get tricountCancel;
+
+  /// No description provided for @tricountClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get tricountClose;
+
+  /// No description provided for @tricountPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Import preview'**
+  String get tricountPreview;
+
+  /// No description provided for @tricountOnePerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Only one person should import the Tricount, then invite the others.'**
+  String get tricountOnePerson;
+
+  /// No description provided for @tricountIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some rows won’t be imported. The balances are incomplete.'**
+  String get tricountIncomplete;
+
+  /// No description provided for @tricountUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reimbursement or income not imported: unconfirmed format.'**
+  String get tricountUnconfirmed;
+
+  /// No description provided for @tricountInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive row, not imported.'**
+  String get tricountInactive;
+
+  /// No description provided for @tricountUnreadableRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Unreadable row, not imported.'**
+  String get tricountUnreadableRow;
+
+  /// No description provided for @tricountLimits.
+  ///
+  /// In en, this message translates to:
+  /// **'This Tricount exceeds Bagatelle’s import limits.'**
+  String get tricountLimits;
+
+  /// No description provided for @tricountEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no expenses to copy. You can create the group with its members.'**
+  String get tricountEmpty;
+
+  /// No description provided for @tricountChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose who I am'**
+  String get tricountChoose;
+
+  /// No description provided for @tricountCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create new group'**
+  String get tricountCreate;
+
+  /// No description provided for @tricountCreating.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating group…'**
+  String get tricountCreating;
+
+  /// No description provided for @tricountCanCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still cancel preparation.'**
+  String get tricountCanCancel;
+
+  /// No description provided for @tricountCommitting.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving the group. It can no longer be cancelled.'**
+  String get tricountCommitting;
+
+  /// No description provided for @tricountUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not confirm whether the group was created. Check your groups before trying again.'**
+  String get tricountUnknown;
+
+  /// No description provided for @tricountFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The group was not created.'**
+  String get tricountFailed;
+
+  /// No description provided for @tricountDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Group imported'**
+  String get tricountDone;
+
+  /// No description provided for @tricountAuthored.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported expenses appear as added by you.'**
+  String get tricountAuthored;
+
+  /// No description provided for @tricountOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'The old Tricount stays online.'**
+  String get tricountOriginal;
+
+  /// No description provided for @tricountSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows skipped: {count}. The balances are incomplete.'**
+  String tricountSkipped(String count);
+
+  /// No description provided for @tricountLabels.
+  ///
+  /// In en, this message translates to:
+  /// **'Some labels or names were adjusted; amounts did not change.'**
+  String get tricountLabels;
+
+  /// No description provided for @tricountOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open group'**
+  String get tricountOpen;
 }
 
 class _BagatelleLocalizationsDelegate
