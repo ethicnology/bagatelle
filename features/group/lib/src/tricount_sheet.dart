@@ -71,6 +71,8 @@ final class _TricountSheetState extends State<_TricountSheet> {
   TricountImportCancellation? _createCancellation;
   TricountShareLink? _capability;
   TricountPreview? _preview;
+  Map<String, String> _displayNames = const {};
+  Set<String> _homonyms = const {};
   TricountFailure? _fetchFailure;
   TricountImportFailure? _createFailure;
   String? _member;
@@ -112,6 +114,15 @@ final class _TricountSheetState extends State<_TricountSheet> {
       _link.clear();
       _capability = null;
       _preview = preview;
+      _displayNames = tricountDisplayNames(preview);
+      final counts = <String, int>{};
+      for (final member in preview.members.values) {
+        counts.update(member.name, (count) => count + 1, ifAbsent: () => 1);
+      }
+      _homonyms = {
+        for (final member in preview.members.values)
+          if (counts[member.name]! > 1) member.id,
+      };
       _show(_ImportStep.preview);
     } on TricountException catch (error) {
       if (!mounted || !identical(cancel, _fetchCancellation)) return;
@@ -122,6 +133,14 @@ final class _TricountSheetState extends State<_TricountSheet> {
       _fetchFailure = TricountFailure.unreadableFormat;
       _show(_ImportStep.fetchError);
     }
+  }
+
+  void _backToLink() {
+    _preview = null;
+    _displayNames = const {};
+    _homonyms = const {};
+    _member = null;
+    _show(_ImportStep.link);
   }
 
   Future<TricountPreview> _readSource(
@@ -173,21 +192,51 @@ final class _TricountSheetState extends State<_TricountSheet> {
   @override
   Widget build(BuildContext context) {
     final t = _l10n(context);
+    final type = KitTheme.typeOf(context);
     final data = _preview;
+    final back = switch (_step) {
+      _ImportStep.preview => _backToLink,
+      _ImportStep.identity => () => _show(_ImportStep.preview),
+      _ImportStep.fetching || _ImportStep.creating => _close,
+      _ImportStep.fetchError => _backToLink,
+      _ImportStep.failed =>
+        _createFailure == TricountImportFailure.unknown
+            ? _close
+            : () => _show(_ImportStep.identity),
+      _ => null,
+    };
+    final backWithinPreview =
+        _step == _ImportStep.preview || _step == _ImportStep.identity;
     final top = switch (_step) {
       _ImportStep.link => [
+        _heading(context, t.tricountLink),
+        const SizedBox(height: 8),
         KitTextInput(
           controller: _link,
           label: t.tricountLink,
+          placeholder: 'https://tricount.com/…',
+          outlined: true,
           privateEntry: true,
           keyboardType: TextInputType.url,
           onChanged: _validate,
+          height: MediaQuery.textScalerOf(context).scale(16) > 25 ? 64 : 48,
+          textStyle: type.body,
         ),
-        if (_link.text.isNotEmpty && _capability == null)
-          Text(t.tricountInvalid),
+        if (_link.text.isNotEmpty && _capability == null) ...[
+          const SizedBox(height: 8),
+          Semantics(liveRegion: true, child: Text(t.tricountInvalid)),
+        ],
+        const SizedBox(height: 16),
+        const _TricountRule(),
+        const SizedBox(height: 16),
         _heading(context, t.tricountPrivacy),
+        const SizedBox(height: 6),
         Text(t.tricountPrivacyBody),
-        Text(t.tricountCopyOnly),
+        const SizedBox(height: 8),
+        Text(t.tricountUnofficial, style: type.caption),
+        const SizedBox(height: 16),
+        Text(t.tricountCopyOnly, style: type.caption),
+        const SizedBox(height: 16),
         KitTextControl(
           t.tricountRead,
           primary: true,
@@ -207,24 +256,63 @@ final class _TricountSheetState extends State<_TricountSheet> {
         }),
       ],
       _ImportStep.preview => [
-        _heading(context, data!.title),
+        _heading(context, data!.title, size: 28),
+        const SizedBox(height: 4),
+        Text(
+          t.tricountToCopy(data.members.length, data.rows.length),
+          style: type.caption,
+        ),
+        const SizedBox(height: 16),
         Text(t.tricountOnePerson),
-        if (data.hasSkippedRows) Text(t.tricountIncomplete),
-        if (data.members.length > 16) Text(t.tricountLimits),
-        if (data.rows.isEmpty && !data.hasSkippedRows) Text(t.tricountEmpty),
+        if (data.members.length > 16) ...[
+          const SizedBox(height: 16),
+          _TricountNotice(t.tricountLimits),
+        ],
+        if (data.rows.isEmpty && !data.hasSkippedRows) ...[
+          const SizedBox(height: 16),
+          _TricountNotice(t.tricountEmpty),
+        ],
+        if (data.hasSkippedRows) ...[
+          const SizedBox(height: 16),
+          _TricountNotice(t.tricountIncomplete(data.skipped.length)),
+        ],
+        if (_homonyms.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _TricountNotice(t.tricountHomonyms),
+        ],
       ],
       _ImportStep.identity => [
-        _heading(context, t.whoAreYou),
-        Text(data!.title),
+        _heading(context, t.whoAreYou, size: 28),
+        const SizedBox(height: 4),
+        Text(data!.title, style: type.caption),
+        const SizedBox(height: 12),
         for (final member in data.members.values)
-          KitRadioChoice(
-            member.name,
-            checked: _member == member.id,
-            onTap: () => setState(() => _member = member.id),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              KitRadioChoice(
+                _displayNames[member.id]!,
+                checked: _member == member.id,
+                onTap: () => setState(() => _member = member.id),
+              ),
+              if (_homonyms.contains(member.id))
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 26,
+                    bottom: 8,
+                  ),
+                  child: KitFormattedAmount(
+                    key: ValueKey('tricount-identity-balance-${member.id}'),
+                    amount: _balance(data, member.id),
+                    style: type.caption,
+                  ),
+                ),
+            ],
           ),
       ],
       _ImportStep.creating => [
         ..._status(context, t.tricountCreating),
+        const SizedBox(height: 16),
         Text(_committing ? t.tricountCommitting : t.tricountCanCancel),
       ],
       _ImportStep.failed => [
@@ -232,20 +320,39 @@ final class _TricountSheetState extends State<_TricountSheet> {
           TricountImportFailure.unknown => t.tricountUnknown,
           TricountImportFailure.limits => t.tricountLimits,
           _ => t.tricountFailed,
-        }),
+        }, size: 26),
+        if (_createFailure != TricountImportFailure.unknown) ...[
+          const SizedBox(height: 16),
+          Text(t.tricountNoGroup),
+        ],
       ],
       _ImportStep.done => [
         const Align(alignment: Alignment.centerLeft, child: KitCheckIcon()),
-        _heading(context, t.tricountDone),
-        Text(data!.title),
-        Text(t.tricountAuthored),
+        const SizedBox(height: 12),
+        _heading(context, t.tricountDone, size: 28),
+        const SizedBox(height: 8),
+        Text(data!.title, style: type.style(18, weight: 700)),
+        Text(
+          t.tricountCopied(data.members.length, data.rows.length),
+          style: type.caption,
+        ),
+        const SizedBox(height: 16),
+        if (data.rows.isNotEmpty) ...[
+          Text(t.tricountAuthored),
+          const SizedBox(height: 8),
+        ],
         Text(t.tricountOriginal),
-        if (data.hasSkippedRows)
-          Text(t.tricountSkipped('${data.skipped.length}')),
+        if (data.hasSkippedRows) ...[
+          const SizedBox(height: 16),
+          _TricountNotice(t.tricountSkipped(data.skipped.length)),
+        ],
         if (_adjusted > 0 ||
             data.titleAdjusted ||
             data.members.values.any((member) => member.nameAdjusted))
-          Text(t.tricountLabels),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(t.tricountLabels, style: type.caption),
+          ),
       ],
     };
     final skipped = _step == _ImportStep.preview
@@ -254,25 +361,36 @@ final class _TricountSheetState extends State<_TricountSheet> {
     final bottom = _step != _ImportStep.preview
         ? const <Widget>[]
         : [
-            for (final member in data!.members.values)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(member.name),
-                  KitFormattedAmount(
-                    amount: kitAmount(
-                      data.balances[member.id]!,
-                      Pocket.fiat(data.currency),
-                      signed: true,
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 18),
+            const _TricountRule(),
+            const SizedBox(height: 12),
+            _heading(
+              context,
+              data!.hasSkippedRows
+                  ? t.tricountPartialBalances
+                  : t.tricountBalances,
+            ),
+            const SizedBox(height: 4),
+            if (!data.hasSkippedRows && data.rows.isNotEmpty)
+              Text(t.tricountCompare, style: type.caption),
+            if (!data.hasSkippedRows &&
+                data.rows.isNotEmpty &&
+                data.balances.values.every((amount) => amount == BigInt.zero))
+              Text(t.tricountZero, style: type.caption),
+            for (final member in data.members.values)
+              _TricountBalanceRow(
+                _displayNames[member.id]!,
+                _balance(data, member.id),
               ),
           ];
     final controls = switch (_step) {
       _ImportStep.link => const <Widget>[],
       _ImportStep.fetching || _ImportStep.creating => [
-        KitTextControl(t.tricountCancel, onTap: _committing ? null : _close),
+        KitTextControl(
+          t.tricountCancel,
+          secondary: true,
+          onTap: _committing ? null : _close,
+        ),
       ],
       _ImportStep.fetchError => [
         KitTextControl(
@@ -304,18 +422,19 @@ final class _TricountSheetState extends State<_TricountSheet> {
         ),
       ],
       _ImportStep.failed => [
+        KitTextControl(t.tricountClose, onTap: _close),
         if (_createFailure != TricountImportFailure.unknown)
           KitTextControl(
             t.tricountRetry,
-            onTap: () => _show(_ImportStep.identity),
+            primary: true,
+            onTap: () => unawaited(_create()),
           ),
-        KitTextControl(t.tricountClose, onTap: _close),
       ],
       _ImportStep.done => [
         KitTextControl(t.tricountOpen, onTap: _close),
         if (data!.members.length > 1)
           KitTextControl(
-            t.inviteFriends,
+            t.tricountInvite,
             primary: true,
             onTap: () => _close(invite: true),
           ),
@@ -324,14 +443,19 @@ final class _TricountSheetState extends State<_TricountSheet> {
     final height = MediaQuery.sizeOf(context).height;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return PopScope(
-      canPop: !_committing && _step != _ImportStep.done,
+      canPop: !_committing && _step != _ImportStep.done && !backWithinPreview,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _step == _ImportStep.done) _close();
+        if (didPop) return;
+        if (_step == _ImportStep.done) {
+          _close();
+        } else if (backWithinPreview) {
+          back?.call();
+        }
       },
       child: Padding(
         padding: EdgeInsets.only(bottom: keyboard),
         child: SizedBox(
-          height: (height * .9 - keyboard).clamp(160, height).toDouble(),
+          height: (height - 48 - keyboard).clamp(160, height).toDouble(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -345,16 +469,16 @@ final class _TricountSheetState extends State<_TricountSheet> {
                   title: _step == _ImportStep.preview
                       ? t.tricountPreview
                       : t.tricountImport,
-                  onBack: _step == _ImportStep.identity
-                      ? () => _show(_ImportStep.preview)
-                      : null,
+                  onBack: back,
                   onDismiss: _close,
                 ),
               Expanded(
                 child: ListView.builder(
                   key: ValueKey(_step),
                   controller: _scroll,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   itemCount: top.length + skipped.length + bottom.length,
                   itemBuilder: (context, index) {
                     final body = index < top.length
@@ -362,10 +486,7 @@ final class _TricountSheetState extends State<_TricountSheet> {
                         : index < top.length + skipped.length
                         ? _skipped(context, skipped[index - top.length])
                         : bottom[index - top.length - skipped.length];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: body,
-                    );
+                    return body;
                   },
                 ),
               ),
@@ -384,11 +505,21 @@ final class _TricountSheetState extends State<_TricountSheet> {
     );
   }
 
-  Widget _heading(BuildContext context, String label) =>
-      Text(label, style: KitTheme.typeOf(context).style(24, weight: 800));
+  KitAmount _balance(TricountPreview data, String id) =>
+      kitAmount(data.balances[id]!, Pocket.fiat(data.currency), signed: true);
+
+  Widget _heading(BuildContext context, String label, {double size = 18}) =>
+      Semantics(
+        header: true,
+        child: Text(
+          label,
+          style: KitTheme.typeOf(context).style(size, weight: 800),
+        ),
+      );
 
   List<Widget> _status(BuildContext context, String title) => [
-    Semantics(liveRegion: true, child: _heading(context, title)),
+    Semantics(liveRegion: true, child: _heading(context, title, size: 26)),
+    const SizedBox(height: 16),
     Align(
       alignment: Alignment.centerLeft,
       child: KitActivity(color: KitTheme.colorsOf(context).ink),
@@ -398,25 +529,107 @@ final class _TricountSheetState extends State<_TricountSheet> {
   Widget _skipped(BuildContext context, TricountSkippedRow row) {
     final t = _l10n(context);
     final day = row.date?.calendarDay;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (row.title case final title?) Text(title),
-        Text(
-          [
-            if (day != null)
-              KitTheme.stringsOf(context)
-                  .formatCalendarDayLabel(day.day, day.month, day.year),
-            if (row.currency case final currency?) currency.code,
-            switch (row.reason) {
-              TricountSkipReason.unconfirmedFormat => t.tricountUnconfirmed,
-              TricountSkipReason.inactive => t.tricountInactive,
-              _ => t.tricountUnreadableRow,
-            },
-          ].join(' · '),
-          style: KitTheme.typeOf(context).caption,
+    return KitSummaryRow.labelValue(
+      title: row.title ?? t.tricountSourceRow(row.sourceIndex),
+      value: [
+        if (day != null)
+          KitTheme.stringsOf(context)
+              .formatCalendarDayLabel(day.day, day.month, day.year),
+        if (row.currency case final currency?) currency.code,
+        switch (row.reason) {
+          TricountSkipReason.unconfirmedFormat => t.tricountUnconfirmed,
+          TricountSkipReason.inactive => t.tricountInactive,
+          _ => t.tricountUnreadableRow,
+        },
+      ].join(' · '),
+    );
+  }
+}
+
+class _TricountRule extends StatelessWidget {
+  const _TricountRule();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 1,
+    child: ColoredBox(color: KitTheme.colorsOf(context).hairline),
+  );
+}
+
+// This treatment matches the approved Kit-themed prototype notice.
+class _TricountNotice extends StatelessWidget {
+  const _TricountNotice(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(
+        left: BorderSide(width: 2, color: KitTheme.colorsOf(context).ink),
+      ),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 0, 6),
+      child: Text(text, style: KitTheme.typeOf(context).style(15, weight: 700)),
+    ),
+  );
+}
+
+class _TricountBalanceRow extends StatelessWidget {
+  const _TricountBalanceRow(this.name, this.amount);
+  final String name;
+  final KitAmount amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = KitTheme.typeOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final title = Text(name, style: type.body);
+    final value = KitFormattedAmount(amount: amount, keepWhole: true);
+    final amountPainter = TextPainter(
+      text: TextSpan(
+        text: amount.plainTextFor(
+          KitTheme.bitcoinUnitOf(context),
+          decimalSeparator: KitTheme.stringsOf(context).decimalSeparator,
         ),
-      ],
+        style: type.style(16, weight: 700),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+    )..layout();
+    final amountWidth = amountPainter.width.ceilToDouble() + 4;
+    amountPainter.dispose();
+    return Semantics(
+      label: '$name, ${amount.spokenIn(context)}',
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: LayoutBuilder(
+            builder: (_, bounds) =>
+                scaler.scale(16) > 21 || bounds.maxWidth - amountWidth < 148
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [title, value],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: title),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: amountWidth,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: value,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

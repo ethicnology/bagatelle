@@ -2526,7 +2526,7 @@ abstract class BagatelleLocalizations {
   /// No description provided for @tricountPrivacyBody.
   ///
   /// In en, this message translates to:
-  /// **'Tricount will see the link and your IP address. Bagatelle sends neither your identity nor the new group’s data. The link is not saved. Unofficial access may stop working.'**
+  /// **'Tricount will see the link and your IP address. Bagatelle sends neither your identity nor the new group’s data. The link is not saved.'**
   String get tricountPrivacyBody;
 
   /// No description provided for @tricountCopyOnly.
@@ -2616,13 +2616,13 @@ abstract class BagatelleLocalizations {
   /// No description provided for @tricountIncomplete.
   ///
   /// In en, this message translates to:
-  /// **'Some rows won’t be imported. The balances are incomplete.'**
-  String get tricountIncomplete;
+  /// **'{count, plural, one {{count} row won’t be imported.} other {{count} rows won’t be imported.}} The balances are incomplete.'**
+  String tricountIncomplete(int count);
 
   /// No description provided for @tricountUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Reimbursement or income not imported: unconfirmed format.'**
+  /// **'Reimbursement or income: not supported yet.'**
   String get tricountUnconfirmed;
 
   /// No description provided for @tricountInactive.
@@ -2712,8 +2712,8 @@ abstract class BagatelleLocalizations {
   /// No description provided for @tricountSkipped.
   ///
   /// In en, this message translates to:
-  /// **'Rows skipped: {count}. The balances are incomplete.'**
-  String tricountSkipped(String count);
+  /// **'{count, plural, one {{count} row was skipped.} other {{count} rows were skipped.}} The balances are incomplete.'**
+  String tricountSkipped(int count);
 
   /// No description provided for @tricountLabels.
   ///
@@ -2726,6 +2726,72 @@ abstract class BagatelleLocalizations {
   /// In en, this message translates to:
   /// **'Open group'**
   String get tricountOpen;
+
+  /// No description provided for @tricountUnofficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Unofficial access: it may stop working.'**
+  String get tricountUnofficial;
+
+  /// No description provided for @tricountPartialBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'Incomplete balances'**
+  String get tricountPartialBalances;
+
+  /// No description provided for @tricountBalances.
+  ///
+  /// In en, this message translates to:
+  /// **'Balances after import'**
+  String get tricountBalances;
+
+  /// No description provided for @tricountCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare these amounts with the final balances in Tricount.'**
+  String get tricountCompare;
+
+  /// No description provided for @tricountZero.
+  ///
+  /// In en, this message translates to:
+  /// **'All balances are zero.'**
+  String get tricountZero;
+
+  /// No description provided for @tricountHomonyms.
+  ///
+  /// In en, this message translates to:
+  /// **'People with the same name get distinct names in the new group.'**
+  String get tricountHomonyms;
+
+  /// No description provided for @tricountNoGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'No group or expense was saved.'**
+  String get tricountNoGroup;
+
+  /// No description provided for @tricountInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite members'**
+  String get tricountInvite;
+
+  /// No description provided for @tricountSourceRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Row {index}'**
+  String tricountSourceRow(int index);
+
+  /// No description provided for @tricountToCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'{members, plural, one {{members} member} other {{members} members}} · {rows, plural, one {{rows} row to copy} other {{rows} rows to copy}}'**
+  String tricountToCopy(int members, int rows);
+
+  /// No description provided for @tricountCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'{members, plural, one {{members} member} other {{members} members}} · {rows, plural, one {{rows} row copied} other {{rows} rows copied}}'**
+  String tricountCopied(int members, int rows);
 }
 
 class _BagatelleLocalizationsDelegate

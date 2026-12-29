@@ -1419,7 +1419,7 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount verá el enlace y tu dirección IP. Bagatelle no envía tu identidad ni los datos del nuevo grupo. El enlace no se guarda. El acceso no oficial puede dejar de funcionar.';
+      'Tricount verá el enlace y tu dirección IP. Bagatelle no envía tu identidad ni los datos del nuevo grupo. El enlace no se guarda.';
 
   @override
   String get tricountCopyOnly =>
@@ -1466,12 +1466,19 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
       'Solo una persona debe importar el Tricount y luego invitar a las demás.';
 
   @override
-  String get tricountIncomplete =>
-      'Hay filas que no se importarán. Los saldos están incompletos.';
+  String tricountIncomplete(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filas no se importarán.',
+      one: '$count fila no se importará.',
+    );
+    return '$_temp0 Los saldos están incompletos.';
+  }
 
   @override
   String get tricountUnconfirmed =>
-      'Reembolso o ingreso no importado: formato sin confirmar.';
+      'Reembolso o ingreso: todavía no se admite.';
 
   @override
   String get tricountInactive => 'Fila no activa, no importada.';
@@ -1521,8 +1528,14 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get tricountOriginal => 'El Tricount original sigue en línea.';
 
   @override
-  String tricountSkipped(String count) {
-    return 'Filas omitidas: $count. Los saldos están incompletos.';
+  String tricountSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count filas se han omitido.',
+      one: '$count fila se ha omitido.',
+    );
+    return '$_temp0 Los saldos están incompletos.';
   }
 
   @override
@@ -1531,4 +1544,70 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
 
   @override
   String get tricountOpen => 'Abrir el grupo';
+
+  @override
+  String get tricountUnofficial =>
+      'Acceso no oficial: puede dejar de funcionar.';
+
+  @override
+  String get tricountPartialBalances => 'Saldos incompletos';
+
+  @override
+  String get tricountBalances => 'Saldos tras la importación';
+
+  @override
+  String get tricountCompare =>
+      'Compara estos importes con los saldos finales de Tricount.';
+
+  @override
+  String get tricountZero => 'Todos los saldos están a cero.';
+
+  @override
+  String get tricountHomonyms =>
+      'Las personas con el mismo nombre tendrán nombres distintos en el grupo nuevo.';
+
+  @override
+  String get tricountNoGroup => 'No se ha guardado ningún grupo ni gasto.';
+
+  @override
+  String get tricountInvite => 'Invitar a los miembros';
+
+  @override
+  String tricountSourceRow(int index) {
+    return 'Fila $index';
+  }
+
+  @override
+  String tricountToCopy(int members, int rows) {
+    String _temp0 = intl.Intl.pluralLogic(
+      members,
+      locale: localeName,
+      other: '$members miembros',
+      one: '$members miembro',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      rows,
+      locale: localeName,
+      other: '$rows filas por copiar',
+      one: '$rows fila por copiar',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String tricountCopied(int members, int rows) {
+    String _temp0 = intl.Intl.pluralLogic(
+      members,
+      locale: localeName,
+      other: '$members miembros',
+      one: '$members miembro',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      rows,
+      locale: localeName,
+      other: '$rows filas copiadas',
+      one: '$rows fila copiada',
+    );
+    return '$_temp0 · $_temp1';
+  }
 }

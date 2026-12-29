@@ -42,6 +42,40 @@ typedef TricountPlannedRow = ({
   String? label,
 });
 
+/// Use the source order, not the importer's seat order, so the labels shown
+/// before choosing an identity match the charter for every choice.
+Map<String, String> tricountDisplayNames(TricountPreview preview) {
+  final names = preview.members.map((id, member) => MapEntry(id, member.name));
+  final occupied = names.values.toSet();
+  final seen = <String>{};
+  int bytes(String name) => utf8.encode(jsonEncode(name)).length;
+  var remaining = max(
+    0,
+    768 - utf8.encode(jsonEncode([preview.title, ...names.values])).length,
+  );
+  return names.map((id, name) {
+    if (seen.add(name)) return MapEntry(id, name);
+    final budget = bytes(name) + remaining;
+    for (var ordinal = 2; ; ordinal++) {
+      final suffix = ' $ordinal';
+      final prefix = StringBuffer();
+      for (final rune in name.runes) {
+        final next = String.fromCharCode(rune);
+        final trial = '$prefix$next$suffix';
+        if (utf8.encode(trial).length > 256 || bytes(trial) > budget) break;
+        prefix.write(next);
+      }
+      final candidate = prefix.isEmpty
+          ? (ordinal - 2).toRadixString(36)
+          : '${prefix.toString().trimRight()}$suffix';
+      if (bytes(candidate) > budget && preview.members.length <= 16) continue;
+      if (!occupied.add(candidate)) continue;
+      remaining += bytes(name) - bytes(candidate);
+      return MapEntry(id, candidate);
+    }
+  });
+}
+
 /// Source IDs, capabilities and the registry identifier are not in the plan.
 final class TricountCreationPlan {
   TricountCreationPlan._(
@@ -66,12 +100,10 @@ final class TricountCreationPlan {
     final ids = {
       for (final (index, id) in order.indexed) id: MemberId('m$index'),
     };
+    final displayNames = tricountDisplayNames(preview);
     final charter = [
       for (final id in order)
-        MemberCharterEntry(
-          id: ids[id]!,
-          localDisplayName: preview.members[id]!.name,
-        ),
+        MemberCharterEntry(id: ids[id]!, localDisplayName: displayNames[id]),
     ]..sort((a, b) => a.id.compareTo(b.id));
     if (utf8
             .encode(

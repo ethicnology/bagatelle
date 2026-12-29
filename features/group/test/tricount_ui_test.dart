@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' show PictureRecorder;
 
 import 'package:flutter/foundation.dart'
@@ -21,6 +22,9 @@ import 'tricount_fixture.dart';
 
 const _tokenLink = 'https://tricount.com/$fixtureToken';
 const _captureRoot = String.fromEnvironment('TRICOUNT_CAPTURE_ROOT');
+const _legacyCaptureRoot = String.fromEnvironment(
+  'TRICOUNT_LEGACY_CAPTURE_ROOT',
+);
 const _boundary = ValueKey('tricount-app-capture');
 
 void main() {
@@ -36,46 +40,117 @@ void main() {
     }
   });
 
-  for (final language in ['fr', 'en', 'es', 'ru', 'uk', 'hy']) {
-    testWidgets('Tricount preview and identity at 320 / 200% in $language', (
-      tester,
-    ) async {
-      final data = (await tester.runAsync(
-        () => tricountFixture(partial: true),
-      ))!;
-      final test = await _mount(
-        tester,
-        language: language,
-        narrow: true,
-        fetch: (_, _) async => data,
+  for (final theme in [KitBrightness.paper, KitBrightness.oled]) {
+    for (final language in ['fr', 'en', 'es', 'ru', 'uk', 'hy']) {
+      testWidgets(
+        'Tricount preview and identity at 320 / 200% in $language ${theme.name}',
+        (tester) async {
+          final data = (await tester.runAsync(
+            () => tricountFixture(partial: true),
+          ))!;
+          final test = await _mount(
+            tester,
+            language: language,
+            narrow: true,
+            theme: theme,
+            fetch: (_, _) async => data,
+          );
+          try {
+            await _tap(tester, test.t.tricountImport);
+            await _enter(tester);
+            await _tap(tester, test.t.tricountRead);
+            await _wait(tester, find.text(test.t.tricountPreview));
+            expect(find.text(test.t.tricountToCopy(3, 2)), findsOneWidget);
+            expect(
+              tester.widget<KitSheetHeader>(find.byType(KitSheetHeader)).onBack,
+              isNotNull,
+            );
+            expect(
+              test.t.tricountIncomplete(1),
+              isNot(test.t.tricountIncomplete(2)),
+            );
+            expect(find.byType(EditableText), findsNothing);
+            final title = find.text(data.title);
+            expect(
+              tester.getTopLeft(title).dy,
+              greaterThanOrEqualTo(
+                tester.getTopLeft(find.byType(ListView).last).dy,
+              ),
+              reason:
+                  'The preview must start at the top after reading the link.',
+            );
+            await _capture(
+              tester,
+              '320-$language-${theme.name}-preview',
+              comparison: true,
+            );
+            for (final label in [
+              test.t.tricountIncomplete(2),
+              test.t.tricountHomonyms,
+            ]) {
+              final notice = find.text(label);
+              if (notice.evaluate().isEmpty) {
+                await tester.scrollUntilVisible(
+                  notice,
+                  130,
+                  scrollable: _importScroll,
+                );
+              }
+              expect(notice, findsOneWidget);
+            }
+            final summary = find.byType(KitSummaryRow);
+            for (var i = 0; i < 12 && summary.evaluate().isEmpty; i++) {
+              await tester.drag(_importScroll, const Offset(0, -150));
+              await tester.pumpAndSettle();
+            }
+            expect(
+              tester.widget<KitSummaryRow>(summary.first).spokenValue,
+              contains(test.t.tricountUnconfirmed),
+            );
+            await _tap(tester, test.t.tricountChoose);
+            expect(
+              find.widgetWithText(KitRadioChoice, 'Camille'),
+              findsOneWidget,
+            );
+            expect(
+              find.widgetWithText(KitRadioChoice, 'Camille 2'),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const ValueKey('tricount-identity-balance-0')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const ValueKey('tricount-identity-balance-1')),
+              findsOneWidget,
+            );
+            final caption = tester.widget<Text>(find.text(data.title));
+            expect(caption.style!.fontSize, lessThan(16));
+            await _capture(
+              tester,
+              '320-$language-${theme.name}-identity',
+              comparison: true,
+            );
+            expect(tester.takeException(), isNull);
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            expect(find.text(test.t.tricountPreview), findsOneWidget);
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            expect(
+              tester
+                  .widget<EditableText>(find.byType(EditableText))
+                  .controller
+                  .text,
+              isEmpty,
+            );
+            expect(await test.workspace.listGroups(), isEmpty);
+          } finally {
+            await _close(tester, test);
+          }
+        },
       );
-      try {
-        await _tap(tester, test.t.tricountImport);
-        await _enter(tester);
-        await _tap(tester, test.t.tricountRead);
-        await _wait(tester, find.text(test.t.tricountPreview));
-        expect(find.text(test.t.tricountIncomplete), findsOneWidget);
-        expect(find.byType(EditableText), findsNothing);
-        final title = find.text(data.title);
-        expect(
-          tester.getTopLeft(title).dy,
-          greaterThanOrEqualTo(
-            tester.getTopLeft(find.byType(ListView).last).dy,
-          ),
-          reason: 'The preview must start at the top after reading the link.',
-        );
-        await _capture(tester, '320-$language-preview');
-        await _tap(tester, test.t.tricountChoose);
-        expect(find.byType(KitRadioChoice), findsWidgets);
-        await _capture(tester, '320-$language-identity');
-        expect(tester.takeException(), isNull);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(await test.workspace.listGroups(), isEmpty);
-      } finally {
-        await _close(tester, test);
-      }
-    });
+    }
   }
 
   testWidgets(
@@ -100,11 +175,31 @@ void main() {
         await _capture(tester, '01-home');
         await _tap(tester, test.t.tricountImport);
         await _capture(tester, '02-link-empty');
+        final input = tester.widget<KitTextInput>(find.byType(KitTextInput));
+        expect(input.outlined, isTrue);
+        expect(input.privateEntry, isTrue);
+        expect(find.text(test.t.tricountLink), findsOneWidget);
+        expect(find.text('https://tricount.com/…'), findsOneWidget);
+        await tester.tap(find.byType(EditableText));
+        await tester.pump();
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
         await _enter(tester, 'not a source link');
         expect(find.text(test.t.tricountInvalid), findsOneWidget);
         await _capture(tester, '03-link-invalid');
         await _enter(tester);
         expect(calls, 0);
+        final editable = tester.widget<EditableText>(find.byType(EditableText));
+        expect(editable.controller.text, _tokenLink);
+        expect(editable.obscureText, isFalse);
+        expect(editable.autocorrect, isFalse);
+        expect(editable.enableSuggestions, isFalse);
+        expect(editable.enableIMEPersonalizedLearning, isFalse);
         await _capture(tester, '04-link-notice');
         await _tap(tester, test.t.tricountRead, settle: false);
         await _wait(tester, find.text(test.t.tricountFetching));
@@ -132,10 +227,12 @@ void main() {
         await _wait(tester, find.text(test.t.tricountCreating));
         await _capture(tester, '08-creating');
         await _wait(tester, find.text(test.t.tricountDone));
+        expect(find.text(test.t.tricountCopied(3, 2)), findsOneWidget);
+        expect(find.text(test.t.tricountSkipped(2)), findsOneWidget);
         await _capture(tester, '09-done');
         final group = (await test.workspace.listGroups()).single.groupId;
         expect(await test.workspace.currentMember(group), MemberId('m0'));
-        await _tap(tester, test.t.inviteFriends);
+        await _tap(tester, test.t.tricountInvite);
         await _wait(tester, find.byType(KitQrCode));
         await tester.pumpAndSettle();
         await _capture(
@@ -301,13 +398,285 @@ void main() {
       await _tap(tester, 'Idris 2');
       await _tap(tester, test.t.tricountCreate, settle: false);
       await _wait(tester, find.text(test.t.tricountFailed));
+      expect(find.text(test.t.tricountNoGroup), findsOneWidget);
+      expect(
+        tester
+            .widget<KitTextControl>(
+              find.widgetWithText(KitTextControl, test.t.tricountRetry),
+            )
+            .primary,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<KitTextControl>(
+              find.widgetWithText(KitTextControl, test.t.tricountClose),
+            )
+            .primary,
+        isFalse,
+      );
       expect(await test.workspace.ledger.listGroups(), isEmpty);
       await _capture(tester, '13-creation-failure');
     } finally {
       await _close(tester, test);
     }
   });
+  for (final theme in [KitBrightness.paper, KitBrightness.oled]) {
+    testWidgets(
+      'approved comparator link, clean preview and identity (${theme.name})',
+      (tester) async {
+        final data = (await tester.runAsync(() => _estuary('clean')))!;
+        final response = Completer<TricountPreview>();
+        final test = await _mount(
+          tester,
+          theme: theme,
+          pixelRatio: 1,
+          fetch: (_, _) => response.future,
+        );
+        Future<void> capture(String screen) => _capture(
+          tester,
+          '$screen-implementation-${theme.name}',
+          comparison: true,
+        );
+        try {
+          await _tap(tester, test.t.tricountImport);
+          await capture('07-link-empty');
+          await _enter(tester, 'https://example.invalid/not-a-tricount', false);
+          await capture('08-link-invalid');
+          await _enter(tester, _estuaryLink, false);
+          await capture('09-link-valid-and-notice');
+          await _tap(tester, test.t.tricountRead, settle: false);
+          await _wait(tester, find.text(test.t.tricountFetching));
+          await tester.pump(const Duration(milliseconds: 180));
+          await capture('10-fetching');
+          response.complete(data);
+          await _wait(tester, find.text(test.t.tricountPreview));
+          await tester.pumpAndSettle();
+          expect(find.text(test.t.tricountCompare), findsOneWidget);
+          expect(find.text(test.t.tricountBalances), findsOneWidget);
+          final name = find.text('Maëlle');
+          final value = find.byType(KitFormattedAmount).first;
+          expect(
+            tester.getCenter(name).dy,
+            closeTo(tester.getCenter(value).dy, 1),
+          );
+          expect(tester.getTopRight(value).dx, closeTo(344, 1));
+          await capture('16-preview-clean');
+          await _tap(tester, test.t.tricountChoose);
+          await _tap(tester, 'Idris');
+          await capture('22-identity');
+        } finally {
+          await _close(tester, test);
+        }
+      },
+    );
+
+    for (final (scenario, screen) in [
+      ('partial', '17-preview-partial'),
+      ('large', '18-preview-large'),
+      ('zero', '19-preview-zero'),
+      ('empty', '20-preview-empty'),
+      ('done', '25-done'),
+      ('failure', '24-creation-failure'),
+    ]) {
+      testWidgets('approved comparator $scenario (${theme.name})', (
+        tester,
+      ) async {
+        final data = (await tester.runAsync(() => _estuary(scenario)))!;
+        final test = await _mount(
+          tester,
+          theme: theme,
+          pixelRatio: 1,
+          failCreate: scenario == 'failure',
+          existing: scenario == 'failure',
+          fetch: (_, _) async => data,
+        );
+        Future<void> capture(String name) => _capture(
+          tester,
+          '$name-implementation-${theme.name}',
+          comparison: true,
+        );
+        try {
+          if (scenario == 'failure') {
+            await _wait(tester, find.byType(AdaptiveScaffold));
+            await tester.tap(
+              find.bySemanticsLabel(RegExp('.*Old group.*')).first,
+            );
+            await tester.pumpAndSettle();
+          }
+          await _tap(tester, test.t.tricountImport);
+          await _enter(tester, _estuaryLink);
+          await _tap(tester, test.t.tricountRead);
+          if (scenario == 'failure' || scenario == 'done') {
+            await _tap(tester, test.t.tricountChoose);
+            await _tap(tester, 'Idris');
+            await _tap(tester, test.t.tricountCreate, settle: false);
+            if (scenario == 'done') {
+              await _wait(tester, find.text(test.t.tricountCreating));
+              await capture('23-creating');
+              await _wait(tester, find.text(test.t.tricountDone));
+              expect(find.text(test.t.tricountSkipped(2)), findsOneWidget);
+              expect(find.text(test.t.tricountCopied(3, 5)), findsOneWidget);
+            } else {
+              await _wait(tester, find.text(test.t.tricountFailed));
+              expect(find.text(test.t.tricountNoGroup), findsOneWidget);
+            }
+          } else if (scenario == 'partial') {
+            expect(find.text(test.t.tricountIncomplete(2)), findsOneWidget);
+            expect(find.text(test.t.tricountPartialBalances), findsOneWidget);
+            expect(find.text(test.t.tricountCompare), findsNothing);
+          } else if (scenario == 'zero') {
+            expect(find.text(test.t.tricountZero), findsOneWidget);
+          } else if (scenario == 'empty') {
+            expect(find.text(test.t.tricountEmpty), findsOneWidget);
+          }
+          await tester.pumpAndSettle();
+          await capture(screen);
+          if (scenario == 'large') {
+            await tester.scrollUntilVisible(
+              find.text('Iris Salomé des Rives-de-l’Ouest'),
+              150,
+              scrollable: _importScroll,
+            );
+            await tester.pumpAndSettle();
+            await capture('18b-preview-large-bottom');
+          }
+          expect(tester.takeException(), isNull);
+        } finally {
+          await _close(tester, test);
+        }
+      });
+    }
+  }
 }
+
+const _estuaryLink = 'https://tricount.com/DEMO-ESTUAIRE';
+
+Future<TricountPreview> _estuary(String scenario) {
+  final large = scenario == 'large';
+  final names = large
+      ? [
+          'Maëlle Éléonore de la Rive-du-Nord',
+          'Idris Alexandre Desmarais',
+          'Lou Ambre des Dunes d’Argent',
+          'Anouk Céleste de la Pointe',
+          'Basile Augustin de Grandpré',
+          'Chloé Madeleine de l’Estuaire',
+          'Dorian Olivier Bellefontaine',
+          'Élias Sacha Montferrand',
+          'Farah Joséphine de la Côte',
+          'Gabin Félix Armand-Lacour',
+          'Héloïse Inès de Rochebrune',
+          'Iris Salomé des Rives-de-l’Ouest',
+        ]
+      : ['Maëlle', 'Idris', 'Lou'];
+  Map<String, Object> member(int id) => {
+    'RegistryMembershipNonUser': {
+      'id': id,
+      'uuid': 'estuary-member-$id',
+      'alias': {'display_name': names[id]},
+      'status': 'ACTIVE',
+    },
+  };
+  var id = 0;
+  Map<String, Object> entry(
+    String label,
+    int day,
+    int payer,
+    Map<int, int> shares, {
+    String currency = 'EUR',
+    String kind = 'NORMAL',
+    String category = 'GENERAL',
+  }) {
+    final index = id++;
+    Map<String, Object> money(int cents) => {
+      'currency': currency,
+      'value': '-${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}',
+    };
+    final total = money(shares.values.fold(0, (sum, value) => sum + value));
+    return {
+      'RegistryEntry': {
+        'id': index,
+        'uuid': 'estuary-row-$index',
+        'description': label,
+        'status': 'ACTIVE',
+        'type': 'MANUAL',
+        'type_transaction': kind,
+        'category': category,
+        'date': '2026-05-${day.toString().padLeft(2, '0')}',
+        'amount': total,
+        'amount_local': total,
+        'membership_owned': member(payer),
+        'allocations': [
+          for (final MapEntry(key: seat, value: cents) in shares.entries)
+            {
+              'membership': member(seat),
+              'type': 'AMOUNT',
+              'amount': money(cents),
+              'amount_local': money(cents),
+            },
+        ],
+      },
+    };
+  }
+
+  final rows = [
+    if (large)
+      for (var i = 0; i < 220; i++)
+        entry('Dépense du séjour ${i + 1}', 8 + i ~/ 20, i % names.length, {
+          for (var k = 0; k < names.length; k++)
+            k: 100 + (i * 13 + k * 37) % 320,
+        })
+    else if (scenario != 'empty') ...[
+      // Keep the prototype’s three ordinary expenses and amounts; split two
+      // tickets into ordinary rows so the clean comparator still has five.
+      entry('Train de nuit', 8, 0, {0: 1850, 1: 1851}, category: 'TRANSPORT'),
+      entry('Train de nuit', 8, 0, {2: 1850}, category: 'TRANSPORT'),
+      entry('Courses du marché', 9, 1, {0: 610, 1: 630}, category: 'GROCERIES'),
+      entry('Courses du marché', 9, 1, {2: 555}, category: 'GROCERIES'),
+      entry('Location de vélos', 10, 2, {
+        0: 755,
+        1: 745,
+        2: 750,
+      }, category: 'ACTIVITY'),
+    ],
+    if (scenario == 'partial') ...[
+      entry('Navette de l’île', 9, 1, {0: 450}, currency: 'GBP'),
+      entry('Librairie du quai', 10, 2, {1: 700}, currency: 'CHF'),
+    ],
+    if (scenario == 'done') ...[
+      entry('Virement de Lou à Maëlle', 9, 2, {0: 500}, kind: 'BALANCE'),
+      entry('Retour des consignes', 10, 1, {
+        0: 75,
+        1: 75,
+        2: 75,
+      }, kind: 'INCOME'),
+    ],
+    if (scenario == 'zero') ...[
+      entry('Billet partagé', 11, 1, {0: 1431}),
+      entry('Traversée partagée', 11, 2, {0: 905}),
+    ],
+  ];
+  return parseTricountRegistry(
+    utf8.encode(
+      jsonEncode({
+        'title': 'Week-end à l’Estuaire',
+        'id': 1,
+        'uuid': 'estuary-review',
+        'currency': 'EUR',
+        'memberships': [for (var i = 0; i < names.length; i++) member(i)],
+        'all_registry_entry': rows,
+      }),
+    ),
+  );
+}
+
+Finder get _importScroll => find
+    .byWidgetPredicate(
+      (widget) =>
+          widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    )
+    .last;
 
 GroupWorkspace _newWorkspace(
   InMemorySecretsStore secrets, {
@@ -334,6 +703,8 @@ Future<_Harness> _mount(
   bool narrow = false,
   bool existing = false,
   bool failCreate = false,
+  KitBrightness theme = KitBrightness.oled,
+  double pixelRatio = 2,
   required Future<TricountPreview> Function(
     TricountShareLink,
     TricountCancellation,
@@ -342,10 +713,11 @@ Future<_Harness> _mount(
 }) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
   final size = narrow ? const Size(320, 844) : const Size(360, 780);
-  tester.view.devicePixelRatio = 2;
-  tester.view.physicalSize = size * 2;
+  tester.view.devicePixelRatio = pixelRatio;
+  tester.view.physicalSize = size * pixelRatio;
   addTearDown(tester.view.reset);
   final secrets = InMemorySecretsStore();
+  var rejectImportWrites = false;
   final workspace = GroupWorkspace(
     ledger: MemoryLedgerStore(),
     secrets: secrets,
@@ -354,7 +726,8 @@ Future<_Harness> _mount(
       persist: !failCreate
           ? null
           : (values) async {
-              if (values.keys.any((key) => key.startsWith('local-writes/'))) {
+              if (rejectImportWrites &&
+                  values.keys.any((key) => key.startsWith('local-writes/'))) {
                 throw StateError('Synthetic failed import');
               }
             },
@@ -374,6 +747,12 @@ Future<_Harness> _mount(
             policy: AccountingPolicy.twoPocketFiatPreserved,
           ),
         );
+  rejectImportWrites = failCreate;
+  await workspace.saveUiPreferences(
+    brightness: theme.name,
+    bitcoinUnit: BitcoinUnit.sats.name,
+    languageCode: language,
+  );
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -403,10 +782,14 @@ Future<_Harness> _mount(
   );
 }
 
-Future<void> _enter(WidgetTester tester, [String value = _tokenLink]) async {
+Future<void> _enter(
+  WidgetTester tester, [
+  String value = _tokenLink,
+  bool unfocus = true,
+]) async {
   await _wait(tester, find.byType(EditableText));
   await tester.enterText(find.byType(EditableText).first, value);
-  FocusManager.instance.primaryFocus?.unfocus();
+  if (unfocus) FocusManager.instance.primaryFocus?.unfocus();
   await tester.pumpAndSettle();
 }
 
@@ -505,13 +888,15 @@ Future<void> _capture(
   WidgetTester tester,
   String name, {
   Finder? redact,
+  bool comparison = false,
 }) async {
-  if (_captureRoot.isEmpty) return;
+  final root = comparison ? _captureRoot : _legacyCaptureRoot;
+  if (root.isEmpty) return;
   await tester.pump();
   if (redact == null) {
     await expectLater(
       find.byKey(_boundary),
-      matchesGoldenFile('$_captureRoot/$name.png'),
+      matchesGoldenFile('$root/$name.png'),
     );
     return;
   }
@@ -526,7 +911,7 @@ Future<void> _capture(
   final picture = recorder.endRecording();
   final safe = picture.toImageSync(image.width, image.height);
   try {
-    await expectLater(safe, matchesGoldenFile('$_captureRoot/$name.png'));
+    await expectLater(safe, matchesGoldenFile('$root/$name.png'));
   } finally {
     safe.dispose();
     picture.dispose();

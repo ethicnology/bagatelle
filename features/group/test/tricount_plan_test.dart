@@ -24,9 +24,10 @@ void main() {
       );
       expect(sixteen.charter, hasLength(16));
       expect(sixteen.charter.take(2).map((member) => member.localDisplayName), [
-        'Camille',
+        'Camille 2',
         'Camille',
       ]);
+      expect(sixteen.charter.first.localDisplayName, 'Camille 2');
       expect(sixteen.rows.first.payer, MemberId('m1'));
       expect(sixteen.rows.first.shares.keys.single, MemberId('m0'));
       final batch = await buildTricountBatch(sixteen, _now, _base, _relays);
@@ -61,6 +62,37 @@ void main() {
           encoded.clear();
         }
       }
+    },
+  );
+
+  test(
+    'homonym names reserve existing labels and fit a full charter',
+    () async {
+      final reserved = await tricountFixture(
+        names: ['Camille', 'Camille', 'Camille 2'],
+      );
+      expect(tricountDisplayNames(reserved).values, [
+        'Camille',
+        'Camille 3',
+        'Camille 2',
+      ]);
+      final long = 'é' * 127;
+      final names = [long, long, 'Lou'];
+      final overhead = utf8.encode(jsonEncode(['', ...names])).length;
+      final full = await tricountFixture(
+        names: names,
+        title: 'x' * (768 - overhead),
+      );
+      final display = tricountDisplayNames(full);
+      expect(display.values.toSet(), hasLength(3));
+      expect(display['1'], endsWith(' 2'));
+      expect(utf8.encode(display['1']!).length, lessThanOrEqualTo(254));
+      final plan = TricountCreationPlan.fromPreview(full, '1');
+      expect(plan.charter.first.localDisplayName, display['1']);
+      expect(
+        plan.balances.values.fold(BigInt.zero, (sum, n) => sum + n),
+        BigInt.zero,
+      );
     },
   );
 

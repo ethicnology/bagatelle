@@ -1402,7 +1402,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը չի ուղարկում ինքնության կամ նոր խմբի տվյալները։ Հղումը չի պահվում։ Ոչ պաշտոնական հասանելիությունը կարող է դադարել աշխատել։';
+      'Tricount-ը կտեսնի հղումը և քո IP հասցեն։ Bagatelle-ը չի ուղարկում ինքնության կամ նոր խմբի տվյալները։ Հղումը չի պահվում։';
 
   @override
   String get tricountCopyOnly =>
@@ -1449,12 +1449,19 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Մեկ հոգի պետք է ներմուծի Tricount-ը, ապա հրավիրի մյուսներին։';
 
   @override
-  String get tricountIncomplete =>
-      'Որոշ տողեր չեն ներմուծվի։ Մնացորդները թերի են։';
+  String tricountIncomplete(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count տող չի ներմուծվի։',
+      one: '$count տող չի ներմուծվի։',
+    );
+    return '$_temp0 Մնացորդները թերի են։';
+  }
 
   @override
   String get tricountUnconfirmed =>
-      'Փոխհատուցումը կամ եկամուտը չի ներմուծվել․ ձևաչափը հաստատված չէ։';
+      'Փոխհատուցումը կամ եկամուտը դեռ չի աջակցվում։';
 
   @override
   String get tricountInactive => 'Ոչ ակտիվ տողը չի ներմուծվել։';
@@ -1504,8 +1511,14 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get tricountOriginal => 'Նախկին Tricount-ը մնում է առցանց։';
 
   @override
-  String tricountSkipped(String count) {
-    return 'Բաց թողնված տողեր՝ $count։ Մնացորդները թերի են։';
+  String tricountSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count տող բաց է թողնվել։',
+      one: '$count տող բաց է թողնվել։',
+    );
+    return '$_temp0 Մնացորդները թերի են։';
   }
 
   @override
@@ -1514,4 +1527,70 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get tricountOpen => 'Բացել խումբը';
+
+  @override
+  String get tricountUnofficial =>
+      'Մուտքը ոչ պաշտոնական է և կարող է դադարել գործել։';
+
+  @override
+  String get tricountPartialBalances => 'Թերի մնացորդներ';
+
+  @override
+  String get tricountBalances => 'Մնացորդները ներմուծումից հետո';
+
+  @override
+  String get tricountCompare =>
+      'Համեմատիր այս գումարները Tricount-ի վերջնական մնացորդների հետ։';
+
+  @override
+  String get tricountZero => 'Բոլոր մնացորդները զրո են։';
+
+  @override
+  String get tricountHomonyms =>
+      'Նույն անունով մարդիկ նոր խմբում տարբեր անուններ կունենան։';
+
+  @override
+  String get tricountNoGroup => 'Ոչ մի խումբ կամ ծախս չի պահպանվել։';
+
+  @override
+  String get tricountInvite => 'Հրավիրել անդամներին';
+
+  @override
+  String tricountSourceRow(int index) {
+    return 'Տող $index';
+  }
+
+  @override
+  String tricountToCopy(int members, int rows) {
+    String _temp0 = intl.Intl.pluralLogic(
+      members,
+      locale: localeName,
+      other: '$members անդամ',
+      one: '$members անդամ',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      rows,
+      locale: localeName,
+      other: '$rows տող՝ պատճենելու',
+      one: '$rows տող՝ պատճենելու',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String tricountCopied(int members, int rows) {
+    String _temp0 = intl.Intl.pluralLogic(
+      members,
+      locale: localeName,
+      other: '$members անդամ',
+      one: '$members անդամ',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      rows,
+      locale: localeName,
+      other: '$rows տող պատճենվել է',
+      one: '$rows տող պատճենվել է',
+    );
+    return '$_temp0 · $_temp1';
+  }
 }

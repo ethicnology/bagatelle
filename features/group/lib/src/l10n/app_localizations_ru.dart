@@ -1428,7 +1428,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get tricountPrivacyBody =>
-      'Tricount увидит ссылку и твой IP-адрес. Bagatelle не передаёт твою личность или данные новой группы. Ссылка не сохраняется. Неофициальный доступ может перестать работать.';
+      'Tricount увидит ссылку и твой IP-адрес. Bagatelle не передаёт твою личность или данные новой группы. Ссылка не сохраняется.';
 
   @override
   String get tricountCopyOnly =>
@@ -1475,12 +1475,21 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Пусть один участник импортирует Tricount, а затем пригласит остальных.';
 
   @override
-  String get tricountIncomplete =>
-      'Некоторые строки не будут импортированы. Балансы неполные.';
+  String tricountIncomplete(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count строки не будут импортированы.',
+      many: '$count строк не будут импортированы.',
+      few: '$count строки не будут импортированы.',
+      one: '$count строка не будет импортирована.',
+    );
+    return '$_temp0 Балансы неполные.';
+  }
 
   @override
   String get tricountUnconfirmed =>
-      'Возмещение или доход не импортированы: формат не подтверждён.';
+      'Возмещение или доход: пока не поддерживается.';
 
   @override
   String get tricountInactive => 'Неактивная строка не импортирована.';
@@ -1529,8 +1538,16 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get tricountOriginal => 'Исходный Tricount остаётся доступным.';
 
   @override
-  String tricountSkipped(String count) {
-    return 'Пропущено строк: $count. Балансы неполные.';
+  String tricountSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count строки пропущено.',
+      many: '$count строк пропущено.',
+      few: '$count строки пропущены.',
+      one: '$count строка пропущена.',
+    );
+    return '$_temp0 Балансы неполные.';
   }
 
   @override
@@ -1539,4 +1556,78 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get tricountOpen => 'Открыть группу';
+
+  @override
+  String get tricountUnofficial =>
+      'Доступ неофициальный и может перестать работать.';
+
+  @override
+  String get tricountPartialBalances => 'Неполные балансы';
+
+  @override
+  String get tricountBalances => 'Балансы после импорта';
+
+  @override
+  String get tricountCompare =>
+      'Сравни эти суммы с итоговыми балансами в Tricount.';
+
+  @override
+  String get tricountZero => 'Все балансы равны нулю.';
+
+  @override
+  String get tricountHomonyms =>
+      'У участников с одинаковыми именами в новой группе будут разные имена.';
+
+  @override
+  String get tricountNoGroup => 'Ни группа, ни расходы не были сохранены.';
+
+  @override
+  String get tricountInvite => 'Пригласить участников';
+
+  @override
+  String tricountSourceRow(int index) {
+    return 'Строка $index';
+  }
+
+  @override
+  String tricountToCopy(int members, int rows) {
+    String _temp0 = intl.Intl.pluralLogic(
+      members,
+      locale: localeName,
+      other: '$members участника',
+      many: '$members участников',
+      few: '$members участника',
+      one: '$members участник',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      rows,
+      locale: localeName,
+      other: '$rows строки для копирования',
+      many: '$rows строк для копирования',
+      few: '$rows строки для копирования',
+      one: '$rows строка для копирования',
+    );
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String tricountCopied(int members, int rows) {
+    String _temp0 = intl.Intl.pluralLogic(
+      members,
+      locale: localeName,
+      other: '$members участника',
+      many: '$members участников',
+      few: '$members участника',
+      one: '$members участник',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      rows,
+      locale: localeName,
+      other: '$rows строки скопировано',
+      many: '$rows строк скопировано',
+      few: '$rows строки скопированы',
+      one: '$rows строка скопирована',
+    );
+    return '$_temp0 · $_temp1';
+  }
 }
