@@ -1064,7 +1064,7 @@ void main() {
       );
       expect(
         find.descendant(of: btcSetting, matching: find.byType(KitBitcoinGlyph)),
-        findsOneWidget,
+        findsNothing,
       );
       expect(find.byType(KitTimeTravelCard), findsNothing);
       await _tap(tester, btcSetting);

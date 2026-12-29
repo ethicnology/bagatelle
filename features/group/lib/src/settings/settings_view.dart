@@ -219,7 +219,6 @@ extension _SettingsView on _GroupScreenState {
           KitTextControl(
             t.timeTravelShort,
             label: t.timeTravelQuestion,
-            trailing: const KitBitcoinGlyph(fontSize: 18),
             onTap: () {
               Navigator.pop(sheet);
               unawaited(
