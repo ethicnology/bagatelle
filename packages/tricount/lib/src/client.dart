@@ -134,7 +134,7 @@ final class TricountClient {
       registry,
       true,
       _transactionFormatsConfirmed,
-      link._token,
+      [link._token, authentication],
     ), operation.abort.future);
   }
 

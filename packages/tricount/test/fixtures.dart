@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 import 'package:tricount/tricount.dart';
 
@@ -8,6 +9,37 @@ const shareToken = 'synthetic_capability_123';
 const sessionToken = 'synthetic-session-token';
 const unsafeText = 'synthetic-provider-detail';
 final shareLink = TricountShareLink.parse('https://tricount.com/$shareToken');
+
+Future<TricountPreview> fetchCapabilityEchoFixture() async {
+  final transport = _EchoSource();
+  final client = TricountClient(httpClient: transport);
+  try {
+    return await client.fetch(shareLink);
+  } finally {
+    client.close();
+    transport.close();
+  }
+}
+
+final class _EchoSource extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final half = shareToken.length ~/ 2;
+    final first = shareToken.substring(0, half);
+    final last = shareToken.substring(half);
+    final reply = request.method == 'POST'
+        ? session()
+        : envelope({
+            ...registry(rows: [entry(title: 'Trip $sessionToken')]),
+            'title': '$first$first\u200e$last$last',
+            'memberships': [
+              member(10, 'Alice $sessionToken'),
+              member(11, 'Bob'),
+            ],
+          });
+    return http.StreamedResponse(Stream.value(bytes(reply)), 200);
+  }
+}
 
 Matcher failure(TricountFailure reason) => isA<TricountException>()
     .having((error) => error.failure, 'failure', reason)

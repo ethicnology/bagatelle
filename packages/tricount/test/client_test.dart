@@ -387,6 +387,33 @@ void main() {
     expect(transport.requests, isEmpty);
   });
 
+  test('reassembled link and echoed session capabilities never become display data', () async {
+    final half = shareToken.length ~/ 2;
+    final first = shareToken.substring(0, half);
+    final last = shareToken.substring(half);
+    final split = '$first$first\u200e$last$last';
+    final transport = FakeHttp((request) {
+      if (request.method == 'POST') return response(session());
+      final sessionValue = request.headers['X-Bunq-Client-Authentication']!;
+      return response(
+        envelope({
+          ...registry(rows: [entry(title: 'Copied $sessionValue')]),
+          'title': split,
+          'memberships': [member(10, 'Alice $sessionValue'), member(11, 'Bob')],
+        }),
+      );
+    });
+    final client = TricountClient(httpClient: transport);
+    addTearDown(client.close);
+    final result = await client.fetch(shareLink);
+    final sent =
+        transport.requests.last.headers['X-Bunq-Client-Authentication']!;
+    expect(result.title, isNot(contains(shareToken)));
+    expect(result.rows.single.title, isNot(contains(sent)));
+    expect(result.members['10']!.name, isNot(contains(sent)));
+    expect(result.rows.single.amount, BigInt.from(1000));
+  });
+
   for (final method in ['POST', 'GET']) {
     for (final readingBody in [false, true]) {
       test('cancels $method ${readingBody ? 'body' : 'headers'}', () async {
