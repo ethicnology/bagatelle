@@ -15,11 +15,104 @@ import 'package:sync/sync.dart';
 
 import '../features/group/test/tricount_fixture.dart';
 import '../tool/native_database.dart';
+import 'support/tricount_shared_workspace.dart';
 
 const _marker = 'workspace.v1/tricountImportInProgress';
 final _relay = Uri.parse('wss://fixture.invalid');
 
 void main() {
+  for (final afterCommit in [false, true]) {
+    test(
+      'killed importing process is reconciled only after lease release (committed=$afterCommit)',
+      () async {
+        final root = await Directory.systemTemp.createTemp('tricount-process-');
+        addTearDown(() => root.delete(recursive: true));
+        await Directory('${root.path}/secrets').create();
+        final peer = await openSharedFixture(root);
+        addTearDown(() async {
+          await peer.workspace.dispose();
+          await peer.ledger.close();
+          await peer.sync.close();
+        });
+        final engine = File(Platform.resolvedExecutable).parent;
+        final flutter = '${engine.parent.parent.parent.parent.path}/flutter';
+        final runner = await Process.start(
+          flutter,
+          [
+            'test',
+            '--no-pub',
+            '-r',
+            'expanded',
+            'test/support/tricount_import_process.dart',
+          ],
+          environment: {
+            'BAGATELLE_TEST_IMPORT_ROOT': root.path,
+            'BAGATELLE_TEST_IMPORT_AFTER_COMMIT': afterCommit ? 'yes' : 'no',
+          },
+        );
+        final output = runner.stdout.transform(utf8.decoder).join();
+        final errors = runner.stderr.transform(utf8.decoder).join();
+        final ready = File('${root.path}/ready');
+        int? holder;
+        late GroupId group;
+        try {
+          for (var i = 0; i < 1000 && !await ready.exists(); i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+          }
+          expect(
+            await ready.exists(),
+            isTrue,
+            reason: 'The child must actually reach the SQL commit boundary',
+          );
+          final state = jsonDecode(await ready.readAsString()) as List;
+          holder = state[0] as int;
+          group = GroupId.fromHex(state[1] as String);
+          expect(
+            (await peer.workspace.listGroups()).length,
+            afterCommit ? 1 : 0,
+          );
+          final activeKey = await peer.workspace.keys.loadGroupSecret(group);
+          expect(activeKey, isNotNull);
+          activeKey?.fillRange(0, activeKey.length, 0);
+          expect(
+            (await peer.sync.readLocalShareProgress(
+              peer.ledger.instanceUuid,
+              group,
+            )).pending,
+            hasLength(3),
+          );
+          expect(Process.killPid(holder, ProcessSignal.sigkill), isTrue);
+          holder = null;
+          expect(
+            await runner.exitCode.timeout(const Duration(seconds: 12)),
+            isNot(0),
+          );
+          final visible = await peer.workspace.listGroups();
+          expect(visible, hasLength(afterCommit ? 1 : 0));
+          final finalKey = await peer.workspace.keys.loadGroupSecret(group);
+          expect(finalKey != null, afterCommit);
+          finalKey?.fillRange(0, finalKey.length, 0);
+          expect(
+            (await peer.sync.readLocalShareProgress(
+              peer.ledger.instanceUuid,
+              group,
+            )).pending,
+            hasLength(afterCommit ? 3 : 0),
+          );
+          expect(await SharedFixtureSecrets(root).read(_marker), isNull);
+        } finally {
+          if (holder != null) Process.killPid(holder, ProcessSignal.sigkill);
+          runner.kill();
+          await runner.exitCode;
+          printOnFailure(await output);
+          printOnFailure(await errors);
+        }
+      },
+      skip: !Platform.isLinux,
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+  }
+
   test('workspace shutdown cancels preparation before any commit', () async {
     final fixture = await _Fixture.create();
     final opened = await fixture.open();
@@ -65,51 +158,94 @@ void main() {
       }
     },
   );
-  test('an external process holds the recovery lease until killed', () async {
-    final fixture = await _Fixture.create();
-    final opened = await fixture.open();
-    final baseline = fixture.secrets.values.keys.toSet();
-    fixture.secrets.failAfter = 7;
-    fixture.secrets.blockCleanup = true;
-    await expectLater(
-      _import(opened.workspace),
-      throwsA(isA<TricountImportException>()),
+  for (final committed in [false, true]) {
+    test(
+      'an external process excludes marker access until killed (committed=$committed)',
+      () async {
+        final fixture = await _Fixture.create();
+        final opened = await fixture.open();
+        final initial = fixture.secrets.values.keys.toSet();
+        fixture.secrets.blockCleanup = true;
+        if (committed) {
+          await _import(opened.workspace);
+        } else {
+          fixture.secrets.failAfter = 7;
+          await expectLater(
+            _import(opened.workspace),
+            throwsA(isA<TricountImportException>()),
+          );
+        }
+        final expected = committed
+            ? (fixture.secrets.values.keys.toSet()..remove(_marker))
+            : initial;
+        final marker = fixture.secrets.values[_marker]!;
+        final keysBeforeKill = fixture.secrets.values.keys.toSet();
+        await opened.close();
+        fixture.secrets.blockCleanup = false;
+        final engine = File(Platform.resolvedExecutable).parent;
+        final dart = '${engine.parent.parent.parent.path}/dart-sdk/bin/dart';
+        final child = await Process.start(dart, [
+          'test/support/tricount_lock_holder.dart',
+          '${fixture.root.path}/sync.sqlite.tricount-lock',
+        ]);
+        try {
+          expect(
+            await child.stdout
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())
+                .first,
+            'held',
+          );
+          final blocked = await fixture.open();
+          try {
+            fixture.secrets.markerReads = 0;
+            expect(
+              await blocked.workspace.listGroups(),
+              hasLength(committed ? 1 : 0),
+            );
+            expect(
+              fixture.secrets.markerReads,
+              0,
+              reason: 'The lease covers even the first marker read',
+            );
+            expect(fixture.secrets.values[_marker], marker);
+            expect(fixture.secrets.values.keys.toSet(), keysBeforeKill);
+          } finally {
+            await blocked.close();
+          }
+        } finally {
+          child.kill(ProcessSignal.sigkill);
+          await child.exitCode;
+        }
+        final recovered = await fixture.open();
+        try {
+          final groups = await recovered.workspace.listGroups();
+          expect(groups, hasLength(committed ? 1 : 0));
+          expect(fixture.secrets.values.keys.toSet(), expected);
+          if (committed) {
+            final group = groups.single.groupId;
+            expect(
+              await recovered.workspace.inviteLink(
+                group,
+                targetMemberId: MemberId('m1'),
+              ),
+              isA<Uri>(),
+            );
+            expect(
+              (await recovered.sync.readLocalShareProgress(
+                recovered.ledger.instanceUuid,
+                group,
+              )).pending,
+              hasLength(3),
+            );
+          }
+        } finally {
+          await recovered.close();
+        }
+      },
+      skip: !Platform.isLinux,
     );
-    await opened.close();
-    fixture.secrets.blockCleanup = false;
-    final engine = File(Platform.resolvedExecutable).parent;
-    final dart = '${engine.parent.parent.parent.path}/dart-sdk/bin/dart';
-    final child = await Process.start(dart, [
-      'test/support/tricount_lock_holder.dart',
-      '${fixture.root.path}/sync.sqlite.tricount-lock',
-    ]);
-    try {
-      expect(
-        await child.stdout
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())
-            .first,
-        'held',
-      );
-      final blocked = await fixture.open();
-      try {
-        expect(await blocked.workspace.listGroups(), isEmpty);
-        expect(fixture.secrets.values.containsKey(_marker), isTrue);
-      } finally {
-        await blocked.close();
-      }
-    } finally {
-      child.kill(ProcessSignal.sigkill);
-      await child.exitCode;
-    }
-    final recovered = await fixture.open();
-    try {
-      expect(await recovered.workspace.listGroups(), isEmpty);
-      expect(fixture.secrets.values.keys.toSet(), baseline);
-    } finally {
-      await recovered.close();
-    }
-  }, skip: !Platform.isLinux);
+  }
 
   for (final corruption in [
     'repeated claim',
@@ -609,13 +745,18 @@ final class _Opened {
 
 final class _FixtureSecrets extends SecretsStore {
   final values = <String, Uint8List>{};
+  int markerReads = 0;
   Future<void> Function()? afterMarkerWrite;
   int? failAfter;
   bool blockCleanup = false;
   @override
   bool get isPersistent => true;
   @override
-  Future<Uint8List?> read(String key) async => values[key]?.sublist(0);
+  Future<Uint8List?> read(String key) async {
+    if (key == _marker) markerReads++;
+    return values[key]?.sublist(0);
+  }
+
   @override
   Future<void> write(String key, Uint8List value) async {
     values[key] = value.sublist(0);

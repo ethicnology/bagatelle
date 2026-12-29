@@ -195,7 +195,8 @@ extension TricountWorkspaceImport on GroupWorkspace {
 
   Future<void> _tryReconcileTricountImport() async {
     try {
-      if (await secrets.read(_pendingImport) == null) return;
+      // Even reading the marker is part of the lease protocol. Never inspect
+      // another process's marker while its writes are still in flight.
       final release = await tryTricountLock(
         syncStore.nativePath,
         ledger.instanceUuid,
@@ -212,6 +213,7 @@ extension TricountWorkspaceImport on GroupWorkspace {
     }
   }
 
+  // Every caller must hold the native import lease.
   Future<void> _reconcileTricountImport() async {
     final raw = await secrets.read(_pendingImport);
     if (raw == null) return;
