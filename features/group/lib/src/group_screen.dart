@@ -14,6 +14,7 @@ import 'package:pay/pay.dart';
 import 'package:primitives/primitives.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:sync/sync.dart' show PublishResult;
+import 'package:tricount/tricount.dart';
 
 import 'amounts.dart';
 import 'balances/balances_cubit.dart';
@@ -24,6 +25,7 @@ import 'platform_io_native.dart'
     if (dart.library.js_interop) 'platform_io_web.dart';
 import 'settings/group_settings_cubit.dart';
 import 'settlement/settlement_cubit.dart';
+import 'tricount_import.dart';
 import 'workspace.dart';
 
 part 'balances/balances_view.dart';
@@ -33,6 +35,7 @@ part 'settings/settings_view.dart';
 part 'settlement/settlement_view.dart';
 part 'settlement/request_view.dart';
 part 'onboarding.dart';
+part 'tricount_sheet.dart';
 
 BagatelleLocalizations _l10n(BuildContext context) =>
     BagatelleLocalizations.of(context) ??
@@ -247,6 +250,7 @@ class GroupScreen extends StatefulWidget {
     this.activationError,
     this.io,
     this.onLocaleChanged,
+    this.fetchTricount,
   });
 
   final GroupWorkspace workspace;
@@ -261,6 +265,11 @@ class GroupScreen extends StatefulWidget {
   final String? activationError;
   final GroupIo? io;
   final ValueChanged<Locale?>? onLocaleChanged;
+  final Future<TricountPreview> Function(
+    TricountShareLink link,
+    TricountCancellation cancellation,
+  )?
+  fetchTricount;
 
   @override
   State<GroupScreen> createState() => _GroupScreenState();
@@ -306,6 +315,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   final _retentionRetryAt = <GroupId, DateTime>{};
   bool _backfilling = false;
   bool _backfillAgain = false;
+  int _backfillOffset = 0;
   Future<void>? _refreshing;
   bool _refreshAgain = false;
   bool _claimOpen = false;
@@ -654,7 +664,13 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
 
   Future<void> _backfill() async {
     final id = _group;
-    if (id == null || !_canWrite) return;
+    bool active() =>
+        mounted &&
+        _group == id &&
+        _canWrite &&
+        !_backgrounding &&
+        _routeVisible;
+    if (id == null || !active()) return;
     if (_backfilling) {
       _backfillAgain = true;
       return;
@@ -662,7 +678,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     _backfilling = true;
     try {
       final projection = await workspace.project(id);
-      if (!mounted || _group != id) return;
+      if (!active()) return;
       // Two-pocket expenses can use T0 for savings analytics even though
       // missing rates never make their fiat balances provisional.
       final pending = {
@@ -672,27 +688,41 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
               line.t0Rate?.finality != RateFinality.finalized)
             line.opId,
       };
-      for (final row in projection.expenses) {
-        if (!pending.contains(row.effectiveOpId)) continue;
+      final eligible = projection.expenses
+          .where(
+            (row) =>
+                pending.contains(row.effectiveOpId) &&
+                row.expense.pocket != Pocket.sats &&
+                row.t0Rate?.finality != RateFinality.finalized &&
+                !projection.finalizedExpenseRates.containsKey(
+                  row.effectiveOpId,
+                ),
+          )
+          .toList();
+      if (eligible.isEmpty) return;
+      // The pricer's canonical historical cache key is currency and T0 UTC
+      // minute. Reuse only that exact period, not a later quote on the same day.
+      final quotes = <(Currency, int), RateSnapshot?>{};
+      for (var seen = 0; seen < eligible.length && seen < 16; seen++) {
+        if (!active()) return;
+        final row = eligible[_backfillOffset % eligible.length];
         final expense = row.expense;
-        final needsFinalization =
-            row.t0Rate == null ||
-            row.t0Rate!.finality == RateFinality.provisional;
-        if (expense.pocket == Pocket.sats ||
-            !needsFinalization ||
-            projection.finalizedExpenseRates.containsKey(row.effectiveOpId)) {
-          continue;
+        final key = (expense.pocket.currency, expense.occurredAtUtcMinute);
+        if (!quotes.containsKey(key)) {
+          if (quotes.length == 4) break;
+          quotes[key] = await historicalRate(
+            workspace,
+            key.$1,
+            key.$2,
+            timeout: const Duration(seconds: 12),
+          );
         }
-        final quote = await historicalRate(
-          workspace,
-          expense.pocket.currency,
-          expense.occurredAtUtcMinute,
-          timeout: const Duration(seconds: 12),
-        );
-        if (!mounted || _group != id) return;
+        _backfillOffset++;
+        final quote = quotes[key];
+        if (!active()) return;
         if (quote?.finality == RateFinality.finalized) {
           final latest = await workspace.project(id);
-          if (!mounted || _group != id) return;
+          if (!active()) return;
           final latestRow = latest.expenses
               .where((item) => item.effectiveOpId == row.effectiveOpId)
               .firstOrNull;
@@ -717,7 +747,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       _backfilling = false;
       if (_backfillAgain) {
         _backfillAgain = false;
-        if (mounted) unawaited(_backfill());
+        if (active()) unawaited(_backfill());
       }
     }
   }
@@ -729,13 +759,17 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasHidden = _backgrounding;
     _backgrounding = _isHidden(state);
     if (!widget.readOnly) {
       if (_backgrounding) _updateForegroundSync();
       // Losing focus is not backgrounding: system overlays can be dismissed
       // while the user is still within the repayment undo window.
       workspace.setPublicationForeground(!_backgrounding);
-      if (!_backgrounding) _updateForegroundSync();
+      if (!_backgrounding) {
+        _updateForegroundSync();
+        if (wasHidden) unawaited(_backfill());
+      }
     }
   }
 
@@ -876,8 +910,9 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
 
   Future<T?> _protectedInviteSheet<T>(
     BuildContext anchor,
-    WidgetBuilder content,
-  ) async {
+    WidgetBuilder content, {
+    bool dismissible = true,
+  }) async {
     var ownsProtection = false;
     Future<void> release() async {
       if (--_protectedInviteSheets == 0) {
@@ -897,7 +932,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       return await _sheet<T>(anchor, (context) {
         ownsProtection = true;
         return _InvitePrivacyScope(onDispose: release, child: content(context));
-      });
+      }, dismissible: dismissible);
     } finally {
       if (!ownsProtection) await release();
     }
@@ -907,6 +942,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     BuildContext anchor,
     WidgetBuilder content, {
     bool hideWhenCovered = false,
+    bool dismissible = true,
   }) async {
     if (_message != null) _feedback(null);
     _flushPendingVoid();
@@ -915,6 +951,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     try {
       return await showModalBottomSheet<T>(
         context: anchor,
+        isDismissible: dismissible,
+        enableDrag: dismissible,
         isScrollControlled: true,
         backgroundColor: const Color(0x00000000),
         elevation: 0,

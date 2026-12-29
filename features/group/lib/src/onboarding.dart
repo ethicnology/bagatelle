@@ -31,6 +31,7 @@ extension _Onboarding on _GroupScreenState {
                 t.joinWithInvitation,
                 onTap: () => unawaited(_joinGroup(context)),
               ),
+              if (!workspace.demo) _tricountEntry(context),
             ],
             if (widget.onPrototype case final open?)
               KitTextControl(t.discoverLisbonDemo, onTap: open),
@@ -93,6 +94,11 @@ extension _Onboarding on _GroupScreenState {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (!workspace.demo)
+                      _tricountEntry(
+                        sheet,
+                        open: () => Navigator.pop(sheet, 'tricount'),
+                      ),
                     KitTextControl(
                       t.joinGroupTitle,
                       secondary: true,
@@ -113,6 +119,8 @@ extension _Onboarding on _GroupScreenState {
     });
     if (!context.mounted) return;
     switch (action) {
+      case 'tricount':
+        await _openTricount(context);
       case final GroupId id:
         await _select(id);
       case 'create':
