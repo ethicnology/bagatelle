@@ -100,14 +100,18 @@ final class GroupSyncEngine {
   _Bundle? _unpersistedManifestAck;
   bool _closed = false;
   Future<PublishResult>? _poll;
-  bool _polling = false;
+  bool _respectRelayBackoff = false;
   int? _nextPollAt;
+  int _nextPushAt = 0;
   final _relayRetryAt = <RelayConnection, int>{};
 
   Future<PublishResult> syncOnce() => synchronize();
 
   Duration get ordinaryPollDelay =>
       Duration(seconds: max(0, (_nextPollAt ?? 0) - _now()));
+
+  Duration get pendingPublishDelay =>
+      Duration(seconds: max(0, _nextPushAt - _now()));
 
   /// Manual refresh skips ordinary polling cadence, not relay backoff.
   Future<PublishResult> synchronize({bool force = false}) {
@@ -117,27 +121,40 @@ final class GroupSyncEngine {
     if (!force && (_nextPollAt ?? now) > now) {
       return Future.value(PublishResult.deferred);
     }
-    return _poll = _serial(() async {
-      if (_relays.isEmpty) {
-        await _pull();
-        return PublishResult.noRelayAccepted;
-      }
-      _polling = true;
-      try {
-        if (_pollRelays.isEmpty) return PublishResult.deferred;
-        final interval = (minPollInterval.inMicroseconds + 999999) ~/ 1000000;
-        _nextPollAt = _now() + interval;
-        await _pull();
-        if (_pollRelays.isEmpty) return PublishResult.deferred;
-        return await _publish();
-      } finally {
-        _polling = false;
-      }
+    return _poll = _automaticRelayWork(() async {
+      final interval = (minPollInterval.inMicroseconds + 999999) ~/ 1000000;
+      _nextPollAt = _now() + interval;
+      await _pull();
+      if (_pollRelays.isEmpty) return PublishResult.deferred;
+      return _publish();
     }).whenComplete(() => _poll = null);
   }
 
+  /// Publish local changes without discovering peer manifests or consuming a
+  /// poll slot. Writer reservation recovery can still query our own manifests.
+  Future<PublishResult> publishPending() => _automaticRelayWork(() {
+    final now = _now();
+    if (_nextPushAt > now) return Future.value(PublishResult.deferred);
+    // Keep a burst of local writes from replacing manifests every debounce.
+    _nextPushAt = now + 2;
+    return _publish();
+  });
+
+  Future<PublishResult> _automaticRelayWork(
+    Future<PublishResult> Function() work,
+  ) => _serial(() async {
+    if (_relays.isEmpty) return PublishResult.noRelayAccepted;
+    _respectRelayBackoff = true;
+    try {
+      if (_pollRelays.isEmpty) return PublishResult.deferred;
+      return await work();
+    } finally {
+      _respectRelayBackoff = false;
+    }
+  });
+
   // Lower-level pull/publish operations remain explicit, unthrottled calls.
-  Iterable<RelayConnection> get _pollRelays => !_polling
+  Iterable<RelayConnection> get _pollRelays => !_respectRelayBackoff
       ? _relays
       : _relays.where((relay) => (_relayRetryAt[relay] ?? _now()) <= _now());
 
@@ -146,7 +163,7 @@ final class GroupSyncEngine {
     JsonObject filter,
   ) async {
     final result = await relay.queryWithStatus(filter);
-    if (_polling && !result.completedEose) {
+    if (_respectRelayBackoff && !result.completedEose) {
       _relayRetryAt[relay] = _now() + _relayBackoffSeconds;
     }
     return result;
@@ -154,7 +171,7 @@ final class GroupSyncEngine {
 
   Future<bool> _sendTo(RelayConnection relay, NostrNip01Event event) async {
     final accepted = await relay.publish(event);
-    if (_polling && !accepted) {
+    if (_respectRelayBackoff && !accepted) {
       _relayRetryAt[relay] = _now() + _relayBackoffSeconds;
     }
     return accepted;

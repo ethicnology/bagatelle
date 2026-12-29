@@ -347,6 +347,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _backgrounding = _isHidden(WidgetsBinding.instance.lifecycleState);
+    if (!widget.readOnly) workspace.setPublicationForeground(!_backgrounding);
     _repaymentUpdates = workspace.pendingRepayment.changes.listen((draft) {
       if (!mounted) return;
       setState(() {});
@@ -729,11 +730,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _backgrounding = _isHidden(state);
-    _updateForegroundSync();
-    if (_backgrounding && !widget.readOnly) {
+    if (!widget.readOnly) {
+      if (_backgrounding) _updateForegroundSync();
       // Losing focus is not backgrounding: system overlays can be dismissed
       // while the user is still within the repayment undo window.
-      unawaited(workspace.pendingRepayment.flush());
+      workspace.setPublicationForeground(!_backgrounding);
+      if (!_backgrounding) _updateForegroundSync();
     }
   }
 

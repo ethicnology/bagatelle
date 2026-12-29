@@ -41,6 +41,7 @@ final class GroupWorkspace {
     this.deferredSyncRetry = const Duration(seconds: 15),
     this.openRelay = RelayConnection.new,
     this.synchronizeGroup,
+    this.publishGroup,
   }) : clock = clock ?? DateTime.now {
     _shareChanges = syncStore.shareChanges.listen((group) {
       if (!_closing) _changes.add(group);
@@ -63,7 +64,11 @@ final class GroupWorkspace {
   final RelayConnection Function(Uri) openRelay;
   final Future<PublishResult> Function(GroupId group, {bool force})?
   synchronizeGroup;
+  final Future<PublishResult> Function(GroupId group)? publishGroup;
   final _syncTimers = <GroupId, Timer>{};
+  static const _publishStagger = Duration(milliseconds: 250);
+  bool? _publicationForeground;
+  int _publicationRevision = 0;
   Timer? _foregroundPoll;
   bool _foregroundManaged = false;
   GroupId? _foregroundGroup;
@@ -76,6 +81,7 @@ final class GroupWorkspace {
   final _originalShares = Expando<Map<Pocket, Map<MemberId, BigInt>>>();
   final _channels = <GroupId, (GroupSyncEngine, List<RelayConnection>)>{};
   final _syncing = <GroupId, Future<PublishResult>>{};
+  final _publishingOnly = <GroupId>{};
   final _prunedReservations = <GroupId, Set<MemberId>>{};
   final _projections = <GroupId, (List<SignedLedgerOp>, GroupProjection)>{};
   final _authorPublicKeys = <(GroupId, MemberId), (Bytes32, String)>{};
@@ -315,7 +321,6 @@ final class GroupWorkspace {
         'workspace.v1/lastActiveGroupId',
         utf8.encode(group.toHex()),
       );
-      scheduleSync(group);
     });
   }
 
@@ -347,47 +352,137 @@ final class GroupWorkspace {
   }
 
   void _ensureSyncTimer(GroupId group, Duration delay) {
-    if (!_canAutoSync(group)) return;
+    if (!_canPublishAutomatically || !_hasPendingPublication(group)) return;
+    final cooldown = _channels[group]?.$1.pendingPublishDelay ?? Duration.zero;
+    if (cooldown > delay) delay = cooldown;
     _syncTimers[group] ??= Timer(delay, () async {
       _syncTimers.remove(group);
       try {
-        if ((await relays(group)).isEmpty || !_canAutoSync(group)) return;
-        if ((_syncedGen[group] ?? 0) < (_writeGen[group] ?? 0) &&
-            !_syncing.containsKey(group)) {
-          await _synchronize(group, automatic: true);
+        if (!_syncing.containsKey(group)) {
+          await _publishPending(group, () => _canPublishAutomatically);
         }
       } on Object {
-        // Local changes remain durable; the next open/write can retry.
+        _ensureSyncTimer(group, deferredSyncRetry);
       }
     });
   }
 
-  bool _canAutoSync(GroupId group) =>
-      !_closing && !demo && (!_foregroundManaged || _foregroundGroup == group);
+  bool _hasPendingPublication(GroupId group) =>
+      (_syncedGen[group] ?? 0) < (_writeGen[group] ?? 0);
 
-  /// Follow the visible group. Null pauses new automatic requests; any poll
-  /// already on the wire is allowed to finish.
+  bool get _canPublishAutomatically =>
+      !_closing && !demo && _publicationForeground != false;
+
+  /// Visibility controls discovery, not the queue of locally committed writes.
   void setForegroundSyncGroup(GroupId? group) {
     if (_closing || demo || (_foregroundManaged && _foregroundGroup == group)) {
       return;
     }
+    if (_publicationForeground == null) setPublicationForeground(true);
     _foregroundManaged = true;
     _foregroundGroup = group;
     final revision = ++_foregroundRevision;
     _foregroundPoll?.cancel();
     _foregroundPoll = null;
-    for (final id in _syncTimers.keys.toList()) {
-      if (id != group) _syncTimers.remove(id)?.cancel();
-    }
     if (group != null) unawaited(_pollForeground(group, revision));
   }
 
+  /// Start or resume dirty-group publishing, or give dirty groups one push
+  /// when the app hides. No retry timer runs while the app is hidden.
+  void setPublicationForeground(bool foreground) {
+    if (_closing || demo || _publicationForeground == foreground) return;
+    _publicationForeground = foreground;
+    final revision = ++_publicationRevision;
+    if (foreground) {
+      _scheduleDirtyGroups();
+      unawaited(_restorePendingPublications(revision));
+    } else {
+      for (final timer in _syncTimers.values) {
+        timer.cancel();
+      }
+      _syncTimers.clear();
+      unawaited(_pushOnHide(revision));
+    }
+  }
+
+  void _scheduleDirtyGroups() {
+    var index = 0;
+    for (final group in _writeGen.keys) {
+      if (_hasPendingPublication(group)) {
+        _ensureSyncTimer(group, syncDebounce + _publishStagger * index++);
+      }
+    }
+  }
+
+  Future<void> _restorePendingPublications(int revision) async {
+    bool active() =>
+        _canPublishAutomatically && _publicationRevision == revision;
+    try {
+      for (final group in await ledger.listGroups()) {
+        if (!active()) return;
+        final id = group.groupId;
+        try {
+          final state = await shareState(id);
+          if (!active()) return;
+          if (state == GroupShareState.unsharedLocalWrites &&
+              !_hasPendingPublication(id)) {
+            _writeGen[id] = (_writeGen[id] ?? 0) + 1;
+          }
+        } on Object {
+          // An unreadable group does not prevent the others from recovering.
+        }
+      }
+      if (active()) _scheduleDirtyGroups();
+    } on Object {
+      // Known in-memory writes are already scheduled. Scan again on resume.
+    }
+  }
+
+  Future<void> _pushOnHide(int revision) async {
+    bool active() => !_closing && _publicationRevision == revision;
+    final repaymentGroup = pendingRepayment.active?.group;
+    final flush = pendingRepayment.flush().then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    Future<void> push(GroupId group) async {
+      try {
+        // An in-flight poll may have already covered this generation.
+        try {
+          await _syncing[group];
+        } on Object {
+          // Relay backoff still applies to the final publication attempt.
+        }
+        await _publishPending(group, active);
+      } on Object {
+        // The durable journal will be reconsidered on resume.
+      }
+    }
+
+    for (final group in _writeGen.keys.toList()) {
+      if (!active()) break;
+      if (group != repaymentGroup && _hasPendingPublication(group)) {
+        await push(group);
+      }
+    }
+    await flush;
+    if (active() && repaymentGroup != null) await push(repaymentGroup);
+  }
+
+  Future<void> _publishPending(GroupId group, bool Function() active) async {
+    bool ready() => active() && _hasPendingPublication(group);
+    if (!ready()) return;
+    if ((await relays(group)).isEmpty || !ready()) return;
+    await _synchronize(group, publishOnly: true, mayStart: ready);
+  }
+
   Future<void> _pollForeground(GroupId group, int revision) async {
-    bool active() => !_closing && _foregroundRevision == revision;
+    bool active() =>
+        _canPublishAutomatically && _foregroundRevision == revision;
     if (!active()) return;
     try {
       if ((await relays(group)).isNotEmpty && active()) {
-        await _synchronize(group, automatic: true);
+        await _synchronize(group, mayStart: active);
       }
     } on Object {
       // Retry on cadence. The engine owns per-relay backoff and coalescing.
@@ -1361,16 +1456,31 @@ final class GroupWorkspace {
   Future<PublishResult> _synchronize(
     GroupId group, {
     bool force = false,
-    bool automatic = false,
+    bool publishOnly = false,
+    bool Function()? mayStart,
   }) {
     if (_closing) return Future.error(StateError('Closed group workspace'));
-    if (automatic && !_canAutoSync(group)) {
+    if (mayStart?.call() == false) {
       return Future.value(PublishResult.deferred);
     }
+    if (_syncing[group] case final publication?
+        when !publishOnly && _publishingOnly.contains(group)) {
+      // A push did not poll. Continue with discovery after it; concurrent
+      // callers still share the next poll and recheck visibility before I/O.
+      return publication
+          .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+          .then((_) => _synchronize(group, force: force, mayStart: mayStart));
+    }
     return _syncing.putIfAbsent(group, () async {
+      if (publishOnly) _publishingOnly.add(group);
       int? startedGen;
       PublishResult? result;
       try {
+        if (publishGroup case final publish? when publishOnly) {
+          startedGen = _writeGen[group] ?? 0;
+          result = await publish(group);
+          return result;
+        }
         if (synchronizeGroup case final override?) {
           startedGen = _writeGen[group] ?? 0;
           result = await Future<PublishResult>.sync(
@@ -1381,16 +1491,19 @@ final class GroupWorkspace {
         // Serialize engine setup, not the relay I/O. An offline sync must not
         // keep local projection and claim writes behind it.
         final engine = await _serial(() => _engine(group));
-        if (automatic && !_canAutoSync(group)) return PublishResult.deferred;
+        if (mayStart?.call() == false) return PublishResult.deferred;
         startedGen = _writeGen[group] ?? 0;
-        result = await engine.synchronize(force: force);
+        result = publishOnly
+            ? await engine.publishPending()
+            : await engine.synchronize(force: force);
         return result;
       } finally {
         try {
-          if (startedGen != null && !_closing) {
+          if (!publishOnly && startedGen != null && !_closing) {
             await discardClaimKeys(group, await project(group));
           }
         } finally {
+          _publishingOnly.remove(group);
           _syncing.remove(group);
           if (!_closing) {
             final published =
@@ -1400,9 +1513,16 @@ final class GroupWorkspace {
               _syncedGen[group] = startedGen;
             }
             if ((_syncedGen[group] ?? 0) < (_writeGen[group] ?? 0)) {
+              final cooldown =
+                  _channels[group]?.$1.pendingPublishDelay ?? Duration.zero;
               _ensureSyncTimer(
                 group,
-                published ? syncDebounce : deferredSyncRetry,
+                published
+                    ? syncDebounce
+                    : result == PublishResult.deferred &&
+                          cooldown > Duration.zero
+                    ? cooldown
+                    : deferredSyncRetry,
               );
             }
             // The pull may have merged a claim even if the publish failed.
