@@ -184,15 +184,39 @@ final class SyncStore {
   /// Reserve the origin before committing the operation to the ledger. A
   /// reader must also check journal membership to ignore interrupted writes.
   Future<void> recordLocalWrite(String ledgerUuid, SignedLedgerOp op) =>
-      _run(() async {
-        final key = _localWritesKey(op.groupId);
-        await _durably(() async {
-          final local = await _readLocalWrites(key, ledgerUuid);
-          if (local.pending.add(op.opId.toHex())) {
-            await _putLocalWrites(key, ledgerUuid, local);
-          }
-        });
-      });
+      recordLocalWrites(ledgerUuid, op.groupId, [op.opId]);
+
+  /// Reserve a whole local batch using the existing progress record format.
+  Future<void> recordLocalWrites(
+    String ledgerUuid,
+    GroupId group,
+    Iterable<OpId> ids,
+  ) => _run(() async {
+    final key = _localWritesKey(group);
+    await _durably(() async {
+      final local = await _readLocalWrites(key, ledgerUuid);
+      final before = local.pending.length;
+      local.pending.addAll(ids.map((id) => id.toHex()));
+      if (local.pending.length != before) {
+        await _putLocalWrites(key, ledgerUuid, local);
+      }
+    });
+  });
+
+  /// The workspace has confirmed that this interrupted creation did not commit.
+  /// Do not call this for an existing group.
+  Future<void> forgetUncommittedLocalWrites(GroupId group) => _run(
+    () => _durably(() async {
+      final key = _localWritesKey(group);
+      final sql = _sql;
+      if (sql == null) {
+        final next = Map.of(_memory)..remove(key);
+        await _saveMemory(next);
+      } else {
+        await sql.customStatement('DELETE FROM sync_meta WHERE key = ?', [key]);
+      }
+    }),
+  );
 
   /// Retire only writes included in a manifest accepted by a relay. Store
   /// this separately from renewable writer state, which can be rotated.

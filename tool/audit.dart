@@ -40,6 +40,7 @@ const _members = {
     'secrets',
     'sync',
     'primitives',
+    'tricount',
   },
 };
 const _ignored = {

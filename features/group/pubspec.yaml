@@ -13,6 +13,7 @@ dependencies:
   pricer: any
   secrets: any
   sync: any
+  tricount: any
   primitives: any
   flutter:
     sdk: flutter

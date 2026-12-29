@@ -7,11 +7,16 @@ import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 import 'package:sync/sync.dart';
+import 'package:tricount/tricount.dart';
 
 import 'ledger_signer_web.dart'
     if (dart.library.io) 'ledger_signer_native.dart';
+import 'tricount_import.dart';
+import 'tricount_worker_stub.dart'
+    if (dart.library.io) 'tricount_worker_native.dart';
 
 part 'settlement/pending_repayment.dart';
+part 'tricount_persistence.dart';
 
 typedef HistoricalQuote = Future<RateSnapshot?> Function(Currency, int);
 typedef SpotQuote = Future<RateSnapshot?> Function(Currency);
@@ -275,6 +280,7 @@ final class GroupWorkspace {
   }
 
   Future<GroupId?> lastActiveGroup() async {
+    await _ensureShareStartup();
     final value = await secrets.read('workspace.v1/lastActiveGroupId');
     return value == null ? null : GroupId.fromHex(utf8.decode(value));
   }
@@ -1372,8 +1378,10 @@ final class GroupWorkspace {
       _shareStartup ??= _prepareExistingGroups();
 
   Future<void> _prepareExistingGroups() async {
-    if (temporary || demo) return;
     try {
+      if (demo) return;
+      await _reconcileTricountImport();
+      if (temporary) return;
       // A creation interrupted before saving its group row is not listed.
       // Its unused reservation may remain, but is not a saved journal op.
       for (final group in await ledger.listGroups()) {
