@@ -13,6 +13,7 @@ workspace:
   - packages/pricer
   - packages/secrets
   - packages/sync
+  - packages/tricount
   - packages/kit
   - features/group
 

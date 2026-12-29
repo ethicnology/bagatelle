@@ -1,0 +1,16 @@
+name: tricount
+description: Read-only Tricount source and exact import preview.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  http: ^1.7.0
+  primitives: any
+  webcrypto: ^0.6.4
+
+dev_dependencies:
+  test: ^1.32.0

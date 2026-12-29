@@ -31,6 +31,7 @@ const _members = {
   'packages/kit': {'primitives'},
   'packages/ledger': {'pay', 'primitives'},
   'packages/sync': {'ledger', 'secrets', 'primitives'},
+  'packages/tricount': {'primitives'},
   'features/group': {
     'kit',
     'ledger',
@@ -128,7 +129,7 @@ void _workspace() {
     'bagatelle',
   };
   for (final (path, expected) in [
-    ('', localNames.difference({'bagatelle'})),
+    ('', localNames.difference({'bagatelle', 'tricount'})),
     ..._members.entries.map((entry) => ('${entry.key}/', entry.value)),
   ]) {
     final manifest = path.isEmpty ? root : _read('${path}pubspec.yaml');
@@ -147,6 +148,14 @@ void _workspace() {
       expected,
       '$name dependency edges',
     );
+    if (name == 'tricount') {
+      _exact(dependencies.keys.toSet(), const {
+        'primitives',
+        'http',
+        'webcrypto',
+      }, 'tricount dependencies');
+      _exact(devDependencies.keys.toSet(), const {'test'}, 'tricount tests');
+    }
     if (expected.any(
       (dep) => dependencies[dep] is! String || devDependencies.containsKey(dep),
     )) {
@@ -193,6 +202,9 @@ final _l10n = RegExp(
   r'^features/group/lib/src/l10n/app_localizations(?:_[a-zA-Z0-9_]+)?\.dart$',
 );
 final _dao = RegExp(r'\b(?:\w*DaoMixin|DatabaseAccessor|DriftAccessor)\b');
+final _importUri = RegExp(r'''(?:import|export|part)\s+['"]([^'"]+)['"]''');
+final _packageUri = RegExp(r'''['"]package:([^/'"]+)/''');
+final _relativeUri = RegExp(r'''['"](\.\.?/[^'"]+)['"]''');
 
 void _sources() {
   for (final path in _files(Directory('.'))) {
@@ -230,6 +242,39 @@ void _sources() {
     }
     if (!path.endsWith('.dart')) continue;
     final contents = File(path).readAsStringSync();
+    if (path.startsWith('packages/tricount/')) {
+      final allowed = {
+        'tricount',
+        'primitives',
+        'http',
+        'webcrypto',
+        if (path.startsWith('packages/tricount/test/')) 'test',
+      };
+      for (final match in _packageUri.allMatches(contents)) {
+        if (!allowed.contains(match[1])) {
+          _fail('Tricount package boundary: $path');
+        }
+      }
+      for (final match in _importUri.allMatches(contents)) {
+        final target = Uri.parse(match[1]!);
+        if (target.scheme == 'file' ||
+            (!target.hasScheme &&
+                !Uri.parse(path)
+                    .resolveUri(target)
+                    .path
+                    .startsWith('packages/tricount/'))) {
+          _fail('Tricount relative import outside package: $path');
+        }
+      }
+      for (final match in _relativeUri.allMatches(contents)) {
+        if (!Uri.parse(path)
+            .resolve(match[1]!)
+            .path
+            .startsWith('packages/tricount/')) {
+          _fail('Tricount conditional path outside package: $path');
+        }
+      }
+    }
     for (final annotation in _bannedAnnotations) {
       if (contents.contains('package:$annotation/')) {
         _fail('Forbidden annotation package URI in $path: $annotation');
