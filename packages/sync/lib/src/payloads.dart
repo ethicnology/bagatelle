@@ -116,6 +116,9 @@ final class EncodedChunkBody {
 }
 
 abstract final class LedgerWireCodec {
+  static List<LedgerOpEntry> orderedSnapshot(Iterable<LedgerOpEntry> entries) =>
+      entries.toList()..sort((a, b) => a.op.opId.compareTo(b.op.opId));
+
   /// Accounts for each UTF-8 byte, including the array delimiters and commas.
   static List<EncodedChunkBody> splitChunks(Iterable<LedgerOpEntry> entries) {
     final chunks = <EncodedChunkBody>[];

@@ -1063,10 +1063,12 @@ NostrNip01Event _historyEvent(
 
 final class _Snapshot {
   _Snapshot(List<LedgerOpEntry> all, _Cursor cursor)
-    : entries = all.where((entry) {
-        final id = entry.op.opId.toHex();
-        return !cursor.remote.contains(id) || cursor.retained.contains(id);
-      }).toList()..sort((a, b) => a.op.opId.compareTo(b.op.opId));
+    : entries = LedgerWireCodec.orderedSnapshot(
+        all.where((entry) {
+          final id = entry.op.opId.toHex();
+          return !cursor.remote.contains(id) || cursor.retained.contains(id);
+        }),
+      );
   final List<LedgerOpEntry> entries;
   late final String fingerprint = Bytes32.sha256(
     jsonBytes(entries.map(LedgerWireCodec.encodeEntry).toList()),

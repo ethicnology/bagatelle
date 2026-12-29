@@ -42,6 +42,18 @@ typedef TricountPlannedRow = ({
   String? label,
 });
 
+// Reserve approximately 36 manifest references for subsequent ordinary
+// expenses and rate-finalisation operations. Initial imports start compacted.
+const _manifestHeadroomBytes = 4096;
+const _importManifestBudget =
+    EnvelopeCodec.maxBodyBytes - _manifestHeadroomBytes;
+const _estimatedChunkCapacity = EnvelopeCodec.maxBodyBytes - 4096;
+const _estimatedReferenceBytes = 112;
+
+List<EncodedChunkBody> tricountPublicationChunks(
+  Iterable<LedgerOpEntry> entries,
+) => LedgerWireCodec.splitChunks(LedgerWireCodec.orderedSnapshot(entries));
+
 /// Use the source order, not the importer's seat order, so the labels shown
 /// before choosing an identity match the charter for every choice.
 Map<String, String> tricountDisplayNames(TricountPreview preview) {
@@ -119,6 +131,7 @@ final class TricountCreationPlan {
     final rows = <TricountPlannedRow>[];
     final balances = {for (final id in ids.values) id: BigInt.zero};
     var adjustedLabels = 0;
+    var estimatedBytes = 4096; // genesis and small variable wire overhead
     for (final row in preview.rows) {
       final payer = ids[row.payerId];
       if (payer == null || row.amount <= BigInt.zero || row.shares.isEmpty) {
@@ -151,6 +164,17 @@ final class TricountCreationPlan {
           row.date.instantUtc ?? DateTime(date.year, date.month, date.day, 12);
       final allowed = FieldOpening.isAllowedValue(row.title);
       if (row.labelAdjusted || !allowed) adjustedLabels++;
+      // Bound expensive signing up front. Estimate the encoded core/signature,
+      // per-share member/amount fields, and the escaped detachable opening.
+      estimatedBytes += 1100 + 82 * shares.length;
+      if (allowed && row.title.isNotEmpty) {
+        estimatedBytes += utf8.encode(jsonEncode(row.title)).length + 82;
+      }
+      if (estimatedBytes >
+          (_importManifestBudget ~/ _estimatedReferenceBytes) *
+              _estimatedChunkCapacity) {
+        _limits();
+      }
       rows.add((
         kind: kind,
         payer: payer,
@@ -220,12 +244,14 @@ final class TricountBatch {
     this.groupKey,
     this.claimKeys,
     this.entries,
+    this.adjustedLabels,
   );
   final LocalLedgerGroup group;
   final Uint8List authorKey;
   final Uint8List groupKey;
   final Map<MemberId, Uint8List> claimKeys;
   final List<LedgerOpEntry> entries;
+  final int adjustedLabels;
 
   void clear() {
     for (final key in [authorKey, groupKey, ...claimKeys.values]) {
@@ -350,7 +376,7 @@ Future<TricountBatch> buildTricountBatch(
     }
     await verifyTricountBatch(plan, entries);
     try {
-      final chunks = LedgerWireCodec.splitChunks(entries);
+      final chunks = tricountPublicationChunks(entries);
       final manifest = SyncManifest(
         groupId: group,
         chunks: [
@@ -362,7 +388,7 @@ Future<TricountBatch> buildTricountBatch(
             ),
         ],
       );
-      if (manifest.encode().length > EnvelopeCodec.maxBodyBytes) _limits();
+      if (manifest.encode().length > _importManifestBudget) _limits();
     } on FormatException {
       _limits();
     }
@@ -383,6 +409,7 @@ Future<TricountBatch> buildTricountBatch(
       secret,
       claims.map((id, key) => MapEntry(id, key.secret)),
       entries,
+      plan.adjustedLabels,
     );
     complete = true;
     return batch;

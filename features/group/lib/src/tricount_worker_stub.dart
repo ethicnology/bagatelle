@@ -1,7 +1,10 @@
+import 'package:tricount/tricount.dart';
+
 import 'tricount_import.dart';
 
 Future<TricountBatch> buildImportOnWorker(
-  TricountCreationPlan plan,
+  TricountPreview preview,
+  String memberId,
   int minute,
   Uri base,
   List<Uri> relays,

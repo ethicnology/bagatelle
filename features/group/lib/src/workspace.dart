@@ -12,6 +12,8 @@ import 'package:tricount/tricount.dart';
 import 'ledger_signer_web.dart'
     if (dart.library.io) 'ledger_signer_native.dart';
 import 'tricount_import.dart';
+import 'tricount_lock_stub.dart'
+    if (dart.library.io) 'tricount_lock_native.dart';
 import 'tricount_worker_stub.dart'
     if (dart.library.io) 'tricount_worker_native.dart';
 
@@ -97,6 +99,8 @@ final class GroupWorkspace {
   Stream<GroupId> get changes => _changes.stream;
   Future<void> _tail = Future.value();
   bool _closing = false;
+  bool _acceptImports = true;
+  final _preparingImports = <TricountImportCancellation>{};
 
   int get nowMinute => CoarseHlc.utcMinute(clock());
 
@@ -332,6 +336,7 @@ final class GroupWorkspace {
 
   Future<List<LocalLedgerGroup>> listGroups() async {
     await _ensureShareStartup();
+    await _tryReconcileTricountImport();
     final groups = await ledger.listGroups();
     final dated = await Future.wait(
       groups.map(
@@ -1380,7 +1385,7 @@ final class GroupWorkspace {
   Future<void> _prepareExistingGroups() async {
     try {
       if (demo) return;
-      await _reconcileTricountImport();
+      await _tryReconcileTricountImport();
       if (temporary) return;
       // A creation interrupted before saving its group row is not listed.
       // Its unused reservation may remain, but is not a saved journal op.
@@ -1699,6 +1704,10 @@ final class GroupWorkspace {
   }
 
   Future<void> dispose() async {
+    _acceptImports = false;
+    for (final cancellation in _preparingImports) {
+      cancellation.cancel();
+    }
     await pendingRepayment._finishBeforeClose();
     _closing = true;
     _foregroundPoll?.cancel();

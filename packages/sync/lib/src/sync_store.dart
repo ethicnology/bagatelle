@@ -14,7 +14,7 @@ import 'payloads.dart';
 /// Sync metadata is not a source of truth for ledger operations. For a
 /// persistent Web executor the caller must hold the origin's writer lock.
 final class SyncStore {
-  SyncStore._(this._sql, this._memory, this._persist);
+  SyncStore._(this._sql, this._memory, this._persist, [this.nativePath]);
 
   /// Volatile in-memory progress, including on Web without WASM SQLite.
   SyncStore.memory({
@@ -44,6 +44,7 @@ final class SyncStore {
       native.openNativeSync(path, key, worker: true),
       canMigrate: false,
       nativeFile: true,
+      nativePath: path,
     );
   }
 
@@ -51,6 +52,7 @@ final class SyncStore {
     QueryExecutor executor, {
     required bool canMigrate,
     required bool nativeFile,
+    String? nativePath,
   }) async {
     final sql = _SyncSql(
       executor,
@@ -59,7 +61,7 @@ final class SyncStore {
     );
     try {
       await sql.customSelect('SELECT count(*) FROM sync_meta').getSingle();
-      return SyncStore._(sql, {}, null);
+      return SyncStore._(sql, {}, null, nativePath);
     } on Object {
       await sql.close();
       rethrow;
@@ -67,6 +69,7 @@ final class SyncStore {
   }
 
   final _SyncSql? _sql;
+  final String? nativePath;
   Map<String, String> _memory;
   final Future<void> Function(Map<String, String>)? _persist;
   final _claimed = <String>{};
@@ -205,9 +208,17 @@ final class SyncStore {
 
   /// The workspace has confirmed that this interrupted creation did not commit.
   /// Do not call this for an existing group.
-  Future<void> forgetUncommittedLocalWrites(GroupId group) => _run(
+  Future<void> forgetUncommittedLocalWrites(
+    String ledgerUuid,
+    GroupId group,
+  ) => _run(
     () => _durably(() async {
       final key = _localWritesKey(group);
+      final saved = await _get(key);
+      if (saved.isEmpty) return;
+      if (saved['ledgerUuid'] != ledgerUuid) {
+        throw StateError('Import reservation belongs to a different ledger');
+      }
       final sql = _sql;
       if (sql == null) {
         final next = Map.of(_memory)..remove(key);

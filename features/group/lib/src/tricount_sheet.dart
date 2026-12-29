@@ -443,10 +443,14 @@ final class _TricountSheetState extends State<_TricountSheet> {
     final height = MediaQuery.sizeOf(context).height;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     return PopScope(
-      canPop: !_committing && _step != _ImportStep.done && !backWithinPreview,
+      canPop:
+          !_committing &&
+          _step != _ImportStep.done &&
+          _step != _ImportStep.creating &&
+          !backWithinPreview,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_step == _ImportStep.done) {
+        if (_step == _ImportStep.done || _step == _ImportStep.creating) {
           _close();
         } else if (backWithinPreview) {
           back?.call();

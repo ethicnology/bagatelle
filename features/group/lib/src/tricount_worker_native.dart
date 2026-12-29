@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:tricount/tricount.dart';
+
 import 'tricount_import.dart';
 
 Future<TricountBatch> buildImportOnWorker(
-  TricountCreationPlan plan,
+  TricountPreview preview,
+  String memberId,
   int minute,
   Uri base,
   List<Uri> relays,
@@ -23,7 +26,7 @@ Future<TricountBatch> buildImportOnWorker(
   try {
     worker = await Isolate.spawn(
       _build,
-      (plan, minute, base, relays, result.sendPort),
+      (preview, memberId, minute, base, relays, result.sendPort),
       onExit: result.sendPort,
       onError: result.sendPort,
     );
@@ -43,10 +46,11 @@ Future<TricountBatch> buildImportOnWorker(
 }
 
 Future<void> _build(
-  (TricountCreationPlan, int, Uri, List<Uri>, SendPort) input,
+  (TricountPreview, String, int, Uri, List<Uri>, SendPort) input,
 ) async {
-  final (plan, minute, base, relays, port) = input;
+  final (preview, memberId, minute, base, relays, port) = input;
   try {
+    final plan = TricountCreationPlan.fromPreview(preview, memberId);
     Isolate.exit(port, await buildTricountBatch(plan, minute, base, relays));
   } on TricountImportException catch (error) {
     Isolate.exit(port, error.reason);
