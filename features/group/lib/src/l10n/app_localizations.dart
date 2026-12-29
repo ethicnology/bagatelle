@@ -1911,6 +1911,18 @@ abstract class BagatelleLocalizations {
   /// **'Paid by you'**
   String get paidByYou;
 
+  /// No description provided for @expenseAddedByYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by you'**
+  String get expenseAddedByYou;
+
+  /// Credits the original creator of an expense when someone else paid.
+  ///
+  /// In en, this message translates to:
+  /// **'Added by {member}'**
+  String expenseAddedBy(String member);
+
   /// User-facing message: receivedByYou.
   ///
   /// In en, this message translates to:

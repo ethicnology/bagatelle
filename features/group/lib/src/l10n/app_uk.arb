@@ -300,6 +300,8 @@
   "shortShare": "Твоя частка",
   "youMember": "Ти",
   "paidByYou": "Сплачено тобою",
+  "expenseAddedByYou": "Додано тобою",
+  "expenseAddedBy": "Додано: {member}",
   "receivedByYou": "Отримано тобою",
   "editedByYou": "Змінено тобою",
   "searchAndFilter": "Пошук і фільтри",

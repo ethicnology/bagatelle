@@ -1028,6 +1028,14 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get paidByYou => 'Pagado por ti';
 
   @override
+  String get expenseAddedByYou => 'Añadido por ti';
+
+  @override
+  String expenseAddedBy(String member) {
+    return 'Añadido por $member';
+  }
+
+  @override
   String get receivedByYou => 'Recibido por ti';
 
   @override

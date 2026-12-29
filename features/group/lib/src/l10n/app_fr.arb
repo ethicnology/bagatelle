@@ -300,6 +300,8 @@
   "shortShare": "Ta part",
   "youMember": "Toi",
   "paidByYou": "Payé par toi",
+  "expenseAddedByYou": "Ajouté par toi",
+  "expenseAddedBy": "Ajouté par {member}",
   "receivedByYou": "Reçu par toi",
   "editedByYou": "Modifié par toi",
   "searchAndFilter": "Rechercher et filtrer",

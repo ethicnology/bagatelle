@@ -741,6 +741,12 @@ extension _ExpensesView on _GroupScreenState {
       ),
       _ => strings.paidBy(payer),
     };
+    final creator = item.createdByMemberId;
+    final creatorLabel = creator == expense.payerId
+        ? null
+        : creator == data.me
+        ? t.expenseAddedByYou
+        : t.expenseAddedBy(_memberLabel(data, creator));
     const gutter = EdgeInsets.symmetric(horizontal: 16);
     Widget rule() =>
         SizedBox(height: 1, child: ColoredBox(color: type.colors.hairline));
@@ -815,6 +821,14 @@ extension _ExpensesView on _GroupScreenState {
                                     payerLabel,
                                     style: type.style(16, weight: 700),
                                   ),
+                                  if (creatorLabel != null)
+                                    Semantics(
+                                      container: true,
+                                      child: Text(
+                                        creatorLabel,
+                                        style: type.caption,
+                                      ),
+                                    ),
                                   Text(categoryAndDate, style: type.caption),
                                 ],
                               ),

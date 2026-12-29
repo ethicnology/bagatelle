@@ -300,6 +300,8 @@
   "shortShare": "Քո բաժինը",
   "youMember": "Դու",
   "paidByYou": "Վճարել ես դու",
+  "expenseAddedByYou": "Ավելացրել ես դու",
+  "expenseAddedBy": "Ավելացրել է {member}",
   "receivedByYou": "Ստացել ես դու",
   "editedByYou": "Փոփոխել ես դու",
   "searchAndFilter": "Որոնել և զտել",

@@ -1214,6 +1214,14 @@
     "description": "User-facing message: youMember."
   },
   "paidByYou": "Paid by you",
+  "expenseAddedByYou": "Added by you",
+  "expenseAddedBy": "Added by {member}",
+  "@expenseAddedBy": {
+    "description": "Credits the original creator of an expense when someone else paid.",
+    "placeholders": {
+      "member": { "type": "String" }
+    }
+  },
   "@paidByYou": {
     "description": "User-facing message: paidByYou."
   },

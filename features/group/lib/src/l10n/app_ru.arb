@@ -300,6 +300,8 @@
   "shortShare": "Твоя доля",
   "youMember": "Ты",
   "paidByYou": "Оплачено тобой",
+  "expenseAddedByYou": "Добавлено тобой",
+  "expenseAddedBy": "Добавлено: {member}",
   "receivedByYou": "Получено тобой",
   "editedByYou": "Изменено тобой",
   "searchAndFilter": "Поиск и фильтры",

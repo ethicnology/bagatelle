@@ -1036,6 +1036,14 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get paidByYou => 'Payé par toi';
 
   @override
+  String get expenseAddedByYou => 'Ajouté par toi';
+
+  @override
+  String expenseAddedBy(String member) {
+    return 'Ajouté par $member';
+  }
+
+  @override
   String get receivedByYou => 'Reçu par toi';
 
   @override
