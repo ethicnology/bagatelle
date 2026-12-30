@@ -68,12 +68,44 @@ void main() {
       expect(copied, isTrue);
     }
   });
+
+  testWidgets('oversized QR captions contrast against their actual surface', (
+    tester,
+  ) async {
+    final link = Uri.parse('bagatelle://invite#${'a' * 3000}');
+    for (final brightness in KitBrightness.values) {
+      for (final compact in [true, false]) {
+        await _renderInvite(
+          tester,
+          link,
+          brightness: brightness,
+          compact: compact,
+        );
+        final caption = tester.widget<Text>(
+          find.text('QR unavailable · copy the link'),
+        );
+        final surface = compact
+            ? KitColors(brightness).field
+            : const Color(0xFFEFECE4);
+        final a = caption.style!.color!.computeLuminance();
+        final b = surface.computeLuminance();
+        final contrast = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+        expect(
+          contrast,
+          greaterThanOrEqualTo(4.5),
+          reason: '$brightness, compact=$compact',
+        );
+      }
+    }
+  });
 }
 
 Future<void> _renderInvite(
   WidgetTester tester,
   Uri link, {
   ValueChanged<Uri>? onCopy,
+  KitBrightness brightness = KitBrightness.paper,
+  bool compact = false,
 }) => tester.pumpWidget(
   WidgetsApp(
     color: const Color(0xFFFFFFFF),
@@ -82,12 +114,13 @@ Future<void> _renderInvite(
       pageBuilder: (context, _, _) => builder(context),
     ),
     home: KitTheme(
-      brightness: KitBrightness.paper,
+      brightness: brightness,
       strings: const KitStrings.en(),
       child: Center(
         child: KitInvitePass(
           group: 'Large charter',
           invite: KitGroupInvite(link),
+          compact: compact,
           onCopyLink: onCopy ?? (_) {},
           summary: '',
         ),

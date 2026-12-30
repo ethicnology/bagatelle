@@ -115,7 +115,11 @@ class KitInvitePass extends StatelessWidget {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
-                      KitQrCode._(invite: invite, group: group),
+                      KitQrCode._(
+                        invite: invite,
+                        group: group,
+                        fallbackStyle: ticket.caption,
+                      ),
                       const SizedBox(height: 8),
                       Text(strings.groupInvitation, style: ticket.caption),
                     ],
@@ -206,11 +210,13 @@ class KitQrCode extends StatefulWidget {
     required this.group,
     this.stretch = false,
     this.maxHeight,
+    this.fallbackStyle,
   });
   final KitGroupInvite invite;
   final String group;
   final bool stretch;
   final double? maxHeight;
+  final TextStyle? fallbackStyle;
 
   @override
   State<KitQrCode> createState() => _KitQrCodeState();
@@ -248,7 +254,7 @@ class _KitQrCodeState extends State<KitQrCode> {
     if (image == null) {
       return Text(
         strings.qrUnavailable,
-        style: const KitTypography(KitColors(KitBrightness.paper)).caption,
+        style: widget.fallbackStyle ?? KitTheme.typeOf(context).caption,
       );
     }
     final media = MediaQuery.maybeOf(context);
