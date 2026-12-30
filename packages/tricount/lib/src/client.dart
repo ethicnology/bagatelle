@@ -219,26 +219,19 @@ Future<bool> _appVersionRefused(
   http.StreamedResponse response,
   _Operation operation,
 ) async {
-  bool matches(Object? value) => switch (value) {
-    final String message => switch (message.trim().toLowerCase()) {
-      'please update your app' || 'please update your app.' => true,
-      _ => false,
-    },
-    _ => false,
-  };
-
   try {
     final bytes = await _readResponse(response, operation, _errorBytes);
-    if (matches(utf8.decode(bytes))) return true;
-    final document = decodeTricountObject(bytes);
-    bool errorMatches(Object? error) =>
-        error is JsonMap &&
-        (matches(error['error_description']) || matches(error['message']));
-    return errorMatches(document) ||
-        switch (document['Error']) {
-          final List<Object?> errors => errors.any(errorMatches),
-          _ => false,
-        };
+    final errors = decodeTricountObject(bytes)['Error'];
+    return errors is List<Object?> &&
+        errors.any(
+          (error) => switch (error) {
+            {'error_description': final String description} =>
+              description.trim().toLowerCase().startsWith(
+                'please update your app',
+              ),
+            _ => false,
+          },
+        );
   } on FormatException {
     return false;
   } on TricountException {

@@ -31,6 +31,14 @@ final class FakeHttp extends http.BaseClient {
 http.StreamedResponse response(Object? object, {int status = 200}) =>
     http.StreamedResponse(Stream.value(bytes(object)), status);
 
+const _outdatedApp =
+    '{"Error":[{"error_description":"Please update your app to unlock our newest features and enhancements.","error_description_translated":"Please update your app to unlock our newest features and enhancements."}]}';
+const _invalidClient =
+    '{"Error":[{"error_description":"Invalid client request.","error_description_translated":"Invalid client request."}]}';
+
+http.StreamedResponse _errorResponse(List<int> body, int status) =>
+    http.StreamedResponse(Stream.value(body), status, reasonPhrase: unsafeText);
+
 void main() {
   test('only the Moula HTTPS single-token formats are accepted', () {
     for (final value in [
@@ -160,49 +168,54 @@ void main() {
         if (registryPhase && request.method == 'POST') {
           return response(session());
         }
-        return registryPhase
-            ? response({
-                'Error': [
-                  {'error_description': 'Please update your app'},
-                ],
-              }, status: 422)
-            : http.StreamedResponse(
-                Stream.value(utf8.encode('Please update your app')),
-                422,
-                reasonPhrase: unsafeText,
-              );
+        return _errorResponse(utf8.encode(_outdatedApp), 422);
       });
       final client = TricountClient(httpClient: transport);
       addTearDown(client.close);
       await expectLater(
         client.fetch(shareLink),
-        throwsA(
-          isA<TricountException>()
-              .having(
-                (error) => error.failure.name,
-                'failure',
-                'appVersionRefused',
-              )
-              .having(
-                (error) => error.toString(),
-                'diagnostic',
-                'TricountException(appVersionRefused)',
-              ),
-        ),
+        throwsA(failure(TricountFailure.appVersionRefused)),
       );
       expect(transport.requests, hasLength(registryPhase ? 2 : 1));
     });
   }
 
+  test(
+    'normalizes the provider description before matching the prefix',
+    () async {
+      final transport = FakeHttp(
+        (_) => response({
+          'Error': [
+            {'error_description': ' \tPLEASE UPDATE YOUR APP to continue.'},
+          ],
+        }, status: 422),
+      );
+      final client = TricountClient(httpClient: transport);
+      addTearDown(client.close);
+      await expectLater(
+        client.fetch(shareLink),
+        throwsA(failure(TricountFailure.appVersionRefused)),
+      );
+    },
+  );
+
   for (final (name, body) in [
+    ('invalid client', utf8.encode(_invalidClient)),
     ('unrelated', utf8.encode(unsafeText)),
     ('invalid UTF-8', [255]),
-    ('oversized', utf8.encode('Please update your app${' ' * 4096}')),
+    ('oversized', utf8.encode('$_outdatedApp${' ' * 4096}')),
+    ('plain-text update', utf8.encode('Please update your app')),
+    (
+      'unverified message field',
+      bytes({
+        'Error': [
+          {'message': 'Please update your app'},
+        ],
+      }),
+    ),
   ]) {
     test('keeps a $name 422 as a generic refusal', () async {
-      final transport = FakeHttp(
-        (_) => http.StreamedResponse(Stream.value(body), 422),
-      );
+      final transport = FakeHttp((_) => _errorResponse(body, 422));
       final client = TricountClient(httpClient: transport);
       addTearDown(client.close);
       await expectLater(
@@ -212,6 +225,21 @@ void main() {
       expect(transport.requests, hasLength(1));
     });
   }
+
+  test(
+    'an update description on a non-422 response is not classified',
+    () async {
+      final transport = FakeHttp(
+        (_) => _errorResponse(utf8.encode(_outdatedApp), 403),
+      );
+      final client = TricountClient(httpClient: transport);
+      addTearDown(client.close);
+      await expectLater(
+        client.fetch(shareLink),
+        throwsA(failure(TricountFailure.refused)),
+      );
+    },
+  );
 
   for (final (status, reason) in [
     (301, TricountFailure.redirectRefused),
