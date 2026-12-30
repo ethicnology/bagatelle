@@ -35,6 +35,37 @@ final class KitPocket {
 
   bool get isSats => code == sats.code;
   String get displayLabel => label ?? (symbol == code ? code : '$symbol $code');
+
+  String spokenIn(BuildContext context, BitcoinUnit unit) =>
+      _spokenUnit(KitTheme.stringsOf(context).languageCode, unit);
+
+  String _spokenUnit(String language, BitcoinUnit unit) {
+    final code = isSats ? unit.name : this.code;
+    return switch ((language, code)) {
+      ('ru', 'btc') => 'биткоин',
+      ('uk', 'btc') => 'біткоїн',
+      ('ru', 'sats') => 'сатоши',
+      ('uk', 'sats') => 'сатоші',
+      ('hy', 'btc') => 'բիթքոյն',
+      ('hy', 'sats') => 'սատոշի',
+      ('ru', 'EUR') => 'евро',
+      ('uk', 'EUR') => 'євро',
+      ('hy', 'EUR') => 'եվրո',
+      ('ru', 'USD') => 'доллары США',
+      ('uk', 'USD') => 'долари США',
+      ('hy', 'USD') => 'ԱՄՆ դոլար',
+      ('fr', 'USD') => 'dollars américains',
+      ('es', 'USD') => 'dólares estadounidenses',
+      ('ru', 'CAD') => 'канадские доллары',
+      ('uk', 'CAD') => 'канадські долари',
+      ('hy', 'CAD') => 'կանադական դոլար',
+      ('fr', 'CAD') => 'dollars canadiens',
+      ('es', 'CAD') => 'dólares canadienses',
+      (_, 'btc') => 'BTC',
+      (_, 'sats') => 'sats',
+      _ => spokenUnit,
+    };
+  }
 }
 
 String _groupDigits(String digits, String separator) {
@@ -114,10 +145,12 @@ final class KitAmount {
 
   String get spoken => spokenFor(BitcoinUnit.sats);
 
-  String spokenIn(BuildContext context) => spokenFor(
-    KitTheme.bitcoinUnitOf(context),
-    decimalSeparator: KitTheme.stringsOf(context).decimalSeparator,
-  );
+  String spokenIn(BuildContext context) {
+    final unit = KitTheme.bitcoinUnitOf(context);
+    final strings = KitTheme.stringsOf(context);
+    return '$sign${digitsFor(unit, ' ', strings.decimalSeparator)} '
+        '${pocket.spokenIn(context, unit)}';
+  }
 
   String displayUnitFor(BitcoinUnit unit) => pocket.isSats
       ? (unit == BitcoinUnit.btc ? 'BTC' : 'sats')
@@ -164,7 +197,7 @@ class KitFormattedAmount extends StatelessWidget {
     final spokenPrefix = semanticPrefix ?? prefix?.trim();
     return Semantics(
       label:
-          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spokenFor(bitcoinUnit, decimalSeparator: strings.decimalSeparator)}${suffix ?? ''}',
+          '${spokenPrefix == null ? '' : '$spokenPrefix '}${amount.spokenIn(context)}${suffix ?? ''}',
       excludeSemantics: true,
       child: LayoutBuilder(
         builder: (context, constraints) {

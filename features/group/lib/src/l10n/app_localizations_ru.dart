@@ -13,7 +13,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get appTitle => 'Bagatelle';
 
   @override
-  String get welcomeTagline => 'Делите расходы на поездку без регистрации.';
+  String get welcomeTagline => 'Дели расходы на поездку без регистрации.';
 
   @override
   String get createGroupButton => '+ Создать группу';
@@ -57,7 +57,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Приглашение недействительно или несовместимо с этим пространством.';
 
   @override
-  String get whoAreYou => 'Кто вы?';
+  String get whoAreYou => 'Кто ты?';
 
   @override
   String get identityConfirmed => 'Личность подтверждена.';
@@ -75,7 +75,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get addMyNameButton => '+ Добавить моё имя';
 
   @override
-  String get yourFirstName => 'Ваше имя';
+  String get yourFirstName => 'Твоё имя';
 
   @override
   String get continueAction => 'Продолжить';
@@ -344,13 +344,13 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get expense => 'Расход';
 
   @override
-  String get yourTripShare => 'Ваша доля в поездке';
+  String get yourTripShare => 'Твоя доля в поездке';
 
   @override
   String get myShare => 'Моя доля';
 
   @override
-  String get youAdvanced => 'Вы авансировали';
+  String get youAdvanced => 'Твой аванс';
 
   @override
   String get groupTotal => 'Всего по группе';
@@ -463,7 +463,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Счёт просрочен: только историческая квитанция.';
 
   @override
-  String get invoiceAmountless => 'В счёте не указана сумма: введите сумму.';
+  String get invoiceAmountless => 'В счёте не указана сумма: введи сумму.';
 
   @override
   String get invoiceBadChecksum =>
@@ -641,7 +641,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get debtChangedConfirmOverpayment =>
-      'Сумма долга изменилась. Подтвердите переплату.';
+      'Сумма долга изменилась. Подтверди переплату.';
 
   @override
   String get settlementSaveError => 'Не удалось сохранить расчёт.';
@@ -861,7 +861,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get backupHandedOff =>
-      'Резервная копия передана — убедитесь, что файл сохранён на устройстве.';
+      'Резервная копия передана — убедись, что файл сохранён на устройстве.';
 
   @override
   String get importBackup => 'Импортировать .bagatelle';

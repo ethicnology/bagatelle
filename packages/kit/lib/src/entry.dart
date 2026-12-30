@@ -689,7 +689,7 @@ class _KitKineticKeypadSheetState extends State<KitKineticKeypadSheet> {
                             key: const ValueKey('kit-mobile-amount-control'),
                             onTap: _openKeypad,
                             label:
-                                '${mobile.enterAmount} · ${mobile.amount?.spokenIn(context) ?? pocket.spokenUnit}',
+                                '${mobile.enterAmount} · ${mobile.amount?.spokenIn(context) ?? pocket.spokenIn(context, KitTheme.bitcoinUnitOf(context))}',
                             alignment: Alignment.centerLeft,
                             child: KitFormattedAmount(
                               amount: widget.amount,

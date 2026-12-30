@@ -14,7 +14,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get welcomeTagline =>
-      'Діліться витратами на подорож без облікового запису.';
+      'Ділися витратами на подорож без облікового запису.';
 
   @override
   String get createGroupButton => '+ Створити групу';
@@ -58,7 +58,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
       'Запрошення недійсне або несумісне з цим простором.';
 
   @override
-  String get whoAreYou => 'Хто ви?';
+  String get whoAreYou => 'Хто ти?';
 
   @override
   String get identityConfirmed => 'Особу підтверджено.';
@@ -76,7 +76,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get addMyNameButton => '+ Додати моє ім’я';
 
   @override
-  String get yourFirstName => 'Ваше ім’я';
+  String get yourFirstName => 'Твоє ім’я';
 
   @override
   String get continueAction => 'Продовжити';
@@ -345,13 +345,13 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
   String get expense => 'Витрата';
 
   @override
-  String get yourTripShare => 'Ваша частка подорожі';
+  String get yourTripShare => 'Твоя частка подорожі';
 
   @override
   String get myShare => 'Моя частка';
 
   @override
-  String get youAdvanced => 'Ви авансували';
+  String get youAdvanced => 'Твій аванс';
 
   @override
   String get groupTotal => 'Усього по групі';
@@ -641,7 +641,7 @@ class BagatelleLocalizationsUk extends BagatelleLocalizations {
 
   @override
   String get debtChangedConfirmOverpayment =>
-      'Сума боргу змінилася. Підтвердьте переплату.';
+      'Сума боргу змінилася. Підтвердь переплату.';
 
   @override
   String get settlementSaveError => 'Не вдалося зберегти розрахунок.';

@@ -841,7 +841,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
 
   @override
   String get backupHandedOff =>
-      'Պահուստային պատճենը փոխանցվել է․ համոզվեք, որ ֆայլը պահվել է սարքում։';
+      'Պահուստային պատճենը փոխանցվել է․ համոզվիր, որ ֆայլը պահվել է սարքում։';
 
   @override
   String get importBackup => 'Ներմուծել .bagatelle';

@@ -13,8 +13,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
   String get appTitle => 'Bagatelle';
 
   @override
-  String get welcomeTagline =>
-      'Partagez les dépenses d’un séjour, sans compte.';
+  String get welcomeTagline => 'Partage les dépenses d’un séjour, sans compte.';
 
   @override
   String get createGroupButton => '+ Créer un groupe';
@@ -242,7 +241,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get insecureBrowserNotice =>
-      'Aperçu HTTP non sécurisé : utilisez le lien HTTPS (ou l’APK) pour la persistance, l’export .bagatelle et la synchro.';
+      'Aperçu HTTP non sécurisé : utilise le lien HTTPS (ou l’APK) pour la persistance, l’export .bagatelle et la synchro.';
 
   @override
   String get readOnlyNotice =>
@@ -464,8 +463,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Facture expirée : reçu historique uniquement.';
 
   @override
-  String get invoiceAmountless =>
-      'Facture sans montant : saisissez un montant.';
+  String get invoiceAmountless => 'Facture sans montant : saisis un montant.';
 
   @override
   String get invoiceBadChecksum =>
@@ -915,7 +913,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get relayValidationError =>
-      'Saisissez jusqu’à huit adresses de relais valides en wss://.';
+      'Saisis jusqu’à huit adresses de relais valides en wss://.';
 
   @override
   String get relaySaveError => 'Impossible d’enregistrer les relais.';

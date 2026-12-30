@@ -246,7 +246,7 @@
   "syncUpToDate": "թարմացված է",
   "exportBackup": "Արտահանել .bagatelle",
   "backupExported": ".bagatelle պահուստային պատճենը արտահանված է։",
-  "backupHandedOff": "Պահուստային պատճենը փոխանցվել է․ համոզվեք, որ ֆայլը պահվել է սարքում։",
+  "backupHandedOff": "Պահուստային պատճենը փոխանցվել է․ համոզվիր, որ ֆայլը պահվել է սարքում։",
   "importBackup": "Ներմուծել .bagatelle",
   "backupMerged": "Պահուստային պատճենը միավորված է։",
   "renameParticipant": "Վերանվանել մասնակցին՝ {name}",
