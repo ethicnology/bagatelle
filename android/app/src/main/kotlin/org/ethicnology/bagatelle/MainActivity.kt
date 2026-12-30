@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +20,7 @@ class MainActivity : FlutterActivity() {
     private var pendingLink: String? = null
     private var linkRevision = 0
     private var linkChannel: MethodChannel? = null
+    private var ownsInviteSecureFlag = false
     private val handler = Handler(Looper.getMainLooper())
     private val expireLink = Runnable { pendingLink = null }
 
@@ -82,9 +84,7 @@ class MainActivity : FlutterActivity() {
                     if (protect == null) {
                         result.error("bad_arguments", null, null)
                     } else {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            setRecentsScreenshotEnabled(!protect)
-                        }
+                        setInviteProtected(protect)
                         result.success(null)
                     }
                 }
@@ -118,6 +118,22 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+        }
+    }
+
+    private fun setInviteProtected(protect: Boolean) {
+        val secure = WindowManager.LayoutParams.FLAG_SECURE
+        if (protect && (window.attributes.flags and secure) == 0) {
+            // Overview can display the live window instead of a task snapshot.
+            window.addFlags(secure)
+            ownsInviteSecureFlag = true
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!protect)
+        }
+        if (!protect && ownsInviteSecureFlag) {
+            window.clearFlags(secure)
+            ownsInviteSecureFlag = false
         }
     }
 
