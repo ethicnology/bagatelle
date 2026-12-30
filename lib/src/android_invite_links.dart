@@ -22,7 +22,7 @@ void Function() listenForAndroidInvites(void Function(String) receive) {
       final fragment = inviteFragmentFromLink(link);
       if (fragment != null) receive(fragment);
     }
-    // Acknowledge the delivery even when the URI is not a v1 invite.
+    // Acknowledge the delivery even when the URI is not an invitation.
     return true;
   });
   return () => _channel.setMethodCallHandler(null);
