@@ -54,6 +54,68 @@ void main() {
     policy: AccountingPolicy.twoPocketFiatPreserved,
   );
 
+  test('a lost claim can request, receive and claim a new seat', () async {
+    final creator = workspace();
+    final winner = workspace();
+    final guest = workspace();
+    final group = await creator.create(
+      title: 'Contested seat',
+      members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+      currency: Currency.eur,
+      policy: AccountingPolicy.twoPocketFiatPreserved,
+      reserveSlots: true,
+    );
+    final reserved = MemberId('m1');
+    final fragment = (await creator.inviteLink(
+      group,
+      targetMemberId: reserved,
+    )).fragment;
+    await winner.join(fragment);
+    await guest.join(fragment);
+    final oldKey = await guest.memberPublicKey(group, reserved);
+    expect(
+      await guest.boundMember(group, await guest.project(group)),
+      reserved,
+    );
+
+    Future<void> replicate(GroupWorkspace source, GroupWorkspace target) async {
+      await target.ledger.merge(
+        (await source.ledger.readOps(group)).map((row) => row.entry),
+      );
+    }
+
+    await replicate(winner, creator);
+    // The creator witnesses only the winning claim before seeing its rival.
+    await creator.renameMember(group, reserved, 'Winner');
+    await replicate(guest, creator);
+    await replicate(creator, guest);
+    expect(await guest.currentMember(group), reserved);
+    expect(await guest.boundMember(group, await guest.project(group)), isNull);
+
+    final request = await guest.requestNamedSlot(group, 'Guest');
+    await guest.setNamedSlotHandoff(group, request, unconfirmed: true);
+    final pending = (await guest.pendingNamedSlot(group))!;
+    expect(pending.text == request, isTrue);
+    expect(pending.unconfirmed, isTrue);
+    expect(pending.member, isNot(reserved));
+    final newKey = await guest.memberPublicKey(group, pending.member);
+    await creator.authorizeMember(
+      group,
+      pending.member,
+      newKey,
+      displayName: 'Guest',
+    );
+    await replicate(creator, guest);
+    expect(await guest.pendingMember(group), pending.member);
+    await guest.claim(group, pending.member);
+    expect(
+      await guest.boundMember(group, await guest.project(group)),
+      pending.member,
+    );
+    expect(await guest.pendingNamedSlot(group), isNull);
+    expect(await guest.memberPublicKey(group, reserved), oldKey);
+  });
+
   for (final activityFailure in [false, true]) {
     test(
       'only a reservation failure degrades its group (activity=$activityFailure)',
