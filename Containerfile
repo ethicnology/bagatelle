@@ -12,9 +12,10 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl git make unzip xz-utils zip \
     && rm -rf /var/lib/apt/lists/*
 
+# Flutter's Gradle wrapper archive contains UIDs that rootless Podman cannot map.
 RUN git clone --depth 1 --branch 3.50.4 https://github.com/flutter/flutter.git "$FLUTTER_ROOT" \
     && test "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = fd84ba6db81a704a5cc59ea539c3ecc244c930b3 \
-    && flutter precache --android
+    && TAR_OPTIONS=--no-same-owner flutter precache --android
 
 RUN curl --fail --silent --show-error --location \
         https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip \
