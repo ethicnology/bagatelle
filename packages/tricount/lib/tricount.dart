@@ -1,1 +1,1 @@
-export 'src/api.dart' hide parseTricountRegistryWithPolicy;
+export 'src/api.dart';
