@@ -17,17 +17,17 @@ import io.flutter.plugin.common.StandardMethodCodec
 import java.util.UUID
 
 class MainActivity : FlutterActivity() {
-    private var pendingLink: String? = null
-    private var linkRevision = 0
+    private val inviteInbox = InvitationLink.Inbox()
     private var linkChannel: MethodChannel? = null
     private var ownsInviteSecureFlag = false
     private val handler = Handler(Looper.getMainLooper())
-    private val expireLink = Runnable { pendingLink = null }
+    private val expireLink = Runnable { inviteInbox.take() }
 
-    private fun keepLink(link: String?) {
+    private fun keepLink(link: String?): Int {
         handler.removeCallbacks(expireLink)
-        pendingLink = link
+        val revision = inviteInbox.retainNewest(link)
         if (link != null) handler.postDelayed(expireLink, 30_000L)
+        return revision
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -111,9 +111,8 @@ class MainActivity : FlutterActivity() {
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method == "consumeInitialLink") {
-                    val link = pendingLink
-                    keepLink(null)
-                    result.success(link)
+                    handler.removeCallbacks(expireLink)
+                    result.success(inviteInbox.take())
                 } else {
                     result.notImplemented()
                 }
@@ -142,11 +141,10 @@ class MainActivity : FlutterActivity() {
         scrubIntent(intent)
         super.onNewIntent(intent)
         if (link == null) return
-        keepLink(link)
-        val revision = ++linkRevision
+        val revision = keepLink(link)
         linkChannel?.invokeMethod("onLink", link, object : MethodChannel.Result {
             override fun success(result: Any?) {
-                if (result == true && revision == linkRevision) keepLink(null)
+                if (result == true && inviteInbox.isCurrent(revision)) keepLink(null)
             }
 
             override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
@@ -161,11 +159,10 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun acceptedLink(intent: Intent?): String? {
-        if (intent?.action != Intent.ACTION_VIEW) return null
-        val uri = intent.data ?: return null
-        if (uri.scheme != "https" && !(uri.scheme == "bagatelle" && uri.host == "invite")) return null
-        val fragment = uri.fragment ?: return null
-        return if (fragment.startsWith("bagatelle=")) "#$fragment" else null
+        val uri = intent?.data
+        return InvitationLink.acceptedLink(
+            intent?.action == Intent.ACTION_VIEW, uri?.scheme, uri?.host, uri?.fragment
+        )
     }
 
     private fun scrubIntent(delivered: Intent?) {

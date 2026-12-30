@@ -1255,6 +1255,28 @@ void main() {
             } else {
               await _awaitWidget(tester, find.text('+ Créer un groupe'));
             }
+            final superseded = sheet == 'filled expense'
+                ? await tester.runAsync(() async {
+                    final id = await creator.workspace.create(
+                      title: 'Superseded Android invite',
+                      members: [(name: 'Alice', weight: 1)],
+                      currency: Currency.eur,
+                      policy: AccountingPolicy.twoPocketFiatPreserved,
+                    );
+                    final older = await creator.workspace.inviteLink(id);
+                    return (id, older.fragment);
+                  })
+                : null;
+            if (superseded case (_, final fragment)?) {
+              await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+                'org.ethicnology.bagatelle/deeplink',
+                const StandardMethodCodec().encodeMethodCall(
+                  MethodCall('onLink', '#$fragment'),
+                ),
+                null,
+              );
+              await _awaitWidget(tester, find.text('Invitation en attente.'));
+            }
             await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
               'org.ethicnology.bagatelle/deeplink',
               const StandardMethodCodec().encodeMethodCall(
@@ -1290,6 +1312,9 @@ void main() {
             await _awaitWidget(tester, find.text('Invitation Android'));
             await _awaitWidget(tester, find.text('+ Première dépense'));
             expect(await joined.workspace.currentMember(group), MemberId('m1'));
+            if (superseded case (final id, _)?) {
+              expect(await joined.ledger.readLocalGroup(id), isNull);
+            }
           } finally {
             await tester.pumpWidget(const SizedBox.shrink());
             await _close(tester, joined);

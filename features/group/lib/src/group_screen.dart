@@ -507,8 +507,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           ? null
           : widget.consumeInitialFragment?.call();
       if (fragment != null) {
+        final revision = widget.invitationRevision;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(_openInvite(context, fragment));
+          if (mounted && revision == widget.invitationRevision) {
+            unawaited(_openInvite(context, fragment));
+          }
         });
       }
     }
@@ -535,6 +538,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       _groupTransitionBlocked(protectCleanExpense: true);
 
   void _retainInvite(String fragment) {
+    // A blocked sheet holds one invitation, not a queue: newest wins.
     _waitingInvite = fragment;
     _inviteWaiting.value = true;
   }
