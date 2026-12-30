@@ -38,6 +38,45 @@ Widget _harness({
 );
 
 void main() {
+  test('invitations and entry guidance use informal address', () {
+    const fr = KitStrings.fr();
+    const ru = KitStrings.ru();
+    const uk = KitStrings.uk();
+    const hy = KitStrings.hy();
+    expect(
+      [
+        fr.localLinkWarning,
+        fr.enterInvoiceOrHashThenPreimage,
+        ru.localLinkWarning,
+        ru.qrUnavailable,
+        uk.localLinkWarning,
+        uk.qrUnavailable,
+        hy.localLinkWarning,
+        hy.qrUnavailable,
+        hy.enterInvoiceOrHashThenPreimage,
+        hy.chooseBeneficiary,
+        hy.chooseAtLeastOneParticipant,
+        hy.amountInSatsTapToBtc,
+        hy.amountInBtcTapToSats,
+      ],
+      [
+        contains('ouvre-le'),
+        startsWith('Saisis '),
+        contains('открой её'),
+        contains('скопируй ссылку'),
+        contains('відкрий його'),
+        contains('скопіюй посилання'),
+        contains('բացիր'),
+        contains('պատճենիր'),
+        startsWith('Մուտքագրիր '),
+        startsWith('Ընտրիր '),
+        startsWith('Ընտրիր '),
+        contains('սեղմիր'),
+        contains('սեղմիր'),
+      ],
+    );
+  });
+
   group('NotoSansArmenian font fallback', () {
     testWidgets('KitTypography registers package NotoSansArmenian fallback and renders Armenian text', (
       tester,
