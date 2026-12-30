@@ -96,6 +96,7 @@ final class GroupWorkspace {
   late final pendingRepayment = PendingRepaymentOwner._(this);
   late final StreamSubscription<GroupId> _shareChanges;
   Future<void>? _shareStartup;
+  bool _sharePrepared = false;
   final _degradedGroups = <GroupId>{};
   Future<void>? _tricountReconciliation;
   bool _tricountWriterPending = false;
@@ -327,10 +328,10 @@ final class GroupWorkspace {
 
   Future<void> activate(GroupId group) async {
     final now = clock().microsecondsSinceEpoch;
+    if (!_degradedGroups.contains(group)) _activeTimes[group] = now;
     await _groupWrite(group, () async {
       try {
         await _write(group, 'activeAt', now);
-        _activeTimes[group] = now;
         await secrets.write(
           'workspace.v1/lastActiveGroupId',
           utf8.encode(group.toHex()),
@@ -1466,10 +1467,12 @@ final class GroupWorkspace {
   /// Listen to [changes] for invalidation.
   Future<GroupShareState> shareState(GroupId group) async {
     if (temporary) return GroupShareState.temporarySession;
-    if (await isGroupDegraded(group)) return GroupShareState.unknown;
+    if (_degradedGroups.contains(group)) return GroupShareState.unknown;
     if ((await relays(group)).isEmpty) {
       return GroupShareState.noRelayConfigured;
     }
+    await _ensureShareStartup();
+    if (_degradedGroups.contains(group)) return GroupShareState.unknown;
     final progress = await syncStore.readLocalShareProgress(
       ledger.instanceUuid,
       group,
@@ -1489,18 +1492,19 @@ final class GroupWorkspace {
 
   Future<void> _prepareExistingGroups() async {
     try {
-      if (demo) return;
-      if (temporary) return;
-      // A creation interrupted before saving its group row is not listed.
-      // Its unused reservation may remain, but is not a saved journal op.
-      for (final group in await ledger.listGroups()) {
-        try {
-          await _prepareLocalWrites(group.groupId);
-        } on Object {
-          _markDegraded(group.groupId);
+      if (!demo && !temporary) {
+        // A creation interrupted before saving its group row is not listed.
+        // Its unused reservation may remain, but is not a saved journal op.
+        for (final group in await ledger.listGroups()) {
+          try {
+            await _prepareLocalWrites(group.groupId);
+          } on Object {
+            _markDegraded(group.groupId);
+          }
+          _activeTimes[group.groupId] ??= await _activeTime(group);
         }
-        _activeTimes[group.groupId] ??= await _activeTime(group);
       }
+      _sharePrepared = true;
     } on Object {
       _shareStartup = null;
       rethrow;
@@ -1583,7 +1587,7 @@ final class GroupWorkspace {
     bool Function()? mayStart,
   }) {
     if (_closing) return Future.error(StateError('Closed group workspace'));
-    if (mayStart?.call() == false) {
+    if (_degradedGroups.contains(group) || mayStart?.call() == false) {
       return Future.value(PublishResult.deferred);
     }
     if (_syncing[group] case final publication?
@@ -1599,7 +1603,8 @@ final class GroupWorkspace {
       int? startedGen;
       PublishResult? result;
       try {
-        if (await isGroupDegraded(group)) return PublishResult.deferred;
+        if (!_sharePrepared) await _ensureShareStartup();
+        if (_degradedGroups.contains(group)) return PublishResult.deferred;
         if (publishGroup case final publish? when publishOnly) {
           startedGen = _writeGen[group] ?? 0;
           result = await publish(group);
@@ -1675,13 +1680,13 @@ final class GroupWorkspace {
 
   Future<DurabilityState> durability(GroupId group) async {
     if (temporary) return DurabilityState.temporaryBrowserSession;
-    if (_closing ||
-        _syncing.containsKey(group) ||
-        await isGroupDegraded(group)) {
+    if (_closing || _syncing.containsKey(group)) {
       return secrets.durability;
     }
-    return _groupWrite(group, () async {
-      if (_syncing.containsKey(group)) return secrets.durability;
+    return _serial(() async {
+      if (_syncing.containsKey(group) || _degradedGroups.contains(group)) {
+        return secrets.durability;
+      }
       return (await _engine(group)).durability();
     });
   }
@@ -1778,8 +1783,17 @@ final class GroupWorkspace {
     }
   }
 
-  Future<void> storePrivateReference(GroupId group, OpId opId, String ref) =>
-      _groupWrite(group, () => _write(group, 'ref/${opId.toHex()}', ref));
+  Future<void> storePrivateReference(
+    GroupId group,
+    OpId opId,
+    String ref,
+  ) async {
+    // Reference writes have independent deadlines and may be retried during
+    // shutdown; a stalled reference must not hold the ledger writer queue.
+    if (!_sharePrepared) await _ensureShareStartup();
+    _requireWritable(group);
+    await _write(group, 'ref/${opId.toHex()}', ref);
+  }
 
   Future<String?> privateReference(GroupId group, OpId opId) async =>
       await _read(group, 'ref/${opId.toHex()}') as String?;
