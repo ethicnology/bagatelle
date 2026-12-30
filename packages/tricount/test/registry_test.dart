@@ -18,6 +18,32 @@ Future<TricountPreview> preview(
 );
 
 void main() {
+  test(
+    'foreign row and allocation signs cannot contradict the group amounts',
+    () async {
+      MapJson fx(int id, String local, String allocationLocal) => entry(
+        id: id,
+        localCurrency: 'USD',
+        localAmount: local,
+        allocations: [
+          allocation(11, '-10.00')
+            ..['amount_local'] = money(allocationLocal, 'USD'),
+        ],
+      );
+      final result = await preview([
+        fx(20, '6.00', '-6.00'),
+        fx(21, '-6.00', '6.00'),
+        fx(22, '-6.00', '0.00'),
+        fx(23, '-6.00', '-5.99'),
+      ]);
+      expect(result.rows, hasLength(2));
+      expect(result.skipped.map((row) => row.reason), [
+        TricountSkipReason.foreignConversion,
+        TricountSkipReason.foreignConversion,
+      ]);
+    },
+  );
+
   test('preview matches the two observed Tricount ledgers', () async {
     Future<TricountPreview> load(String name) async {
       final envelope = jsonDecode(

@@ -344,7 +344,11 @@ void _validateLocal(
     final local = _amount(raw, localCurrency);
     // For FX, use the exact CAD/EUR/etc. aggregate and allocations from the
     // provider. The source-currency allocations may round independently.
-    if (localCurrency != groupCurrency || local == signed) return;
+    if (localCurrency == groupCurrency
+        ? local == signed
+        : local == BigInt.zero || local.sign == signed.sign) {
+      return;
+    }
   } on TricountSkipReason {
     // Keep malformed local values distinct from invalid ledger amounts.
   }
