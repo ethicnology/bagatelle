@@ -645,6 +645,42 @@ void main() {
   }
 
   testWidgets(
+    'an exact fiat amount exceeding the sats range cannot be recorded',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _openFiatRepayment(tester);
+        final form = find.byType(KitSettlementRecordSheet);
+        final sheet = tester.widget<KitSettlementRecordSheet>(form);
+        sheet.onUseBitcoin!(true);
+        await tester.pumpAndSettle();
+        const huge = '10000000000000000';
+        sheet.amountController!.text = huge;
+        sheet.onAmountChanged!(huge);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text('Le montant converti en sats dépasse la limite.'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<KitSettlementRecordSheet>(form).canRecord,
+          isFalse,
+        );
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  testWidgets(
     'an open readable group keeps the degraded storage notice visible',
     (tester) async {
       _viewport(tester, const Size(390, 844));
