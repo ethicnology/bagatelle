@@ -658,6 +658,10 @@ final class GroupSyncEngine {
       throw StateError('Ledger exceeds sync manifest capacity');
     }
     final acks = _fitAcks(ackCandidates, frame);
+    // Avoid isolate startup on ordinary appends; large fresh batches must
+    // yield while signing so they cannot starve Android's platform thread.
+    final offloadSigning =
+        plans.where((plan) => plan.reuseIndex == null).length >= 4;
     final chunks = <NostrNip01Event>[];
     final refs = <ChunkRef>[];
     final batches = <_ChunkBatch>[];
@@ -693,6 +697,7 @@ final class GroupSyncEngine {
           sealed.dTag,
           expires,
           sealed.envelope,
+          offload: offloadSigning,
         ),
       );
     }
@@ -714,6 +719,7 @@ final class GroupSyncEngine {
         manifestDTag,
         expires,
         bytes,
+        offload: offloadSigning,
       ),
       chunks: chunks,
       refs: refs,
@@ -1084,9 +1090,10 @@ Future<NostrNip01Event> _signHistoryEvent(
   String tag,
   String d,
   int expires,
-  Uint8List envelope,
-) => runBackupDecode(
-  () => NostrNip01Event.sign(
+  Uint8List envelope, {
+  required bool offload,
+}) async {
+  NostrNip01Event sign() => NostrNip01Event.sign(
     keypair: pair,
     createdAt: time,
     kind: historyKind,
@@ -1096,8 +1103,9 @@ Future<NostrNip01Event> _signHistoryEvent(
       ['expiration', '$expires'],
     ],
     content: base64Encode(envelope),
-  ),
-);
+  );
+  return offload ? runBackupDecode(sign) : sign();
+}
 
 final class _Snapshot {
   _Snapshot(List<LedgerOpEntry> all, _Cursor cursor)
@@ -1183,9 +1191,18 @@ final class _Cursor {
 
 final class _Writer {
   // Bundle decoding verifies the signature of every stored outer event.
-  // Keep the checks, but do not run that loop on the native UI isolate.
-  static Future<_Writer> decode(JsonObject json) =>
-      runBackupDecode(() => _Writer.fromJson(json));
+  // Keep every check. Small records take the existing fast path; a large
+  // bundle would otherwise block the native UI through the entire loop.
+  static Future<_Writer> decode(JsonObject json) async {
+    int signatures(Object? bundle) =>
+        bundle is JsonObject ? 1 + _list(bundle['chunks']).length : 0;
+    final count =
+        signatures(json['pending']) +
+        signatures(json['advertised']) +
+        _list(json['retiredDeletions']).length;
+    if (count <= 4) return _Writer.fromJson(json);
+    return runBackupDecode(() => _Writer.fromJson(json));
+  }
 
   _Writer.fromJson(JsonObject json)
     : pubkey = json['pubkey'] as String?,
