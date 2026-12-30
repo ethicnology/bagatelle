@@ -774,6 +774,22 @@ void main() {
     }
   }
 
+  test('joining retries a rejected relay list rather than adopting it', () async {
+    final creator = workspace(relays: [relay]);
+    final group = await create(creator);
+    final link = await creator.inviteLink(group);
+    final secrets = _FailingSecrets()..substituteRelayWrite = true;
+    addTearDown(secrets.close);
+    final guest = workspace(existingSecrets: secrets);
+    await expectLater(guest.join(link.fragment), throwsStateError);
+    expect(await guest.ledger.readOps(group), isEmpty);
+    expect(await guest.ledger.readLocalGroup(group), isNull);
+    secrets.substituteRelayWrite = false;
+    expect(await guest.join(link.fragment), group);
+    expect(await guest.relays(group), [relay]);
+    expect(await guest.ledger.readOps(group), hasLength(1));
+  });
+
   test(
     'failed post-append claim metadata still notifies and schedules',
     () async {
@@ -843,6 +859,7 @@ final class _FailingSecrets extends SecretsStore {
   (String, StateError)? failAfterWrite;
   StateError? failBeforeRelay;
   String? relayWriteKey;
+  bool substituteRelayWrite = false;
   String? failReadKey;
 
   @override
@@ -859,6 +876,7 @@ final class _FailingSecrets extends SecretsStore {
     if (key.endsWith('/relays')) {
       relayWriteKey = key;
       if (failBeforeRelay case final failure?) throw failure;
+      if (substituteRelayWrite) value = utf8.encode('[]');
     }
     if (failBeforeWrite case (final prefix, final failure)
         when key.startsWith(prefix)) {
