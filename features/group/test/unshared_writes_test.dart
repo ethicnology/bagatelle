@@ -54,6 +54,56 @@ void main() {
     policy: AccountingPolicy.twoPocketFiatPreserved,
   );
 
+  for (final activityFailure in [false, true]) {
+    test(
+      'degrades only the failing group (activity=$activityFailure)',
+      () async {
+        final secrets = _FailingSecrets();
+        addTearDown(secrets.close);
+        final original = workspace(existingSecrets: secrets);
+        final bad = await create(original);
+        final good = await create(original);
+        final badKey = 'local-writes/${bad.toHex()}';
+        if (activityFailure) {
+          secrets.failReadKey = 'workspace.v1/${bad.toHex()}/activeAt';
+        }
+        final store = SyncStore.memory(
+          persist: (values) async {
+            if (!activityFailure && values.containsKey(badKey)) {
+              throw StateError('Synthetic group reservation failure');
+            }
+          },
+        );
+        final loaded = GroupWorkspace(
+          ledger: original.ledger,
+          secrets: secrets,
+          keys: BagatelleKeyManager(secrets),
+          syncStore: store,
+          historicalQuote: (_, _) async => null,
+          spotQuote: (_) async => null,
+          inviteBase: Uri.https('bagatelle.app'),
+        );
+        addTearDown(() async {
+          await loaded.dispose();
+          await store.close();
+        });
+        expect(
+          (await loaded.listGroups()).map((g) => g.groupId),
+          unorderedEquals([bad, good]),
+        );
+        expect(await loaded.isGroupDegraded(bad), isTrue);
+        expect(await loaded.isGroupDegraded(good), isFalse);
+        await expectLater(loaded.append(bad, expense()), throwsStateError);
+        expect(await loaded.ledger.readOps(bad), hasLength(1));
+        final write = await loaded.append(good, expense());
+        expect(
+          await store.readUnsharedLocalWrites(loaded.ledger.instanceUuid, good),
+          contains(write.opId.toHex()),
+        );
+      },
+    );
+  }
+
   test('native journal and share metadata survive refusal and restart until acceptance', () async {
     final scratch = await Directory.systemTemp.createTemp('bagatelle-share-');
     addTearDown(() => scratch.delete(recursive: true));
@@ -324,20 +374,28 @@ void main() {
       final group = await create(creator);
       final failure = StateError('transient sharing metadata failure');
       var attempts = 0;
-      final store = SyncStore.memory(
+      SyncStore newStore() => SyncStore.memory(
         persist: (_) async {
           if (++attempts == 1) throw failure;
         },
       );
-      final reopened = workspace(
+      GroupWorkspace reopen() => workspace(
         ledger: MemoryLedgerStore.restore(
           (creator.ledger as MemoryLedgerStore).snapshot(),
         ),
-        store: store,
+        store: newStore(),
         existingSecrets: creator.secrets,
       );
-      await expectLater(reopened.listGroups(), throwsA(same(failure)));
+      final degraded = reopen();
+      expect((await degraded.listGroups()).single.groupId, group);
+      expect(await degraded.isGroupDegraded(group), isTrue);
+      await expectLater(
+        degraded.renameMember(group, MemberId('m0'), 'Blocked'),
+        throwsStateError,
+      );
+      final reopened = reopen();
       expect((await reopened.listGroups()).single.groupId, group);
+      expect(await reopened.isGroupDegraded(group), isFalse);
       expect(await reopened.shareState(group), GroupShareState.unknown);
       await reopened.renameMember(group, MemberId('m0'), 'After retry');
       expect(
@@ -640,12 +698,16 @@ final class _FailingSecrets extends SecretsStore {
   final _store = InMemorySecretsStore();
   (String, StateError)? failBeforeWrite;
   (String, StateError)? failAfterWrite;
+  String? failReadKey;
 
   @override
   bool get isPersistent => false;
 
   @override
-  Future<Uint8List?> read(String key) => _store.read(key);
+  Future<Uint8List?> read(String key) async {
+    if (key == failReadKey) throw StateError('Synthetic activity read failure');
+    return _store.read(key);
+  }
 
   @override
   Future<void> write(String key, Uint8List value) async {
