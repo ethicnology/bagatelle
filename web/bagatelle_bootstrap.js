@@ -4,7 +4,7 @@
   // including the legacy join route, before any app code is loaded.
   const invite = hash.match(/(?:^#|[?&])(bagatelle=[^&]*)/);
   let initialFragment = invite?.[1] ??
-    (hash.startsWith('#/join/v1.') ? hash.slice(1) : null);
+    (hash.startsWith('#/join/v') ? hash.slice(1) : null);
   if (initialFragment !== null) {
     window.history.replaceState(
       window.history.state, '', window.location.pathname + window.location.search

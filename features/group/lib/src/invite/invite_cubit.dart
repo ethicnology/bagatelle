@@ -64,7 +64,7 @@ String formatGroupSummary(
   // Users control local labels; omit pasted invite URLs from shareable text.
   String safe(String input) => input
       .replaceAll(
-        RegExp(r'\S*(?:bagatelle=v1\.|/join/v1\.)\S*', caseSensitive: false),
+        RegExp(r'\S*(?:bagatelle=v\d+\.|/join/v\d+\.)\S*', caseSensitive: false),
         '…',
       )
       .replaceAll(RegExp(r'[\r\n]'), ' ');

@@ -7,6 +7,8 @@ import 'package:secrets/secrets.dart';
 
 import 'payloads.dart';
 
+part 'invite_v2.dart';
+
 final class GroupInvite {
   GroupInvite({
     required Uint8List groupSecret32,
@@ -148,24 +150,14 @@ final class GroupInvite {
 abstract final class InviteFragmentCodec {
   static const _prefix = 'bagatelle=v1.';
   static const _routePrefix = '/join/v1.';
+  static const _compactPrefix = 'bagatelle=v2.';
+  static const _compactRoutePrefix = '/join/v2.';
   static const _maxFragment = 16000;
 
   static String encode(GroupInvite invite) {
-    final target = invite.targetMemberId;
-    final claimSecret = invite._slotClaimSecret32;
-    if (target != null && claimSecret == null) {
-      throw const FormatException('Slot claim has already been consumed');
-    }
-    final data = [
-      encodeBase64Url(invite._secret),
-      LedgerWireCodec.encodeEntry(LedgerOpEntry(invite.genesis)),
-      decodeJson(invite._charter()),
-      invite.relays.map((url) => url.toString()).toList(),
-      if (target != null) [target.value, encodeBase64Url(claimSecret!)],
-    ];
-    final bytes = jsonBytes(data);
+    final bytes = _CompactInvite.encode(invite);
     try {
-      final fragment = '#$_prefix${encodeBase64Url(bytes)}';
+      final fragment = '#$_compactPrefix${encodeBase64Url(bytes)}';
       if (fragment.length > _maxFragment) {
         throw const FormatException('Invite exceeds its size budget');
       }
@@ -179,6 +171,16 @@ abstract final class InviteFragmentCodec {
     try {
       if (fragment.length > _maxFragment) throw const FormatException();
       final bare = fragment.startsWith('#') ? fragment.substring(1) : fragment;
+      for (final prefix in [_compactPrefix, _compactRoutePrefix]) {
+        if (!bare.startsWith(prefix)) continue;
+        final value = bare.substring(prefix.length);
+        final bytes = decodeVariableBase64Url(value);
+        try {
+          return _CompactInvite.decode(bytes);
+        } finally {
+          bytes.fillRange(0, bytes.length, 0);
+        }
+      }
       final prefix = bare.startsWith(_prefix) ? _prefix : _routePrefix;
       if (!bare.startsWith(prefix)) throw const FormatException();
       final bytes = decodeVariableBase64Url(bare.substring(prefix.length));
@@ -215,22 +217,27 @@ abstract final class InviteFragmentCodec {
               jsonBytes(charter).length > 768) {
             throw const FormatException();
           }
-          return GroupInvite(
-            groupSecret32: decodeBase64Url(secret, length: 32),
-            genesis: genesis,
-            groupTitle: charter.first as String,
-            members: [
-              for (var i = 0; i < payload.members.length; i++)
-                MemberCharterEntry(
-                  id: payload.members[i].id,
-                  defaultWeight: payload.members[i].defaultWeight,
-                  localDisplayName: charter[i + 1] as String?,
-                ),
-            ],
-            relays: relays.cast<String>().map(Uri.parse),
-            targetMemberId: target,
-            slotClaimSecret32: claimBytes,
-          );
+          final groupSecret = decodeBase64Url(secret, length: 32);
+          try {
+            return GroupInvite(
+              groupSecret32: groupSecret,
+              genesis: genesis,
+              groupTitle: charter.first as String,
+              members: [
+                for (var i = 0; i < payload.members.length; i++)
+                  MemberCharterEntry(
+                    id: payload.members[i].id,
+                    defaultWeight: payload.members[i].defaultWeight,
+                    localDisplayName: charter[i + 1] as String?,
+                  ),
+              ],
+              relays: relays.cast<String>().map(Uri.parse),
+              targetMemberId: target,
+              slotClaimSecret32: claimBytes,
+            );
+          } finally {
+            groupSecret.fillRange(0, groupSecret.length, 0);
+          }
         } finally {
           claimBytes?.fillRange(0, claimBytes.length, 0);
         }

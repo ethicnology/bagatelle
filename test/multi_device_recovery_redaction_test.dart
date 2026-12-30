@@ -293,7 +293,7 @@ void main() {
     final invite = await a.inviteLink(group);
     expect(invite.scheme, 'bagatelle');
     expect(invite.host, 'invite');
-    expect(invite.fragment.startsWith('bagatelle=v1.'), isTrue);
+    expect(invite.fragment.startsWith('bagatelle=v2.'), isTrue);
     expect(await _sync(a, group), PublishResult.advertised);
     final initial = relay.writes.toList();
     final originalManifest = initial.singleWhere(_manifest);

@@ -2150,7 +2150,7 @@ void main() {
       await _tap(tester, find.text('Inviter des amis').last);
       await _awaitWidget(tester, find.byType(KitQrCode));
       final pass = tester.widget<KitInvitePass>(find.byType(KitInvitePass));
-      expect(pass.invite.link.fragment, startsWith('bagatelle=v1.'));
+      expect(pass.invite.link.fragment, startsWith('bagatelle=v2.'));
       expect(pass.summary, isNot(contains(pass.invite.link.fragment)));
       expect(find.text('Partager le résumé'), findsNothing);
       await _tapInSheet(tester, 'Résumé texte (WhatsApp / Signal)');

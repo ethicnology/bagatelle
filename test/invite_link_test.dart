@@ -3,6 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kit/kit.dart';
 
 void main() {
+  test(
+    'routes compact fragments and hands unknown versions to the join error',
+    () {
+      for (final fragment in [
+        'bagatelle=v2.example',
+        'bagatelle=v9.example',
+        '/join/v2.example',
+      ]) {
+        expect(
+          inviteFragmentFromLink('https://example.invalid/#$fragment'),
+          '#$fragment',
+        );
+      }
+    },
+  );
+
   test('native and public HTTP use a domainless, shareable invite', () {
     for (final location in [null, Uri.parse('http://public.example/')]) {
       final base = resolveInviteBase(

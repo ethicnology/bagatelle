@@ -378,6 +378,16 @@ Future<void> _inviteClaims() async {
   );
   final fragment = InviteFragmentCodec.encode(invite);
   final decoded = InviteFragmentCodec.decode(fragment);
+  check(fragment.startsWith('#bagatelle=v2.'), 'New invite is not compact');
+  check(
+    decoded.groupId == root.groupId,
+    'Compact transport changed the group ID',
+  );
+  check(
+    encodeLowerHex(decoded.genesis.unsignedCoreBytes) ==
+        encodeLowerHex(root.unsignedCoreBytes),
+    'Compact transport changed signed genesis bytes',
+  );
   check(decoded.targetMemberId == bob, 'Lost the invited seat');
   final recovered = decoded.takeSlotClaimSecret32()!;
   check(Bytes32(recovered) == Bytes32(claim), 'Lost the matching claim key');
@@ -385,10 +395,12 @@ Future<void> _inviteClaims() async {
   recovered.fillRange(0, recovered.length, 0);
   final original = invite.takeSlotClaimSecret32()!;
   original.fillRange(0, original.length, 0);
-  final shortened = fragment.substring('#bagatelle=v1.'.length);
-  final wire = jsonDecode(
-    utf8.decode(base64Url.decode(base64Url.normalize(shortened))),
-  ) as List<Object?>;
+  final wire = [
+    encodeBase64Url(seed),
+    LedgerWireCodec.encodeEntry(LedgerOpEntry(root)),
+    ['Group', null, null],
+    <String>[],
+  ];
   final key = encodeBase64Url(claim);
   for (final wrong in [
     [alice.value, key],
@@ -396,9 +408,7 @@ Future<void> _inviteClaims() async {
     [alice.value, encodeBase64Url(fixtureScalar(3))],
     [bob.value],
   ]) {
-    final changed = encodeBase64Url(
-      utf8.encode(jsonEncode([...wire.take(4), wrong])),
-    );
+    final changed = encodeBase64Url(utf8.encode(jsonEncode([...wire, wrong])));
     try {
       InviteFragmentCodec.decode('#bagatelle=v1.$changed');
       throw StateError('Accepted a mismatched slot claim');

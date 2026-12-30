@@ -13,6 +13,8 @@ public final class InvitationLinkTest {
     public static void main(String[] args) {
         String fragment = "bagatelle=v1.synthetic";
         expect("#" + fragment, InvitationLink.acceptedLink(true, "bagatelle", "invite", fragment));
+        String compact = "bagatelle=v2.synthetic";
+        expect("#" + compact, InvitationLink.acceptedLink(true, "bagatelle", "invite", compact));
         expect("#" + fragment, InvitationLink.acceptedLink(true, "https", "example.invalid", fragment));
         expect(null, InvitationLink.acceptedLink(false, "bagatelle", "invite", fragment));
         expect(null, InvitationLink.acceptedLink(true, "http", "example.invalid", fragment));

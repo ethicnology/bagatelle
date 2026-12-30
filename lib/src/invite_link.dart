@@ -27,6 +27,9 @@ String? inviteFragmentFromLink(String link) {
   final uri = Uri.tryParse(link);
   if (uri == null) return null;
   final fragment = uri.fragment;
-  if (fragment.startsWith('bagatelle=v1.')) return '#$fragment';
+  // Route unknown capability versions to the decoder's visible error too.
+  if (fragment.startsWith('bagatelle=') || fragment.startsWith('/join/v')) {
+    return '#$fragment';
+  }
   return null;
 }
