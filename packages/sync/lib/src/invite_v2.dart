@@ -23,6 +23,30 @@ abstract final class _CompactInvite {
       throw const FormatException('Invalid invitation inventory');
     }
     final out = _InviteWriter();
+    try {
+      _writeBody(out, invite, genesis, payload);
+      final body = out.take();
+      try {
+        final checksum = Bytes32.sha256(body).toBytes();
+        return Uint8List(body.length + _checksumBytes)
+          ..setRange(0, body.length, body)
+          ..setRange(body.length, body.length + _checksumBytes, checksum);
+      } finally {
+        body.fillRange(0, body.length, 0);
+      }
+    } finally {
+      // An exception while serializing can leave secrets in the writer.
+      final remaining = out.take();
+      remaining.fillRange(0, remaining.length, 0);
+    }
+  }
+
+  static void _writeBody(
+    _InviteWriter out,
+    GroupInvite invite,
+    SignedLedgerOp genesis,
+    GroupCreated payload,
+  ) {
     final minute = genesis.hlc.physicalUtcMinute;
     out
       ..byte(minute < 0 ? 1 : 0)
@@ -68,16 +92,6 @@ abstract final class _CompactInvite {
         : payload.members.indexWhere((member) => member.id == target) + 1;
     out.byte(index);
     if (index != 0) out.bytes(invite._slotClaimSecret32!);
-    final body = out.take();
-    try {
-      final checksum = Bytes32.sha256(body).toBytes();
-      return (BytesBuilder()
-            ..add(body)
-            ..add(Uint8List.sublistView(checksum, 0, _checksumBytes)))
-          .takeBytes();
-    } finally {
-      body.fillRange(0, body.length, 0);
-    }
   }
 
   static GroupInvite decode(Uint8List wire) {
