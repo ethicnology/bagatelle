@@ -93,11 +93,27 @@ final class GroupInvite {
     void Function()? onGenesisCommitted,
   }) async {
     final existing = await keys.loadGroupSecret(groupId);
-    if (existing != null && !_sameSecret(existing, _secret)) {
-      throw const FormatException('Invite conflicts with the saved group key');
+    if (existing != null) {
+      try {
+        if (!_sameSecret(existing, _secret)) {
+          throw const FormatException(
+            'Invite conflicts with the saved group key',
+          );
+        }
+      } finally {
+        existing.fillRange(0, existing.length, 0);
+      }
     }
     if (existing == null) await keys.saveGroupSecret(groupId, _secret);
     await keys.flush();
+    final durable = await keys.loadGroupSecret(groupId);
+    try {
+      if (durable == null || !_sameSecret(durable, _secret)) {
+        throw StateError('Durable group key differs from invite');
+      }
+    } finally {
+      durable?.fillRange(0, durable.length, 0);
+    }
     await ledger.append(genesis);
     onGenesisCommitted?.call();
     if (await ledger.readLocalGroup(groupId) == null) {

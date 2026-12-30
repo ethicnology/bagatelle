@@ -21,6 +21,104 @@ const _marker = 'workspace.v1/tricountImportInProgress';
 final _relay = Uri.parse('wss://fixture.invalid');
 
 void main() {
+  for (final kind in ['group.v1/', '/author/m0', '/slotClaim/m1']) {
+    for (final missing in [false, true]) {
+      test('import rejects a bad durable $kind (missing=$missing)', () async {
+        final fixture = await _Fixture.create();
+        final opened = await fixture.open();
+        addTearDown(opened.close);
+        fixture.secrets.stageWrites = true;
+        fixture.secrets.afterFlush = (pending) {
+          final key = pending.where((key) => key.contains(kind)).firstOrNull;
+          if (key == null) return;
+          final bytes = fixture.secrets.values.remove(key)!;
+          bytes.fillRange(0, bytes.length, 0);
+          if (!missing) {
+            fixture.secrets.values[key] = Uint8List(32)..[31] = 7;
+          }
+        };
+        await expectLater(
+          _import(opened.workspace),
+          throwsA(
+            isA<TricountImportException>().having(
+              (error) => error.reason,
+              'reason',
+              TricountImportFailure.failed,
+            ),
+          ),
+        );
+        expect(await opened.ledger.listGroups(), isEmpty);
+        expect(fixture.secrets.values.keys, everyElement(startsWith('db.v1/')));
+      });
+    }
+  }
+
+  for (final entry in ['author/m0', 'slotClaim/m1']) {
+    test(
+      'committed import retains all keys and marker for wrong $entry',
+      () async {
+        final fixture = await _Fixture.create();
+        final opened = await fixture.open();
+        fixture.secrets.blockCleanup = true;
+        try {
+          await _import(opened.workspace);
+        } finally {
+          await opened.close();
+        }
+        fixture.secrets.blockCleanup = false;
+        final key = fixture.secrets.values.keys.singleWhere(
+          (key) => key.endsWith('/$entry'),
+        );
+        await fixture.secrets.delete(key);
+        await fixture.secrets.write(key, Uint8List(32)..[31] = 7);
+        final inventory = fixture.secrets.values.keys.toSet();
+        final reopened = await fixture.open();
+        addTearDown(reopened.close);
+        expect(await reopened.workspace.listGroups(), hasLength(1));
+        expect(fixture.secrets.values.containsKey(_marker), isTrue);
+        expect(fixture.secrets.values.keys.toSet(), inventory);
+      },
+    );
+  }
+
+  test('ordinary create and join also reject a dropped durable key', () async {
+    final fixture = await _Fixture.create();
+    final device = await fixture.open();
+    addTearDown(device.close);
+    final peer = await (await _Fixture.create()).open();
+    addTearDown(peer.close);
+    Future<GroupId> create(GroupWorkspace workspace) => workspace.create(
+      title: 'Durable fixture',
+      members: [(name: 'Camille', weight: 1), (name: 'Lou', weight: 1)],
+      currency: Currency.eur,
+      policy: AccountingPolicy.twoPocketFiatPreserved,
+      reserveSlots: true,
+    );
+    fixture.secrets.stageWrites = true;
+    fixture.secrets.afterFlush = (written) {
+      for (final key in written.where((key) => key.endsWith('/slotClaim/m1'))) {
+        fixture.secrets.values.remove(key)?.fillRange(0, 32, 0);
+      }
+    };
+    await expectLater(create(device.workspace), throwsStateError);
+    expect(await device.ledger.listGroups(), isEmpty);
+
+    final id = await create(peer.workspace);
+    final invite = await peer.workspace.inviteLink(id);
+    fixture.secrets.afterFlush = (written) {
+      final key = 'group.v1/${id.toHex()}';
+      if (written.contains(key)) {
+        fixture.secrets.values.remove(key)?.fillRange(0, 32, 0);
+      }
+    };
+    await expectLater(
+      device.workspace.join(invite.toString()),
+      throwsStateError,
+    );
+    expect(await device.ledger.readOps(id), isEmpty);
+    expect(await device.ledger.listGroups(), isEmpty);
+  });
+
   for (final operation in ['create', 'join', 'claim', 'import']) {
     test('$operation does not commit when secret durability fails', () async {
       final fixture = await _Fixture.create();
@@ -855,6 +953,7 @@ final class _FixtureSecrets extends SecretsStore {
   final pending = <String, Uint8List>{};
   bool stageWrites = false;
   bool failFlush = false;
+  void Function(List<String> pending)? afterFlush;
   Future<void> Function()? beforeMarkerRead;
   int markerReads = 0;
   Future<void> Function()? afterMarkerWrite;
@@ -900,7 +999,9 @@ final class _FixtureSecrets extends SecretsStore {
   Future<void> flush() async {
     if (failFlush) throw StateError('Synthetic durability failure');
     values.addAll(pending);
+    final written = pending.keys.toList();
     pending.clear();
+    afterFlush?.call(written);
   }
 
   @override

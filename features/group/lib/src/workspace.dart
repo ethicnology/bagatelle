@@ -691,6 +691,19 @@ final class GroupWorkspace {
       }
       await _write(invite.groupId, 'me', charter.first.id.value);
       if (startInSats) await _write(invite.groupId, 'startInSats', true);
+      await secrets.flush();
+      for (final item in authors.entries) {
+        await _requireStoredSecret(
+          _entry(invite.groupId, 'author/${item.key.value}'),
+          item.value.secret,
+        );
+      }
+      for (final item in claims.entries) {
+        await _requireStoredSecret(
+          _entry(invite.groupId, 'slotClaim/${item.key.value}'),
+          item.value.secret,
+        );
+      }
       await _prepareLocalWrites(invite.groupId);
       await _recordLocalWrite(genesis);
       var committed = false;
@@ -787,6 +800,11 @@ final class GroupWorkspace {
     }
     // The binding must not outlive the device key it refers to.
     await secrets.flush();
+    await _requireStoredSigningKey(
+      _entry(group, 'author/${member.value}'),
+      publicKey,
+      pairEntry: 'author.v1/${group.toHex()}/${member.value}',
+    );
     var changed = false;
     try {
       if (spec.authorXOnlyPubkeyHex == null || rotate) {
@@ -937,6 +955,49 @@ final class GroupWorkspace {
         await _savePendingSlot(group, requested, null, false);
         return '${requested.value} $key';
       });
+
+  Future<void> _requireStoredSecret(String entry, Uint8List expected) async {
+    final stored = await secrets.read(entry);
+    if (stored == null) throw StateError('Missing durable secret');
+    try {
+      if (stored.length == expected.length) {
+        var different = 0;
+        for (var i = 0; i < expected.length; i++) {
+          different |= stored[i] ^ expected[i];
+        }
+        if (different == 0) return;
+      }
+      throw StateError('Durable secret differs from prepared value');
+    } finally {
+      stored.fillRange(0, stored.length, 0);
+    }
+  }
+
+  Future<void> _requireStoredSigningKey(
+    String entry,
+    String? expected, {
+    String? pairEntry,
+  }) async {
+    final current = await secrets.read(entry);
+    final stored =
+        current ?? (pairEntry == null ? null : await secrets.read(pairEntry));
+    if (stored == null) throw StateError('Missing durable signing key');
+    try {
+      final scalar = current == null && stored.length == 64
+          ? Uint8List.sublistView(stored, 0, 32)
+          : stored;
+      if (expected == null ||
+          (current == null &&
+              (stored.length != 64 ||
+                  encodeLowerHex(Uint8List.sublistView(stored, 32)) !=
+                      expected)) ||
+          await _publicKey(scalar) != expected) {
+        throw StateError('Durable signing key does not match public key');
+      }
+    } finally {
+      stored.fillRange(0, stored.length, 0);
+    }
+  }
 
   Future<Uint8List> _author(GroupId group, MemberId member) async {
     final entry = _entry(group, 'author/${member.value}');

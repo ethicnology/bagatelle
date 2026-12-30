@@ -117,6 +117,14 @@ extension TricountWorkspaceImport on GroupWorkspace {
           );
         }
         await secrets.flush();
+        await _requireStoredSecret('group.v1/${group.toHex()}', ready.groupKey);
+        await _requireStoredSecret(_entry(group, 'author/m0'), ready.authorKey);
+        for (final claim in ready.claimKeys.entries) {
+          await _requireStoredSecret(
+            _entry(group, 'slotClaim/${claim.key.value}'),
+            claim.value,
+          );
+        }
         await _prepareLocalWrites(group);
         if (!temporary && !demo) {
           await syncStore.recordLocalWrites(
@@ -273,8 +281,8 @@ extension TricountWorkspaceImport on GroupWorkspace {
             await secrets.delete(key);
           }
         } else {
-          await _checkCommittedImportKeys(group, claims.cast<String>());
           await secrets.flush();
+          await _checkCommittedImportKeys(group, claims.cast<String>());
         }
         await checkOwner();
         await secrets.delete(_pendingImport);
@@ -290,23 +298,42 @@ extension TricountWorkspaceImport on GroupWorkspace {
     GroupId group,
     List<String> claims,
   ) async {
-    Future<bool> hasKey(String key) async {
-      final bytes = await secrets.read(key);
-      if (bytes == null) return false;
-      final valid = bytes.length == 32;
-      bytes.fillRange(0, bytes.length, 0);
-      return valid;
-    }
-
     try {
-      if (await hasKey('group.v1/${group.toHex()}') &&
-          await hasKey(_entry(group, 'author/m0'))) {
+      final groupKey = await secrets.read('group.v1/${group.toHex()}');
+      if (groupKey != null) {
+        final valid = groupKey.length == 32;
+        groupKey.fillRange(0, groupKey.length, 0);
+        if (!valid) throw StateError('Invalid durable group secret');
+        final first = (await ledger.readOps(group, limit: 1)).singleOrNull;
+        if (first?.op.payload is! GroupCreated) {
+          throw StateError('Committed import has no genesis');
+        }
+        final genesis = first!.op.payload as GroupCreated;
+        final members = {for (final spec in genesis.members) spec.id: spec};
+        await _requireStoredSigningKey(
+          _entry(group, 'author/m0'),
+          members[MemberId('m0')]?.authorXOnlyPubkeyHex,
+        );
         GroupProjection? current;
-        for (final id in claims) {
-          if (await hasKey(_entry(group, 'slotClaim/$id'))) continue;
+        for (final id in claims.map(MemberId.new)) {
+          final bytes = await secrets.read(
+            _entry(group, 'slotClaim/${id.value}'),
+          );
+          final expected = members[id]?.claimXOnlyPubkeyHex;
+          if (bytes != null) {
+            try {
+              if (expected != null && await _publicKey(bytes) == expected) {
+                continue;
+              }
+            } finally {
+              bytes.fillRange(0, bytes.length, 0);
+            }
+            throw StateError('Durable reservation does not match the ledger');
+          }
           // A claimed seat's reservation can legitimately have been pruned.
           current ??= await project(group);
-          if (current.members[MemberId(id)]?.authorXOnlyPubkeyHex == null) {
+          if (expected == null ||
+              current.members[id]?.authorXOnlyPubkeyHex == null) {
             throw const TricountImportException(TricountImportFailure.unknown);
           }
         }
