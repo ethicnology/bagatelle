@@ -39,6 +39,7 @@ final class GroupWorkspace {
     required this.syncStore,
     required this.historicalQuote,
     required this.spotQuote,
+    this.spotQuoteCacheExpiry,
     required this.inviteBase,
     DateTime Function()? clock,
     this.temporary = false,
@@ -61,6 +62,7 @@ final class GroupWorkspace {
   final SyncStore syncStore;
   final HistoricalQuote historicalQuote;
   final SpotQuote spotQuote;
+  final DateTime? Function(Currency)? spotQuoteCacheExpiry;
   final Uri inviteBase;
   final DateTime Function() clock;
   final bool temporary;

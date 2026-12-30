@@ -1108,6 +1108,15 @@ final class KitStrings {
     'uk' => 'поточний курс',
     _ => 'current rate',
   };
+
+  String get lockedQuoteLabel => switch (languageCode) {
+    'fr' => 'cours convenu',
+    'es' => 'tipo de cambio acordado',
+    'hy' => 'համաձայնեցված փոխարժեք',
+    'ru' => 'согласованный курс',
+    'uk' => 'узгоджений курс',
+    _ => 'agreed rate',
+  };
   final String decimalSeparator;
   final String groupSeparator;
 

@@ -375,6 +375,8 @@ class KitSettlementRecordSheet extends StatefulWidget {
     this.onToggleBitcoinUnit,
     this.useBitcoin = false,
     this.nowQuote,
+    this.quoteLocked = false,
+    this.quoteLoading = true,
     this.amountController,
     this.onAmountChanged,
     this.recordStatus,
@@ -403,6 +405,8 @@ class KitSettlementRecordSheet extends StatefulWidget {
   final VoidCallback? onToggleBitcoinUnit;
   final bool useBitcoin;
   final KitAmount? nowQuote;
+  final bool quoteLocked;
+  final bool quoteLoading;
   final TextEditingController? amountController;
   final ValueChanged<String>? onAmountChanged;
   final String? recordStatus;
@@ -558,7 +562,9 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
             selected: !widget.useBitcoin,
           ),
           KitTextControl(
-            strings.inSatsAtCurrentRate,
+            widget.quoteLocked
+                ? 'sats · ${strings.lockedQuoteLabel}'
+                : strings.inSatsAtCurrentRate,
             onTap: widget.busy ? null : () => choose(true),
             selected: widget.useBitcoin,
           ),
@@ -816,12 +822,14 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                       ),
                       if (_showBitcoinOptions) ...[
                         if (previous == null && method != null) method,
-                        if (widget.useBitcoin)
+                        if (widget.useBitcoin &&
+                            (widget.nowQuote != null || widget.quoteLoading))
                           Center(
                             child: switch (widget.nowQuote) {
                               final quote? => KitFormattedAmount(
                                 amount: quote,
-                                suffix: ' · ${strings.currentQuoteLabel}',
+                                suffix:
+                                    ' · ${widget.quoteLocked ? strings.lockedQuoteLabel : strings.currentQuoteLabel}',
                                 style: type.caption,
                               ),
                               null => Text(
