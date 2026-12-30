@@ -7,10 +7,16 @@ Accountless, local-first group expense sharing in fiat and sats, synchronized ov
 - **Fiat & sats accounting**: Supports both `twoPocketFiatPreserved` (independent fiat and sats pockets) and `satsStandardAtT0` (fiat expenses converted at historical T0 rates). Exact integer arithmetic everywhere—no floating-point money.
 - **Zero-infrastructure sharing**: Invite peers with a `#bagatelle=` URL fragment carrying the group capability secret and genesis charter. On Web, a parser-blocking same-origin scrubber strips the fragment before Flutter boots.
 - **End-to-end encrypted Nostr sync**: Signed ledger operations and detachable field openings are packed into `bagatelle-envelope-v1` (HKDF-SHA256 + AES-256-GCM) blobs and replicated over `wss://` with NIP-40 retention refresh. New persistent groups start with five configurable relays; existing groups keep their saved lists.
-- **Encrypted local persistence**: Native builds use SQLite3 Multiple Ciphers (`chacha20`) fail-closed; Web builds persist serialized store snapshots encrypted with AES-256-GCM in IndexedDB, with keys wrapped by a non-extractable `CryptoKey` under Web Locks single-writer coordination, falling back to a volatile in-memory session in private or insecure contexts.
-- **Portable `.bagatelle` backups**: Export and import authenticated encrypted snapshots to recover or migrate groups independently of relay retention.
+- **Encrypted local persistence**: Native builds use SQLite3 Multiple Ciphers (`chacha20`) fail-closed; Web builds persist encrypted snapshots in IndexedDB under Web Locks single-writer coordination. If required capabilities or storage are unusable, Bagatelle reports a temporary in-memory session. Private browsing can also report local storage and still discard it when the session closes.
+- **Portable `.bagatelle` backups**: Export authenticated encrypted snapshots to recover or migrate group history independently of relay retention. A backup file alone cannot restore the group.
 - **Native Tricount import**: Copy a shared group without modifying its source. Private and public builds identify as the official Tricount Android app when importing; this may breach the provider’s terms. The pinned app version and build number will age and must be bumped when the provider stops accepting them. The import supports the observed repayment and shared-income formats and copies exact group-currency amounts; unrecognized rows are skipped with a warning.
 - **Bauhaus × Bitkit UI**: Dual OLED (`#000000`) and Paper (`#F4F1E8`) themes with locally bundled Golos Text typography, tabular figures, and deterministic participant totems.
+
+## Recovering a group
+
+1. On the original installation, export the `.bagatelle` file and keep a generic invitation link for the same group separately. The link gives access to the group; share it only with trusted participants.
+2. On the new installation, open that invitation link first, then import the `.bagatelle` file from the group's settings.
+3. Verify the restored history and balances before discarding the original installation. The backup does not restore your signing identity or let you act as your old seat. To write again, claim an available seat or ask the creator to authorize a new one.
 
 ## Workspace Layout
 
