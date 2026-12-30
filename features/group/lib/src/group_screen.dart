@@ -441,15 +441,25 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       if (_joinInitialFragment() case final joining?) {
         final group = await joining;
         if (!mounted) return;
-        _group = group;
-        joiningGroup = true;
-      } else {
-        _group ??= await workspace.lastActiveGroup();
+        if (_group == null) {
+          _group = group;
+          joiningGroup = true;
+        }
       }
     } on Object {
       if (!mounted) return;
       _message = _t.invalidInvitation;
     }
+    if (_group == null) {
+      try {
+        final last = await workspace.lastActiveGroup();
+        if (!mounted) return;
+        _group ??= last;
+      } on Object {
+        // A missing or damaged last-group preference must not hide the error.
+      }
+    }
+    if (!mounted) return;
     unawaited(_refreshShare(_group));
     await _refresh();
     if (!mounted || widget.readOnly) return;
@@ -790,6 +800,10 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     final wasHidden = _backgrounding;
     _backgrounding = _isHidden(state);
     if (!widget.readOnly) {
+      if (state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.paused) {
+        _flushPendingVoid();
+      }
       if (_backgrounding) _updateForegroundSync();
       // Losing focus is not backgrounding: system overlays can be dismissed
       // while the user is still within the repayment undo window.

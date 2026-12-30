@@ -498,7 +498,7 @@ void main() {
     }
   });
 
-  testWidgets('leaving the expense screen commits a pending deletion', (
+  testWidgets('inactive preserves Undo, hidden commits a pending deletion', (
     tester,
   ) async {
     final deps = (await tester.runAsync(
@@ -547,9 +547,11 @@ void main() {
       expect(find.text('Annuler'), findsOneWidget);
       expect((await deps.ledger.project(group)).voidedOpIds, isEmpty);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      // Queue a marker behind writes started by dispose, without advancing
-      // the fake clock or giving the Undo timer a chance to fire.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect((await deps.ledger.project(group)).voidedOpIds, isEmpty);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      // Queue a marker behind lifecycle writes without advancing Undo time.
       Set<OpId>? voided;
       unawaited(
         deps.workspace.activate(group).then((_) async {
@@ -564,6 +566,7 @@ void main() {
       }
       expect(voided, contains(expense.opId));
     } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(const SizedBox.shrink());
       await _close(tester, deps);
     }
@@ -1310,15 +1313,27 @@ void main() {
       ),
     ))!;
     try {
+      await tester.runAsync(() async {
+        final group = await deps.workspace.create(
+          title: 'Recent fixture',
+          members: [(name: 'Alice', weight: 1)],
+          currency: Currency.eur,
+          policy: AccountingPolicy.twoPocketFiatPreserved,
+        );
+        await deps.workspace.activate(group);
+      });
       await tester.pumpWidget(
         BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
       );
       await _awaitWidget(tester, find.text(invalid));
+      await _awaitWidget(tester, find.text('Recent fixture'));
+      await _awaitWidget(tester, find.text('+ Première dépense'));
+      expect(find.text(invalid), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(
         BagatelleApp(initialLocale: const Locale('fr'), dependencies: deps),
       );
-      await _awaitWidget(tester, find.text('+ Créer un groupe'));
+      await _awaitWidget(tester, find.text('Recent fixture'));
       expect(find.text(invalid), findsNothing);
       expect(deps.consumeInitialFragment(), isNull);
     } finally {
