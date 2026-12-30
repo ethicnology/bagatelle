@@ -1395,8 +1395,9 @@ class _SettlementFormState extends State<_SettlementForm> {
           onUseBitcoin: widget.canConvert
               ? (enabled) {
                   if (state.bitcoin == enabled &&
-                      (!enabled || quote != null || state.rateLoading))
+                      (!enabled || quote != null || state.rateLoading)) {
                     return;
+                  }
                   if (state.bitcoin != enabled) setState(_resetPreviousProof);
                   unawaited(
                     widget.cubit.convert(enabled, pocket, amount: amount),

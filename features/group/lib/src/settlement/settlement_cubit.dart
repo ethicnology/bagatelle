@@ -300,8 +300,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       final expiresAt = cacheExpiry == null
           ? rate.observedAtUtc.add(const Duration(minutes: 30))
           : cacheExpiry(pocket.currency);
-      if (expiresAt == null || !expiresAt.isAfter(workspace.clock()))
+      if (expiresAt == null || !expiresAt.isAfter(workspace.clock())) {
         return null;
+      }
       return (rate: rate, expiresAt: expiresAt);
     } on Object {
       return null;

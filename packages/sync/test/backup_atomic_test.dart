@@ -24,7 +24,7 @@ void main() {
               encodeBase64Url(seed),
               LedgerWireCodec.encodeEntry(LedgerOpEntry(root)),
               ['Incoming', 'Alice', null],
-              [],
+              <Object?>[],
             ]))))}'
           : InviteFragmentCodec.encode(
               GroupInvite(
