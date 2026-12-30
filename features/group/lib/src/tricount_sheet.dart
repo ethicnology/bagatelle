@@ -31,9 +31,11 @@ extension _TricountFlow on _GroupScreenState {
       dismissible: false,
     );
     if (!context.mounted || result == null || !await _select(result.$1)) return;
-    if (context.mounted && result.$2) {
+    // Selecting the import replaces the old group's scaffold, including the
+    // context supplied by its switcher. Open the invitation from our State.
+    if (mounted && result.$2) {
       if (_data case final data?) {
-        await _inviteSheet(context, data, _expensesPocket!);
+        await _inviteSheet(this.context, data, _expensesPocket!);
       }
     }
   }
