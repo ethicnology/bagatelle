@@ -13,9 +13,15 @@ if (keystorePropertiesFile.exists()) {
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists() ||
     System.getenv("BAGATELLE_KEYSTORE_FILE") != null
-val allowDebugSignedRelease = project.findProperty("allowDebugSignedRelease") == "true" ||
-    System.getenv("ORG_GRADLE_PROJECT_allowDebugSignedRelease") == "true"
-val missingReleaseKeystore = "Production release keystore required (configure android/key.properties or BAGATELLE_KEYSTORE_*), or set ORG_GRADLE_PROJECT_allowDebugSignedRelease=true for local/CI verification."
+val requireProductionSigning = System.getenv("BAGATELLE_REQUIRE_PRODUCTION_SIGNING") == "true"
+val allowDebugSignedRelease = !requireProductionSigning &&
+    (project.findProperty("allowDebugSignedRelease") == "true" ||
+        System.getenv("ORG_GRADLE_PROJECT_allowDebugSignedRelease") == "true")
+val missingReleaseKeystore = if (requireProductionSigning) {
+    "Production release keystore required for distribution (configure android/key.properties or BAGATELLE_KEYSTORE_*). Debug signing is disabled."
+} else {
+    "Production release keystore required (configure android/key.properties or BAGATELLE_KEYSTORE_*), or set ORG_GRADLE_PROJECT_allowDebugSignedRelease=true for local/CI verification."
+}
 if (!hasReleaseKeystore && !allowDebugSignedRelease &&
     gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 ) {

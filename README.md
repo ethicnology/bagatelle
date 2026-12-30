@@ -44,7 +44,7 @@ make web      # Includes the same-origin crypto worker.
 flutter build linux --release --no-pub
 ```
 
-Configure `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the `BAGATELLE_KEYSTORE_FILE`, `BAGATELLE_KEYSTORE_PASSWORD`, `BAGATELLE_KEY_ALIAS`, and `BAGATELLE_KEY_PASSWORD` environment variables for production. Leave `ORG_GRADLE_PROJECT_allowDebugSignedRelease` unset for production builds.
+Configure `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the `BAGATELLE_KEYSTORE_FILE`, `BAGATELLE_KEYSTORE_PASSWORD`, `BAGATELLE_KEY_ALIAS`, and `BAGATELLE_KEY_PASSWORD` environment variables for production. `make apk-release` (also `make apk-prod`) and `make appbundle` both require production signing, even if the local debug signing override is set. These Android targets build for `arm64-v8a` only; devices limited to 32-bit Android are not supported, regardless of Android version. Set `FLUTTER_ROOT`, `JAVA_HOME` or `ANDROID_HOME` to point to a different local toolchain.
 
 Native builds default to `bagatelle://invite#bagatelle=…`. To publish HTTPS invites, build with `--dart-define=BAGATELLE_WEB_ORIGIN=https://split.example.com`, substituting an HTTPS origin you own and operate. Without an override, Web shares its own HTTPS (or private HTTP preview) location. Never use a third-party origin: scripts on that origin can read the capability.
 

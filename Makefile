@@ -1,9 +1,9 @@
 SHELL := /bin/bash
 
-export FLUTTER_ROOT := /home/debian/fvm/versions/3.50.4
-export JAVA_HOME := /home/debian/.local/lib/jvm/jdk-21.0.13.1+2
-export ANDROID_HOME := /home/debian/Android/Sdk
-export ANDROID_SDK_ROOT := $(ANDROID_HOME)
+export FLUTTER_ROOT ?= $(HOME)/fvm/versions/3.50.4
+export JAVA_HOME ?= $(HOME)/.local/lib/jvm/jdk-21.0.13.1+2
+export ANDROID_HOME ?= $(HOME)/Android/Sdk
+export ANDROID_SDK_ROOT ?= $(ANDROID_HOME)
 export PATH := $(FLUTTER_ROOT)/bin:$(JAVA_HOME)/bin:$(ANDROID_HOME)/platform-tools:$(PATH)
 
 # bash -l may restore the host's login PATH. Set the pinned PATH again inside it.
@@ -50,10 +50,10 @@ apk:
 apk-prod: apk-release
 
 apk-release:
-	$(call heavy,unset ORG_GRADLE_PROJECT_allowDebugSignedRelease; flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64$(web_origin_define))
+	$(call heavy,BAGATELLE_REQUIRE_PRODUCTION_SIGNING=true flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64$(web_origin_define))
 
 appbundle:
-	$(call heavy,flutter build appbundle --no-pub --release --target-platform android-arm64$(web_origin_define))
+	$(call heavy,BAGATELLE_REQUIRE_PRODUCTION_SIGNING=true flutter build appbundle --no-pub --release --target-platform android-arm64$(web_origin_define))
 
 # Run the static checks before any commands that could refresh dependency state.
 audit:
