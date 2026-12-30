@@ -845,7 +845,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
     _maintenance?.cancel();
     _toast?.cancel();
-    _flushPendingVoid();
+    _flushPendingVoid(dismissToast: false);
     _search.dispose();
     _expenseQuery.dispose();
     _shareStatus.dispose();
@@ -879,11 +879,12 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _flushPendingVoid() {
+  void _flushPendingVoid({bool dismissToast = true}) {
     if (_pendingVoidTarget case final target?) {
       _pendingVoidTimer?.cancel();
       _pendingVoidTimer = null;
       _pendingVoidTarget = null;
+      if (dismissToast && _toastAction == _cancelPendingVoid) _feedback(null);
       unawaited(_commitVoidExpense(target.$1, target.$2));
     }
   }

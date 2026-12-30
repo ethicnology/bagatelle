@@ -693,6 +693,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       expect((await deps.ledger.project(group)).voidedOpIds, isEmpty);
+      expect(find.text('Annuler'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       // Queue a marker behind lifecycle writes without advancing Undo time.
       Set<OpId>? voided;
@@ -708,6 +709,10 @@ void main() {
         );
       }
       expect(voided, contains(expense.opId));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.byType(KitFloatingToast), findsNothing);
+      expect(find.text('Annuler'), findsNothing);
     } finally {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(const SizedBox.shrink());
