@@ -25,6 +25,10 @@ final List<Case> syncCases = [
     _offlineWriter,
   ),
   (
+    'restart after a manifest ACK replays without duplicating peer expenses',
+    _manifestAckReplay,
+  ),
+  (
     'completed EOSE without a manifest retires the old writer and deletes its events',
     _lostWriter,
   ),
@@ -74,6 +78,89 @@ final List<Case> syncCases = [
   ),
   ('backup frames authenticate order, length and key; imports merge', _backup),
 ];
+
+Future<void> _manifestAckReplay() async {
+  final root = genesis();
+  final group = root.groupId;
+  final relay = TestRelay('ack-replay');
+  final row = sign(root, expense());
+  final stop = StateError('Simulated stop before saving manifest relay');
+  var injected = false;
+  final store = SyncStore.memory(
+    persist: (snapshot) async {
+      final writer = jsonDecode(
+        snapshot['writer/${group.toHex()}'] ?? '{}',
+      ) as Map<String, dynamic>;
+      if (writer['advertised'] case {'relays': [String()]} when !injected) {
+        check(
+          relay.accepted.any((e) => e.tag('d') == manifestDTag),
+          'No manifest ACK before interruption',
+        );
+        final writes = jsonDecode(snapshot['local-writes/${group.toHex()}']!);
+        check((writes['ids'] as List).isEmpty, 'ACK coverage not persisted');
+        injected = true;
+        throw stop;
+      }
+    },
+  );
+  final sender = await _Peer.open(root, [relay], store: store);
+  final receiver = await _Peer.open(root, [relay]);
+  try {
+    await sender.repo.append(root);
+    await sender.repo.append(row);
+    await store.recordLocalWrite(sender.repo.instanceUuid, row);
+    try {
+      await sender.engine.publish();
+      check(false, 'Writer did not stop at the relay save');
+    } on StateError catch (error) {
+      if (!identical(error, stop)) rethrow;
+    }
+    final saved = await store.readWriter(group);
+    check(saved['advertised'] == null, 'Relay checkpoint was saved');
+    check(
+      ((saved['pending'] as Map)['relays'] as List).isEmpty,
+      'The durable reservation must not include the relay',
+    );
+    final manifest = relay.accepted.singleWhere(
+      (e) => e.tag('d') == manifestDTag,
+    );
+    await receiver.engine.pull();
+    final before = await receiver.repo.project(group);
+    check(before.expenses.length == 1, 'Peer did not receive the first bundle');
+
+    await sender.restart(root);
+    check(
+      await sender.engine.publish() == PublishResult.advertised,
+      'Restart did not finish advertising the pending manifest',
+    );
+    final replayed = relay.accepted.where((e) => e.tag('d') == manifestDTag);
+    check(
+      replayed.length == 2 &&
+          replayed.every((event) => event.id == manifest.id),
+      'Restart did not replay the exact manifest',
+    );
+    await receiver.engine.pull();
+    final after = await receiver.repo.project(group);
+    final balances = (await sender.repo.project(group)).netBalancesByPocket;
+    check(after.expenses.length == 1, 'Replay duplicated the expense');
+    check(
+      (await receiver.repo.readOps(group)).length == 2,
+      'Replay added a core',
+    );
+    for (final member in [alice, bob]) {
+      check(
+        after.netBalancesByPocket[Pocket.sats]?[member] ==
+                balances[Pocket.sats]?[member] &&
+            after.netBalancesByPocket[Pocket.sats]?[member] ==
+                before.netBalancesByPocket[Pocket.sats]?[member],
+        'Replay changed the peer balance',
+      );
+    }
+  } finally {
+    await receiver.close();
+    await sender.close();
+  }
+}
 
 Future<void> _floodedDiscovery() async {
   final root = genesis();
@@ -1445,12 +1532,12 @@ Future<NostrNip01Event> _injectHistory(
 }
 
 final class _Peer {
-  _Peer(this.secrets, this.db, this.connections);
+  _Peer(this.secrets, this.db, this.connections, this.store);
   final SecretsStore secrets;
   final LedgerDatabase db;
   final List<RelayConnection> connections;
   late final repo = LedgerRepository(db);
-  final store = SyncStore.memory();
+  final SyncStore store;
   late GroupSyncEngine engine;
   int time = 1798171200;
 
@@ -1459,11 +1546,13 @@ final class _Peer {
     List<TestRelay> relays, {
     bool temporary = false,
     int jitter = 0,
+    SyncStore? store,
   }) async {
     final peer = _Peer(
       temporary ? InMemorySecretsStore() : PersistentTestSecrets(),
       await openTestLedger(),
       relays.map((relay) => relay.connect()).toList(),
+      store ?? SyncStore.memory(),
     );
     peer._start(root, jitter);
     return peer;
