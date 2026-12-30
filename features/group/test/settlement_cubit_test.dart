@@ -896,7 +896,48 @@ void main() {
     },
   );
 
-  test('record keeps the Bitcoin quote selected at submission', () async {
+  for (final available in [true, false]) {
+    test(
+      'repayment must resolve the spot quote again (available=$available)',
+      () async {
+        final when = DateTime.utc(2026);
+        final initial = demoRate(Currency.eur, when, spot: true);
+        final updated = demoRate(
+          Currency.eur,
+          when.add(const Duration(hours: 1)),
+          spot: false,
+        );
+        RateSnapshot? spot = initial;
+        final workspace = _openWorkspace(resolveSpot: (_) async => spot);
+        final group = await _newGroup(workspace);
+        final cubit = SettlementCubit(workspace, group);
+        addTearDown(cubit.close);
+        final pocket = Pocket.fiat(Currency.eur);
+        final amount = BigInt.from(1000);
+        final transfer = await _owe(workspace, group, pocket, amount);
+        await cubit.convert(true, pocket);
+        spot = available ? updated : null;
+        expect(await cubit.record(transfer, amount, null), isFalse);
+        expect((await workspace.project(group)).settlements, isEmpty);
+        expect(cubit.state.status, isNotNull);
+        if (available) {
+          expect(cubit.state.rate, updated);
+          expect(await cubit.record(transfer, amount, null), isTrue);
+          final record = (await workspace.project(group))
+              .settlements
+              .values
+              .single
+              .record;
+          expect(
+            record.paidSats,
+            updated.fiatMinorToSatsExact(amount, fiatDecimals: 2),
+          );
+        }
+      },
+    );
+  }
+
+  test('record keeps the Bitcoin mode selected at submission', () async {
     final secrets = InMemorySecretsStore();
     final rate = demoRate(Currency.eur, DateTime.utc(2026), spot: true);
     final workspace = GroupWorkspace(
@@ -990,6 +1031,7 @@ GroupWorkspace _openWorkspace({
   MemoryLedgerStore? ledger,
   RateSnapshot? quote,
   SyncStore? syncStore,
+  SpotQuote? resolveSpot,
 }) {
   final secrets = InMemorySecretsStore();
   final workspace = GroupWorkspace(
@@ -998,7 +1040,7 @@ GroupWorkspace _openWorkspace({
     keys: BagatelleKeyManager(secrets),
     syncStore: syncStore ?? SyncStore.memory(),
     historicalQuote: (_, _) async => null,
-    spotQuote: (_) async => quote,
+    spotQuote: resolveSpot ?? (_) async => quote,
     inviteBase: Uri.https('bagatelle.app'),
   );
   addTearDown(() async {

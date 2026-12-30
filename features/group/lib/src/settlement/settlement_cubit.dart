@@ -33,7 +33,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     BagatelleLocalizations? l10n,
     this.expectation,
     PendingRepayment? replacing,
-  }) : _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
+  }) : _replacing = replacing,
+       _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
        super((
          rate: replacing?.record.settlementRate,
          bitcoin: replacing?.record.settlementRate != null,
@@ -60,6 +61,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   final GroupId group;
   final SettlementExpectation? expectation;
   final BagatelleLocalizations _l10n;
+  final PendingRepayment? _replacing;
   OpenSettlementRequest? _reviewedRequest;
 
   void _update({
@@ -163,19 +165,27 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
 
   Future<void> convert(bool enabled, Pocket pocket) async {
     _update(bitcoin: enabled);
-    if (!enabled || state.rate != null) return;
+    if (!enabled || _replacing?.record.settlementRate != null) return;
+    final rate = await _finalizedSpot(pocket);
+    if (!state.bitcoin) return;
+    if (rate == null) {
+      _update(status: _l10n.currentRateUnavailable);
+    } else {
+      _update(rate: rate);
+    }
+  }
+
+  Future<RateSnapshot?> _finalizedSpot(Pocket pocket) async {
     try {
+      // The workspace resolver applies the pricer's spot freshness policy,
+      // including age, cache expiry, and provisional offline fallback.
       final rate = await workspace
           .spotQuote(pocket.currency)
           .timeout(const Duration(seconds: 5));
-      if (rate?.finality == RateFinality.finalized) {
-        _update(rate: rate);
-        return;
-      }
+      return rate?.finality == RateFinality.finalized ? rate : null;
     } on Object {
-      // Offline quotes cannot discharge fiat debt at a finalized rate.
+      return null;
     }
-    if (state.bitcoin) _update(status: _l10n.currentRateUnavailable);
   }
 
   void inspectEvidence(KitEvidenceInput? input) {
@@ -362,7 +372,32 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       final request = workspace
           .checkSettlement(projection, reviewed, preview: preview)
           ?.request;
-      final rate = useBitcoin ? quote : null;
+      RateSnapshot? rate;
+      if (useBitcoin) {
+        final original = (replacing ?? _replacing)?.record;
+        rate =
+            original?.amountDischarged == amount &&
+                original?.pocket == transfer.pocket &&
+                original?.settlementRate != null
+            ? original!.settlementRate
+            : await _finalizedSpot(transfer.pocket);
+        if (rate == null) {
+          _update(busy: false, status: _l10n.currentRateUnavailable);
+          return false;
+        }
+        final decimals = transfer.pocket.decimals;
+        if (rate.fiatMinorToSatsExact(amount, fiatDecimals: decimals) !=
+            quote!.fiatMinorToSatsExact(amount, fiatDecimals: decimals)) {
+          // The next explicit action approves the newly displayed amount.
+          _update(
+            rate: rate,
+            busy: false,
+            overpaymentConfirmed: false,
+            status: _l10n.settlementChangedError,
+          );
+          return false;
+        }
+      }
       final paidSats = rate?.fiatMinorToSatsExact(
         amount,
         fiatDecimals: transfer.pocket.decimals,
