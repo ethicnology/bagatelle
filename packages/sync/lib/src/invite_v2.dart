@@ -230,7 +230,9 @@ final class _InviteWriter {
       return;
     }
     final data = utf8.encode(value);
-    if (data.length > max) throw const FormatException();
+    if (data.length > max || value.startsWith('\uFEFF')) {
+      throw const FormatException('Invalid invitation text');
+    }
     number(data.length + 1);
     bytes(data);
   }
@@ -279,6 +281,11 @@ final class _InviteReader {
     final size = number() - 1;
     if (size == -1) return null;
     if (size > max) throw const FormatException();
-    return utf8.decode(bytes(size));
+    final raw = bytes(size);
+    final value = utf8.decode(raw);
+    if (!_CompactInvite._equal(utf8.encode(value), raw)) {
+      throw const FormatException();
+    }
+    return value;
   }
 }

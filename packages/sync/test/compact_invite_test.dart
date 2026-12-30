@@ -8,14 +8,23 @@ import 'package:test/test.dart';
 
 import 'doubles.dart';
 
+String _v2WithChecksum(Uint8List body) {
+  final checksum = Bytes32.sha256(body).toBytes();
+  final wire = Uint8List.fromList([...body, ...checksum.take(8)]);
+  return '#bagatelle=v2.${encodeBase64Url(wire)}';
+}
+
 void main() {
   final root = genesis(inviteeReserved: true);
-  GroupInvite fixture() => GroupInvite(
+  GroupInvite fixture({
+    String title = 'Voyage à Montréal',
+    String name = 'Bób',
+  }) => GroupInvite(
     groupSecret32: seed,
-    groupTitle: 'Voyage à Montréal',
+    groupTitle: title,
     members: [
       MemberCharterEntry(id: alice, localDisplayName: 'Alice'),
-      MemberCharterEntry(id: bob, defaultWeight: 2, localDisplayName: 'Bób'),
+      MemberCharterEntry(id: bob, defaultWeight: 2, localDisplayName: name),
     ],
     genesis: root,
     relays: [Uri.parse('wss://fixture.invalid/path?transport=1')],
@@ -46,6 +55,56 @@ void main() {
       decoded.relays.single.toString(),
       'wss://fixture.invalid/path?transport=1',
     );
+  });
+
+  for (final (label, value) in [
+    ('title', 'Voyage à Montréal'),
+    ('name', 'Bób'),
+    ('member ID', 'm1'),
+    ('relay', 'fixture.invalid/path?transport=1'),
+  ]) {
+    test('rejects a leading UTF-8 BOM in a v2 $label', () {
+      final fragment = InviteFragmentCodec.encode(fixture()).split('.').last;
+      final bytes = base64Url.decode(base64Url.normalize(fragment));
+      final body = bytes.sublist(0, bytes.length - 8);
+      final field = utf8.encode(value);
+      final offset = Iterable<int>.generate(body.length - field.length)
+          .singleWhere(
+            (i) =>
+                body[i] == field.length + 1 &&
+                field.indexed.every(
+                  (entry) => body[i + 1 + entry.$1] == entry.$2,
+                ),
+          );
+      final altered = Uint8List.fromList([
+        ...body.take(offset),
+        field.length + 4,
+        0xef,
+        0xbb,
+        0xbf,
+        ...body.skip(offset + 1),
+      ]);
+      final malformed = _v2WithChecksum(altered);
+      expect(
+        () => InviteFragmentCodec.decode(malformed),
+        throwsFormatException,
+      );
+    });
+  }
+
+  test('v2 encoding rejects a BOM in local text before emitting a link', () {
+    for (final invite in [
+      fixture(title: '\uFEFFVoyage'),
+      fixture(name: '\uFEFFBób'),
+    ]) {
+      var rejected = false;
+      try {
+        InviteFragmentCodec.encode(invite);
+      } on FormatException {
+        rejected = true;
+      }
+      expect(rejected, isTrue);
+    }
   });
 
   test('legacy JSON fragments and legacy routes still open', () {
