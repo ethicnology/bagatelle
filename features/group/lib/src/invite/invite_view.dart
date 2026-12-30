@@ -40,105 +40,128 @@ extension _InviteView on _GroupScreenState {
                     }
                     return targets;
                   },
-                  ready: (targets) => StatefulBuilder(
-                    builder: (context, update) =>
-                        BlocBuilder<InviteCubit, InvitePresentation?>(
-                          bloc: cubit,
-                          builder: (_, invite) => ListView(
-                            padding: const EdgeInsets.all(16),
-                            children: [
-                              Text(
-                                data.local.localTitle,
-                                style: KitTheme.typeOf(context).caption,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(t.inviteReadAccess),
-                              const SizedBox(height: 12),
-                              if (targets.isNotEmpty)
-                                KitTextControl(
-                                  t.advanced,
-                                  trailing: KitChevronIcon(up: advanced),
-                                  onTap: () =>
-                                      update(() => advanced = !advanced),
-                                ),
-                              if (advanced)
-                                Wrap(
-                                  spacing: 8,
-                                  children: [
-                                    for (final member in [...targets, null])
-                                      KitTextControl(
-                                        member == null
-                                            ? t.groupLink
-                                            : t.reservedGroupLink(
-                                                data.names[member] ??
-                                                    member.value,
-                                              ),
-                                        selected:
-                                            invite != null &&
-                                            invite.targetMemberId == member,
-                                        onTap: () async {
-                                          final request = ++selection;
-                                          update(() => selectionError = null);
-                                          try {
-                                            await cubit.load(
-                                              pocket,
-                                              targetMemberId: member,
-                                              bitcoinUnit:
-                                                  _settings.state.bitcoinUnit,
-                                            );
-                                          } on Object {
-                                            if (context.mounted &&
-                                                request == selection) {
+                  ready: (targets) => LayoutBuilder(
+                    builder: (context, viewport) => StatefulBuilder(
+                      builder: (context, update) =>
+                          BlocBuilder<InviteCubit, InvitePresentation?>(
+                            bloc: cubit,
+                            builder: (_, invite) {
+                              final controls = Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    data.local.localTitle,
+                                    style: KitTheme.typeOf(context).caption,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(t.inviteReadAccess),
+                                  const SizedBox(height: 12),
+                                  if (targets.isNotEmpty)
+                                    KitTextControl(
+                                      t.advanced,
+                                      trailing: KitChevronIcon(up: advanced),
+                                      onTap: () =>
+                                          update(() => advanced = !advanced),
+                                    ),
+                                  if (advanced)
+                                    Wrap(
+                                      spacing: 8,
+                                      children: [
+                                        for (final member in [...targets, null])
+                                          KitTextControl(
+                                            member == null
+                                                ? t.groupLink
+                                                : t.reservedGroupLink(
+                                                    data.names[member] ??
+                                                        member.value,
+                                                  ),
+                                            selected:
+                                                invite != null &&
+                                                invite.targetMemberId == member,
+                                            onTap: () async {
+                                              final request = ++selection;
                                               update(
-                                                () => selectionError =
-                                                    t.invitePreparationRetry,
+                                                () => selectionError = null,
                                               );
+                                              try {
+                                                await cubit.load(
+                                                  pocket,
+                                                  targetMemberId: member,
+                                                  bitcoinUnit: _settings
+                                                      .state
+                                                      .bitcoinUnit,
+                                                );
+                                              } on Object {
+                                                if (context.mounted &&
+                                                    request == selection) {
+                                                  update(
+                                                    () => selectionError = t
+                                                        .invitePreparationRetry,
+                                                  );
+                                                }
+                                              }
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                  if (selectionError case final error?)
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: Text(error),
+                                    )
+                                  else if (invite == null)
+                                    _SheetActivity(t.preparingInvitation),
+                                ],
+                              );
+                              return ListView(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                children: [
+                                  if (invite == null)
+                                    Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: controls,
+                                    )
+                                  else
+                                    KitInvitePass(
+                                      group: data.local.localTitle,
+                                      invite: invite.pass,
+                                      compact: true,
+                                      qrMaxHeight: viewport.maxHeight,
+                                      beforeActions: controls,
+                                      onCopyLink: (uri) {
+                                        if (cubit.state != invite) return;
+                                        unawaited(
+                                          _act(
+                                            () => io.copySensitive(
+                                              uri.toString(),
+                                            ),
+                                            done: t.invitationLinkCopied,
+                                          ),
+                                        );
+                                      },
+                                      summary: invite.summary,
+                                      onShareSummary: (summary) {
+                                        if (cubit.state != invite) return;
+                                        unawaited(
+                                          _act(() async {
+                                            if (await io.shareSummary(
+                                              summary,
+                                              _shareOrigin(sheet),
+                                            )) {
+                                              if (sheet.mounted) {
+                                                Navigator.pop(sheet);
+                                              }
+                                              _feedback(t.summaryCopied);
                                             }
-                                          }
-                                        },
-                                      ),
-                                  ],
-                                ),
-                              if (selectionError case final error?)
-                                Semantics(liveRegion: true, child: Text(error))
-                              else if (invite == null)
-                                _SheetActivity(t.preparingInvitation),
-                              if (invite != null) ...[
-                                KitInvitePass(
-                                  group: data.local.localTitle,
-                                  invite: invite.pass,
-                                  compact: true,
-                                  onCopyLink: (uri) {
-                                    if (cubit.state != invite) return;
-                                    unawaited(
-                                      _act(
-                                        () => io.copySensitive(uri.toString()),
-                                        done: t.invitationLinkCopied,
-                                      ),
-                                    );
-                                  },
-                                  summary: invite.summary,
-                                  onShareSummary: (summary) {
-                                    if (cubit.state != invite) return;
-                                    unawaited(
-                                      _act(() async {
-                                        if (await io.shareSummary(
-                                          summary,
-                                          _shareOrigin(sheet),
-                                        )) {
-                                          if (sheet.mounted) {
-                                            Navigator.pop(sheet);
-                                          }
-                                          _feedback(t.summaryCopied);
-                                        }
-                                      }),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ],
+                                          }),
+                                        );
+                                      },
+                                    ),
+                                ],
+                              );
+                            },
                           ),
-                        ),
+                    ),
                   ),
                 ),
               ),

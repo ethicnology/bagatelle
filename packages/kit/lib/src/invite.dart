@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:qr/qr.dart';
 
 import 'controls.dart';
+import 'strings.dart';
 import 'theme.dart';
 
 /// The feature supplies the actual capability; the kit never generates one.
@@ -59,6 +60,8 @@ class KitInvitePass extends StatelessWidget {
     required this.summary,
     this.onShareSummary,
     this.compact = false,
+    this.qrMaxHeight,
+    this.beforeActions,
   });
 
   final String group;
@@ -69,6 +72,8 @@ class KitInvitePass extends StatelessWidget {
   final String summary;
   final ValueChanged<String>? onShareSummary;
   final bool compact;
+  final double? qrMaxHeight;
+  final Widget? beforeActions;
 
   @override
   Widget build(BuildContext context) {
@@ -82,52 +87,73 @@ class KitInvitePass extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFECE4),
-                border: Border.all(color: ticket.colors.ink, width: 1.5),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  children: [
-                    if (!compact) ...[
+        if (compact)
+          Center(
+            child: KitQrCode._(
+              invite: invite,
+              group: group,
+              stretch: true,
+              maxHeight: qrMaxHeight,
+            ),
+          )
+        else
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFECE4),
+                  border: Border.all(color: ticket.colors.ink, width: 1.5),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
                       Text(
                         group,
                         style: ticket.style(19, weight: 700),
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
+                      KitQrCode._(invite: invite, group: group),
+                      const SizedBox(height: 8),
+                      Text(strings.groupInvitation, style: ticket.caption),
                     ],
-                    KitQrCode._(invite: invite, group: group),
-                    const SizedBox(height: 8),
-                    Text(strings.groupInvitation, style: ticket.caption),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        if (invite.link.scheme == 'http')
-          Text(
-            strings.localLinkWarning,
-            style: type.caption,
-            textAlign: TextAlign.center,
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? 16 : 0,
+            12,
+            compact ? 16 : 0,
+            0,
           ),
-        KitTextControl(
-          strings.copyLink,
-          onTap: () => onCopyLink(invite.link),
-          primary: !compact,
-          secondary: compact,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?beforeActions,
+              if (invite.link.scheme == 'http')
+                Text(
+                  strings.localLinkWarning,
+                  style: type.caption,
+                  textAlign: TextAlign.center,
+                ),
+              KitTextControl(
+                strings.copyLink,
+                onTap: () => onCopyLink(invite.link),
+                primary: !compact,
+                secondary: compact,
+              ),
+              if (!containsInvite) ...[
+                const SizedBox(height: 16),
+                _InviteSummary(summary: summary, onShare: onShareSummary),
+              ],
+            ],
+          ),
         ),
-        if (!containsInvite) ...[
-          const SizedBox(height: 16),
-          _InviteSummary(summary: summary, onShare: onShareSummary),
-        ],
       ],
     );
   }
@@ -175,9 +201,16 @@ class _InviteSummaryState extends State<_InviteSummary> {
 
 /// A QR code only constructible from inside [KitInvitePass].
 class KitQrCode extends StatefulWidget {
-  const KitQrCode._({required this.invite, required this.group});
+  const KitQrCode._({
+    required this.invite,
+    required this.group,
+    this.stretch = false,
+    this.maxHeight,
+  });
   final KitGroupInvite invite;
   final String group;
+  final bool stretch;
+  final double? maxHeight;
 
   @override
   State<KitQrCode> createState() => _KitQrCodeState();
@@ -218,16 +251,57 @@ class _KitQrCodeState extends State<KitQrCode> {
         style: const KitTypography(KitColors(KitBrightness.paper)).caption,
       );
     }
-    final scale = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
+    final media = MediaQuery.maybeOf(context);
+    final scale = media?.devicePixelRatio ?? 1;
+    if (widget.stretch) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final viewport = media?.size ?? Size(constraints.maxWidth, 640);
+          final width = constraints.hasBoundedWidth
+              ? constraints.maxWidth
+              : viewport.width;
+          final height = math.min(
+            width,
+            widget.maxHeight ?? viewport.shortestSide,
+          );
+          if ((height * scale).floor() < image.moduleCount + 8) {
+            return Text(strings.qrUnavailable);
+          }
+          final phonePortrait =
+              viewport.width < 600 && viewport.height >= viewport.width;
+          return _paintQr(
+            strings,
+            image,
+            scale,
+            width: phonePortrait ? width : height,
+            height: height,
+          );
+        },
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 248),
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: _paintQr(strings, image, scale),
+      ),
+    );
+  }
+
+  Widget _paintQr(
+    KitStrings strings,
+    QrImage image,
+    double scale, {
+    double? width,
+    double? height,
+  }) {
     return Semantics(
       image: true,
       label: strings.qrSemanticLabel(widget.group),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 248),
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: CustomPaint(painter: _InviteQrPainter(image, scale)),
-        ),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: CustomPaint(painter: _InviteQrPainter(image, scale)),
       ),
     );
   }
@@ -243,11 +317,11 @@ class _InviteQrPainter extends CustomPainter {
     final countWithQuietZone = image.moduleCount + 8;
     final available = math.min(size.width, size.height);
     final integerPixels = (available * scale / countWithQuietZone).floor();
-    final pitch = integerPixels > 0
-        ? integerPixels / scale
-        : available / countWithQuietZone;
+    if (integerPixels < 1) return;
+    final pitch = integerPixels / scale;
     final side = pitch * countWithQuietZone;
-    final origin = ((available - side) * scale / 2).floor() / scale + 4 * pitch;
+    double origin(double extent) =>
+        ((extent - side) * scale / 2).floor() / scale + 4 * pitch;
     final paint = Paint()
       ..isAntiAlias = false
       ..color = const Color(0xFFEFECE4);
@@ -258,8 +332,8 @@ class _InviteQrPainter extends CustomPainter {
         if (image.isDark(row, col)) {
           canvas.drawRect(
             Rect.fromLTWH(
-              origin + col * pitch,
-              origin + row * pitch,
+              origin(size.width) + col * pitch,
+              origin(size.height) + row * pitch,
               pitch,
               pitch,
             ),

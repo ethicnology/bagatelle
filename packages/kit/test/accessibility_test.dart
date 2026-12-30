@@ -314,6 +314,58 @@ void main() {
     },
   );
 
+  for (final width in [320.0, 360.0, 390.0, 412.0]) {
+    testWidgets('compact invitation QR uses all $width logical pixels', (
+      tester,
+    ) async {
+      await pumpKit(
+        tester,
+        ListView(
+          children: [
+            KitInvitePass(
+              group: 'QR fixture',
+              invite: KitGroupInvite(
+                Uri.parse('bagatelle://invite#bagatelle=v1.example'),
+              ),
+              onCopyLink: (_) {},
+              summary: '',
+              compact: true,
+            ),
+          ],
+        ),
+        size: Size(width, 640),
+      );
+      final qr = find.byType(KitQrCode);
+      expect(tester.getTopLeft(qr).dx, 0);
+      expect(tester.getSize(qr), Size.square(width));
+    });
+  }
+
+  testWidgets('landscape invitation QR fits in the available height', (
+    tester,
+  ) async {
+    await pumpKit(
+      tester,
+      ListView(
+        children: [
+          KitInvitePass(
+            group: 'QR fixture',
+            invite: KitGroupInvite(
+              Uri.parse('bagatelle://invite#bagatelle=v1.example'),
+            ),
+            onCopyLink: (_) {},
+            summary: '',
+            compact: true,
+            qrMaxHeight: 210,
+          ),
+        ],
+      ),
+      size: const Size(844, 390),
+    );
+    expect(tester.getSize(find.byType(KitQrCode)), const Size(210, 210));
+    expect(tester.getTopLeft(find.byType(KitQrCode)).dx, 317);
+  });
+
   testWidgets(
     'Settlement evidence on-chain sharing defaults off and makes no QR',
     (tester) async {
