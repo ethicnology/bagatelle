@@ -935,7 +935,10 @@ final class GroupWorkspace {
   Future<({MemberId member, String? name, bool unconfirmed})?> _pendingSlot(
     GroupId group,
   ) async {
-    if (await currentMember(group) != null) return null;
+    if (await currentMember(group) != null &&
+        await boundMember(group, await project(group)) != null) {
+      return null;
+    }
     try {
       final current = await _read(group, 'pendingSlot');
       if (current != null) {
