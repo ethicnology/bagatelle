@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -156,6 +157,7 @@ final class LedgerRepository implements GroupLedgerStore {
   final LedgerDatabase database;
   _LedgerSql get _sql => database._sql;
   final _verified = <OpId, SignedLedgerOp>{};
+  final _reads = <(GroupId, int, int?), Future<List<StoredLedgerOp>>>{};
 
   @override
   String get instanceUuid => database.ledgerInstanceUuid;
@@ -256,7 +258,7 @@ final class LedgerRepository implements GroupLedgerStore {
         }
       }
       for (final group in byGroup.entries) {
-        final existing = await readOps(group.key);
+        final existing = await _readOps(group.key, 0, null);
         _validateAppend(validate, existing.map((stored) => stored.op));
         final known = {for (final stored in existing) stored.op.opId: stored};
         final arriving = <OpId, SignedLedgerOp>{};
@@ -316,6 +318,9 @@ final class LedgerRepository implements GroupLedgerStore {
       }
       if (localGroup != null) await saveLocalGroup(localGroup);
     });
+    // Reads spanning this commit may finish with the old snapshot. Do not
+    // share them with a caller that starts after a completed write.
+    _reads.removeWhere((range, _) => byGroup.containsKey(range.$1));
     _verified.addAll(inserted);
   }
 
@@ -330,6 +335,32 @@ final class LedgerRepository implements GroupLedgerStore {
     if (afterLocalSeq < 0 || (limit != null && limit < 1)) {
       throw ArgumentError('Invalid ledger journal range');
     }
+    final range = (groupId, afterLocalSeq, limit);
+    final pending = _reads[range];
+    if (pending != null) return pending;
+    final result = _readOps(groupId, afterLocalSeq, limit);
+    _reads[range] = result;
+    unawaited(
+      result.then<void>(
+        (_) => _finishRead(range, result),
+        onError: (Object _, StackTrace _) => _finishRead(range, result),
+      ),
+    );
+    return result;
+  }
+
+  void _finishRead(
+    (GroupId, int, int?) range,
+    Future<List<StoredLedgerOp>> result,
+  ) {
+    if (identical(_reads[range], result)) _reads.remove(range);
+  }
+
+  Future<List<StoredLedgerOp>> _readOps(
+    GroupId groupId,
+    int afterLocalSeq,
+    int? limit,
+  ) async {
     final rows = await _sql
         .customSelect(
           'SELECT * FROM ops WHERE group_id = ? AND local_seq > ? '
