@@ -4,24 +4,12 @@ const _maxRows = 10000;
 const _maxMembers = 64;
 const _textLimit = 256;
 const _idLimit = 128;
-const _transactionFormatsConfirmed = false;
 
 /// Parses an unwrapped registry document with no network or persistence.
 /// Native platforms parse on a cancellable worker isolate.
 Future<TricountPreview> parseTricountRegistry(
   List<int> bytes, {
   TricountCancellation? cancellation,
-}) => parseTricountRegistryWithPolicy(
-  bytes,
-  cancellation: cancellation,
-  transactionFormatsConfirmed: _transactionFormatsConfirmed,
-);
-
-// Internal test seam: production must keep the gate until a real fixture.
-Future<TricountPreview> parseTricountRegistryWithPolicy(
-  List<int> bytes, {
-  TricountCancellation? cancellation,
-  required bool transactionFormatsConfirmed,
 }) async {
   if (bytes.length > _registryBytes) {
     throw const TricountException(TricountFailure.tooLarge);
@@ -32,7 +20,6 @@ Future<TricountPreview> parseTricountRegistryWithPolicy(
       () => runWorker(_parse, (
         bytes,
         false,
-        transactionFormatsConfirmed,
         const <String>[],
       ), operation.abort.future),
     );
@@ -51,15 +38,14 @@ Future<TricountPreview> parseTricountRegistryWithPolicy(
 Never _badRegistry() =>
     throw const TricountException(TricountFailure.unreadableFormat);
 
-TricountPreview _parse((List<int>, bool, bool, List<String>) input) {
+TricountPreview _parse((List<int>, bool, List<String>) input) {
   try {
-    final (bytes, wrapped, confirmed, capabilities) = input;
+    final (bytes, wrapped, capabilities) = input;
     final document = decodeTricountObject(bytes);
-    if (!wrapped) return _registry(document, confirmed, const []);
+    if (!wrapped) return _registry(document, const []);
     return switch (document['Response']) {
       [{'Registry': final JsonMap registry}] => _registry(
         registry,
-        confirmed,
         capabilities,
       ),
       _ => _badRegistry(),
@@ -76,11 +62,7 @@ final _fiatCodes = {
     if (currency != Currency.sats) currency.code: currency,
 };
 
-TricountPreview _registry(
-  JsonMap document,
-  bool confirmed,
-  List<String> capabilities,
-) {
+TricountPreview _registry(JsonMap document, List<String> capabilities) {
   final code = _text(document['currency'], limit: 16);
   final (title, titleAdjusted) = _displayText(
     document['title'],
@@ -167,11 +149,6 @@ TricountPreview _registry(
         throw TricountSkipReason.duplicateIdentity;
       }
       if (raw['status'] != 'ACTIVE') throw TricountSkipReason.inactive;
-      if (!confirmed &&
-          (raw['type_transaction'] == 'BALANCE' ||
-              raw['type_transaction'] == 'INCOME')) {
-        throw TricountSkipReason.unconfirmedFormat;
-      }
       if (date == null) throw TricountSkipReason.invalidDate;
       final row = _row(
         raw,
@@ -229,8 +206,14 @@ TricountRow _row(
       _text(row['category'], limit: 64) == null) {
     throw TricountSkipReason.invalidText;
   }
+  final source = row['type_transaction'];
   final signed = _amount(row['amount'], currency);
-  _localEquals(row['amount_local'], signed, currency);
+  final localCurrency = _amountCurrency(row['amount_local']);
+  if (localCurrency == null ||
+      (localCurrency != currency && source != 'NORMAL')) {
+    throw TricountSkipReason.foreignConversion;
+  }
+  _validateLocal(row['amount_local'], signed, currency, localCurrency);
   final payer = _memberId(row['membership_owned'], members);
   if (payer == null) throw TricountSkipReason.unknownPayer;
   final raw = row['allocations'];
@@ -238,6 +221,7 @@ TricountRow _row(
     throw TricountSkipReason.invalidAllocation;
   }
   final signedShares = <String, BigInt>{};
+  var allRatios = true;
   for (final allocation in raw) {
     if (allocation is! JsonMap) throw TricountSkipReason.invalidAllocation;
     final member = _memberId(allocation['membership'], members);
@@ -252,14 +236,16 @@ TricountRow _row(
       throw TricountSkipReason.invalidAllocation;
     }
     final amount = _amount(allocation['amount'], currency);
-    _localEquals(allocation['amount_local'], amount, currency);
+    _validateLocal(allocation['amount_local'], amount, currency, localCurrency);
     signedShares[member] = amount;
+    allRatios = allRatios && type == 'RATIO';
   }
   final kind = _transaction(
-    row['type_transaction'],
+    source,
     signed,
     payer,
     signedShares,
+    allRatios: allRatios,
   );
   return TricountRow._(
     id: id,
@@ -277,14 +263,15 @@ TricountRow _row(
   );
 }
 
-/// BALANCE and INCOME shapes are assumptions pending a real fixture.
-/// Never infer their direction, recipients or amount from another field.
+/// Adopt only the captured settlement and shared-income shapes. Never infer
+/// their direction, recipients or amount from labels or exchange rates.
 TricountRowKind _transaction(
   Object? source,
   BigInt signed,
   String payer,
-  Map<String, BigInt> shares,
-) {
+  Map<String, BigInt> shares, {
+  required bool allRatios,
+}) {
   final kind = switch (source) {
     'NORMAL' => TricountRowKind.expense,
     'BALANCE' => TricountRowKind.transfer,
@@ -296,15 +283,26 @@ TricountRowKind _transaction(
     throw TricountSkipReason.invalidAmount;
   }
   if (shares.values.any(
-        (value) => income ? value.isNegative : value > BigInt.zero,
-      ) ||
-      (kind == TricountRowKind.transfer &&
-          (shares.length != 1 || shares.containsKey(payer)))) {
+    (value) => income ? value.isNegative : value > BigInt.zero,
+  )) {
     throw TricountSkipReason.invalidAllocation;
   }
   if (shares.values.fold(BigInt.zero, (sum, amount) => sum + amount) !=
       signed) {
     throw TricountSkipReason.unbalancedAllocations;
+  }
+  if (kind == TricountRowKind.transfer) {
+    if (shares.length != 2 || shares[payer] != BigInt.zero) {
+      throw TricountSkipReason.unconfirmedFormat;
+    }
+    shares.remove(payer);
+  }
+  if (income &&
+      (!allRatios ||
+          shares.length < 2 ||
+          !shares.containsKey(payer) ||
+          shares.values.any((value) => value == BigInt.zero))) {
+    throw TricountSkipReason.unconfirmedFormat;
   }
   return kind;
 }
@@ -336,11 +334,19 @@ BigInt _amount(Object? raw, Currency currency) {
   throw TricountSkipReason.invalidAmount;
 }
 
-void _localEquals(Object? raw, BigInt signed, Currency currency) {
+void _validateLocal(
+  Object? raw,
+  BigInt signed,
+  Currency groupCurrency,
+  Currency localCurrency,
+) {
   try {
-    if (_amount(raw, currency) == signed) return;
+    final local = _amount(raw, localCurrency);
+    // For FX, use the exact CAD/EUR/etc. aggregate and allocations from the
+    // provider. The source-currency allocations may round independently.
+    if (localCurrency != groupCurrency || local == signed) return;
   } on TricountSkipReason {
-    // The port does not guess how to reconcile a second amount or currency.
+    // Keep malformed local values distinct from invalid ledger amounts.
   }
   throw TricountSkipReason.foreignConversion;
 }

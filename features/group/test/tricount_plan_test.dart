@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:group/src/tricount_import.dart';
 import 'package:ledger/ledger.dart';
 import 'package:primitives/primitives.dart';
 import 'package:sync/sync.dart';
+import 'package:tricount/tricount.dart';
 
 import 'tricount_fixture.dart';
 
@@ -15,6 +17,45 @@ final _relays = [
 final _now = CoarseHlc.utcMinute(DateTime.utc(2026, 12, 29));
 
 void main() {
+  test('projects the captured refunds and advances into exact CAD totals', () async {
+    final envelope = jsonDecode(
+      await File(
+        '../../packages/tricount/test/fixtures/moula-research-anonymized.json',
+      ).readAsString(),
+    ) as Map<String, dynamic>;
+    final preview = await parseTricountRegistry(
+      utf8.encode(jsonEncode(envelope['Response'][0]['Registry'])),
+    );
+    final plan = TricountCreationPlan.fromPreview(preview, '1');
+    final batch = await buildTricountBatch(plan, _now, _base, _relays);
+    addTearDown(batch.clear);
+    final projection = GroupProjector.project(
+      batch.entries.map((entry) => entry.op),
+    );
+    final cad = Pocket.fiat(Currency.cad);
+    expect(projection.expenses, hasLength(7));
+    expect(
+      projection.expenses.where((e) => e.expense.kind == ExpenseKind.advance),
+      hasLength(2),
+    );
+    expect(
+      projection.expenses.where((e) => e.expense.kind == ExpenseKind.refund),
+      hasLength(1),
+    );
+    expect(projection.netBalancesByPocket[cad], {
+      MemberId('m0'): BigInt.from(6867),
+      MemberId('m1'): BigInt.from(-5183),
+      MemberId('m2'): BigInt.from(-1684),
+    });
+    expect(
+      projection.stayShareByPocket[cad]!.values.fold(
+        BigInt.zero,
+        (a, b) => a + b,
+      ),
+      BigInt.from(15051),
+    );
+  });
+
   test('manifest preflight uses the exact publication order', () async {
     final plan = TricountCreationPlan.fromPreview(await tricountFixture(), '0');
     final batch = await buildTricountBatch(plan, _now, _base, _relays);

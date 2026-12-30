@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:primitives/primitives.dart';
 import 'package:test/test.dart';
-import 'package:tricount/src/api.dart' show parseTricountRegistryWithPolicy;
 import 'package:tricount/src/decimal.dart';
 import 'package:tricount/tricount.dart';
 
@@ -13,12 +13,143 @@ Future<TricountPreview> preview(
   List<Object?> rows, {
   String currency = 'CAD',
   List<Object?>? members,
-}) => parseTricountRegistryWithPolicy(
+}) => parseTricountRegistry(
   bytes(registry(rows: rows, currency: currency, members: members)),
-  transactionFormatsConfirmed: true,
 );
 
 void main() {
+  test('preview matches the two observed Tricount ledgers', () async {
+    Future<TricountPreview> load(String name) async {
+      final envelope = jsonDecode(
+        await File('test/fixtures/$name-anonymized.json').readAsString(),
+      ) as Map<String, dynamic>;
+      final registry = envelope['Response'][0]['Registry'];
+      return parseTricountRegistry(bytes(registry));
+    }
+
+    Map<String, int> integers(Map<String, BigInt> values) =>
+        values.map((key, value) => MapEntry(key, value.toInt()));
+    final first = await load('moula-research');
+    expect(first.skipped, isEmpty);
+    expect(integers(first.balances), {'1': 6867, '2': -5183, '3': -1684});
+    expect(
+      [
+        for (final row in first.rows)
+          [
+            row.title,
+            row.kind.name,
+            row.payerId,
+            row.amount.toInt(),
+            integers(row.shares),
+          ],
+      ],
+      [
+        [
+          'Transfer outward',
+          'transfer',
+          '1',
+          500,
+          {'2': 500},
+        ],
+        [
+          'Unequal odd cent',
+          'expense',
+          '1',
+          5551,
+          {'1': 1851, '2': 1850, '3': 1850},
+        ],
+        [
+          'Equal odd cent',
+          'expense',
+          '1',
+          1000,
+          {'1': 333, '2': 333, '3': 334},
+        ],
+        [
+          'Foreign expense',
+          'expense',
+          '1',
+          1500,
+          {'1': 500, '2': 500, '3': 500},
+        ],
+        [
+          'Transfer inward',
+          'transfer',
+          '2',
+          1000,
+          {'1': 1000},
+        ],
+        [
+          'Shared receipt',
+          'income',
+          '1',
+          3000,
+          {'1': 1000, '2': 1000, '3': 1000},
+        ],
+        [
+          'Unequal dinner',
+          'expense',
+          '1',
+          10000,
+          {'1': 6000, '2': 4000},
+        ],
+      ],
+    );
+    expect(first.rows.every((row) => row.date.isDayOnly), isTrue);
+    expect(first.rows.last.category, TricountCategory.food);
+
+    final second = await load('city-trip');
+    expect(second.skipped, isEmpty);
+    expect(integers(second.balances), {
+      '1': 1450,
+      '2': 0,
+      '3': 2475,
+      '4': -3925,
+    });
+    expect(
+      [
+        for (final row in second.rows)
+          [
+            row.title,
+            row.kind.name,
+            row.payerId,
+            row.amount.toInt(),
+            integers(row.shares),
+          ],
+      ],
+      [
+        [
+          'Transfer inward',
+          'transfer',
+          '2',
+          3125,
+          {'1': 3125},
+        ],
+        [
+          'Car expense',
+          'expense',
+          '3',
+          6400,
+          {'1': 1600, '2': 1600, '3': 1600, '4': 1600},
+        ],
+        [
+          'Picnic expense',
+          'expense',
+          '2',
+          1300,
+          {'1': 325, '2': 325, '3': 325, '4': 325},
+        ],
+        [
+          'Hotel expense',
+          'expense',
+          '1',
+          8500,
+          {'1': 2000, '2': 2500, '3': 2000, '4': 2000},
+        ],
+      ],
+    );
+  });
+
   test(
     'production marks unconfirmed transactions and inactive rows separately',
     () async {
@@ -28,7 +159,7 @@ void main() {
             rows: [
               entry(),
               entry(id: 21, transaction: 'BALANCE'),
-              entry(id: 22, transaction: 'INCOME'),
+              entry(id: 22, transaction: 'INCOME', amount: '10.00'),
               entry(id: 23, transaction: 'BALANCE', status: 'UNKNOWN'),
             ],
           ),
@@ -61,14 +192,17 @@ void main() {
             payer: 11,
             transaction: 'BALANCE',
             amount: '-3.00',
-            allocations: [allocation(10, '-3.00')],
+            allocations: [allocation(10, '-3.00'), allocation(11, '0.00')],
           ),
           entry(
             id: 22,
             transaction: 'INCOME',
             amount: '5.00',
             category: 'UNKNOWN',
-            allocations: [allocation(10, '2.00'), allocation(11, '3.00')],
+            allocations: [
+              allocation(10, '2.00', type: 'RATIO'),
+              allocation(11, '3.00', type: 'RATIO'),
+            ],
           ),
         ],
         members: [
@@ -194,8 +328,8 @@ void main() {
         TricountSkipReason.unsupportedCurrency,
         TricountSkipReason.unsupportedTransaction,
         TricountSkipReason.inactive,
-        TricountSkipReason.invalidAllocation,
-        TricountSkipReason.invalidAllocation,
+        TricountSkipReason.unconfirmedFormat,
+        TricountSkipReason.unconfirmedFormat,
         TricountSkipReason.invalidAmount,
         TricountSkipReason.invalidAllocation,
         TricountSkipReason.invalidAllocation,

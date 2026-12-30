@@ -137,7 +137,6 @@ final class TricountClient {
     return runWorker(_parse, (
       registry,
       true,
-      _transactionFormatsConfirmed,
       [link._token, authentication],
     ), operation.abort.future);
   }
