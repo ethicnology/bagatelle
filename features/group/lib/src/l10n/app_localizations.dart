@@ -2631,6 +2631,12 @@ abstract class BagatelleLocalizations {
   /// **'Only one person should import the Tricount, then invite the others.'**
   String get tricountOnePerson;
 
+  /// No description provided for @tricountRepaymentsIncluded.
+  ///
+  /// In en, this message translates to:
+  /// **'Repayments already made are taken into account.'**
+  String get tricountRepaymentsIncluded;
+
   /// No description provided for @tricountIncomplete.
   ///
   /// In en, this message translates to:
@@ -2640,7 +2646,7 @@ abstract class BagatelleLocalizations {
   /// No description provided for @tricountUnconfirmed.
   ///
   /// In en, this message translates to:
-  /// **'Reimbursement or income: not supported yet.'**
+  /// **'Unsupported reimbursement or income format.'**
   String get tricountUnconfirmed;
 
   /// No description provided for @tricountInactive.

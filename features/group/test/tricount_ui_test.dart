@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' show PictureRecorder;
 
 import 'package:decimal/decimal.dart';
@@ -247,6 +248,37 @@ void main() {
       }
     },
   );
+
+  testWidgets('preview confirms that captured repayments are included', (
+    tester,
+  ) async {
+    final preview = (await tester.runAsync(() async {
+      final data = jsonDecode(
+        await File(
+          '../../packages/tricount/test/fixtures/city-trip-anonymized.json',
+        ).readAsString(),
+      ) as Map<String, dynamic>;
+      return parseTricountRegistry(
+        utf8.encode(jsonEncode(data['Response'][0]['Registry'])),
+      );
+    }))!;
+    final test = await _mount(
+      tester,
+      language: 'fr',
+      fetch: (_, _) async => preview,
+    );
+    try {
+      await _tap(tester, test.t.tricountImport);
+      await _enter(tester);
+      await _tap(tester, test.t.tricountRead);
+      expect(
+        find.text('Les remboursements déjà faits sont pris en compte.'),
+        findsOneWidget,
+      );
+    } finally {
+      await _close(tester, test);
+    }
+  });
 
   testWidgets('version refusal is not a bad link and is not retried', (
     tester,

@@ -1487,6 +1487,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
       'Пусть один участник импортирует Tricount, а затем пригласит остальных.';
 
   @override
+  String get tricountRepaymentsIncluded =>
+      'Уже сделанные переводы в счёт долга учитываются.';
+
+  @override
   String tricountIncomplete(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1501,7 +1505,7 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
 
   @override
   String get tricountUnconfirmed =>
-      'Возмещение или доход: пока не поддерживается.';
+      'Формат перевода в счёт долга или дохода не поддерживается.';
 
   @override
   String get tricountInactive => 'Неактивная строка не импортирована.';

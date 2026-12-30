@@ -1487,6 +1487,10 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
       'Une seule personne importe le Tricount, puis invite les autres.';
 
   @override
+  String get tricountRepaymentsIncluded =>
+      'Les remboursements déjà faits sont pris en compte.';
+
+  @override
   String tricountIncomplete(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1499,7 +1503,7 @@ class BagatelleLocalizationsFr extends BagatelleLocalizations {
 
   @override
   String get tricountUnconfirmed =>
-      'Remboursement ou revenu : pas encore pris en charge.';
+      'Format de remboursement ou de revenu non pris en charge.';
 
   @override
   String get tricountInactive => 'Ligne non active, non importée.';

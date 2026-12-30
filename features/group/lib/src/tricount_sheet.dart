@@ -267,6 +267,8 @@ final class _TricountSheetState extends State<_TricountSheet> {
         ),
         const SizedBox(height: 16),
         Text(t.tricountOnePerson),
+        if (data.rows.any((row) => row.kind == TricountRowKind.transfer))
+          Text(t.tricountRepaymentsIncluded),
         if (data.members.length > 16) ...[
           const SizedBox(height: 16),
           _TricountNotice(t.tricountLimits),

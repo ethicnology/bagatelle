@@ -1461,6 +1461,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
       'Մեկ հոգի պետք է ներմուծի Tricount-ը, ապա հրավիրի մյուսներին։';
 
   @override
+  String get tricountRepaymentsIncluded =>
+      'Արդեն կատարված մարումները հաշվի են առնվում։';
+
+  @override
   String tricountIncomplete(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1472,8 +1476,7 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   }
 
   @override
-  String get tricountUnconfirmed =>
-      'Փոխհատուցումը կամ եկամուտը դեռ չի աջակցվում։';
+  String get tricountUnconfirmed => 'Մարման կամ եկամտի ձևաչափը չի աջակցվում։';
 
   @override
   String get tricountInactive => 'Ոչ ակտիվ տողը չի ներմուծվել։';
