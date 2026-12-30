@@ -647,6 +647,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get currentRateUnavailable => 'Ընթացիկ փոխարժեքը հասանելի չէ։';
 
   @override
+  String get repaymentConversionOutOfRange =>
+      'Սատոշիով փոխարկված գումարը գերազանցում է սահմանաչափը։';
+
+  @override
   String get paymentHashUnverified => 'Վճարման հեշ. չստուգված հղում։';
 
   @override

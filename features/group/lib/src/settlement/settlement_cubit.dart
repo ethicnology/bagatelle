@@ -512,10 +512,14 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         }
         rate = fresh.rate;
         final decimals = transfer.pocket.decimals;
-        final updated = rate.fiatMinorToSatsExact(
-          amount,
-          fiatDecimals: decimals,
-        );
+        final BigInt updated;
+        try {
+          updated = rate.fiatMinorToSatsExact(amount, fiatDecimals: decimals);
+        } on RangeError {
+          if (!_setLiveQuote(fresh)) _dropUnavailableQuote();
+          _update(busy: false, status: _l10n.repaymentConversionOutOfRange);
+          return false;
+        }
         final old = quote!.fiatMinorToSatsExact(amount, fiatDecimals: decimals);
         if (updated != old) {
           // The next explicit action approves the newly displayed amount.

@@ -1233,6 +1233,12 @@ abstract class BagatelleLocalizations {
   /// **'Current rate unavailable.'**
   String get currentRateUnavailable;
 
+  /// The fiat repayment is valid, but its conversion does not fit the supported sats amount.
+  ///
+  /// In en, this message translates to:
+  /// **'The converted amount exceeds the sats limit.'**
+  String get repaymentConversionOutOfRange;
+
   /// User-facing message: paymentHashUnverified.
   ///
   /// In en, this message translates to:

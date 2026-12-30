@@ -1213,13 +1213,17 @@ class _SettlementFormState extends State<_SettlementForm> {
           ? kitAmount(amount - suggested, pocket)
           : null;
       final quote = widget.cubit.quoteFor(pocket, amount);
-      final sats = amount == null || quote == null
-          ? null
-          : widget.cubit.lockedSats(pocket, amount) ??
-                quote.fiatMinorToSatsExact(
-                  amount,
-                  fiatDecimals: pocket.decimals,
-                );
+      BigInt? sats;
+      String? rangeError;
+      if (amount != null && quote != null) {
+        try {
+          sats =
+              widget.cubit.lockedSats(pocket, amount) ??
+              quote.fiatMinorToSatsExact(amount, fiatDecimals: pocket.decimals);
+        } on RangeError {
+          rangeError = t.repaymentConversionOutOfRange;
+        }
+      }
       final media = MediaQuery.of(context);
       final large =
           media.textScaler.scale(15) > 20 ||
@@ -1424,7 +1428,9 @@ class _SettlementFormState extends State<_SettlementForm> {
                   quote == null &&
                   !state.rateLoading
               ? t.currentRateUnavailable
-              : state.unavailable || state.needsDebtConsent
+              : rangeError != null ||
+                    state.unavailable ||
+                    state.needsDebtConsent
               ? null
               : state.changedSats != null
               ? state.status
@@ -1446,13 +1452,14 @@ class _SettlementFormState extends State<_SettlementForm> {
               (!isOverpayment || state.overpaymentConfirmed) &&
               (!state.bitcoin || (sats != null && sats > BigInt.zero)),
           recordError:
-              state.unavailable || state.needsDebtConsent && !isOverpayment
-              ? t.settlementChangedError
-              : amount == null
-              ? t.invalidAmount
-              : isOverpayment && !state.overpaymentConfirmed
-              ? t.repaymentConfirmExcessFirst
-              : proofChoiceError ?? t.waitForValidRate,
+              rangeError ??
+              (state.unavailable || state.needsDebtConsent && !isOverpayment
+                  ? t.settlementChangedError
+                  : amount == null
+                  ? t.invalidAmount
+                  : isOverpayment && !state.overpaymentConfirmed
+                  ? t.repaymentConfirmExcessFirst
+                  : proofChoiceError ?? t.waitForValidRate),
         ),
       );
     },

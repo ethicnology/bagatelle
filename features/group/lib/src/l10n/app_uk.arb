@@ -187,6 +187,7 @@
   "confirmOverpayment": "Підтвердь переплату перед збереженням.",
   "waitForValidRate": "Дочекайся актуального курсу.",
   "currentRateUnavailable": "Поточний курс недоступний.",
+  "repaymentConversionOutOfRange": "Сума після перерахунку в сатоші перевищує ліміт.",
   "paymentHashUnverified": "Хеш платежу: посилання не перевірено.",
   "invalidLightningProof": "Недійсний доказ Lightning.",
   "onlySettlementParties": "Лише дві сторони можуть записати цей розрахунок.",

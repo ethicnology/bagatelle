@@ -741,6 +741,10 @@
   "@currentRateUnavailable": {
     "description": "User-facing message: currentRateUnavailable."
   },
+  "repaymentConversionOutOfRange": "The converted amount exceeds the sats limit.",
+  "@repaymentConversionOutOfRange": {
+    "description": "The fiat repayment is valid, but its conversion does not fit the supported sats amount."
+  },
   "paymentHashUnverified": "Payment hash: unverified reference.",
   "@paymentHashUnverified": {
     "description": "User-facing message: paymentHashUnverified."

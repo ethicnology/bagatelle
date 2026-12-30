@@ -654,6 +654,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get currentRateUnavailable => 'Tipo de cambio actual no disponible.';
 
   @override
+  String get repaymentConversionOutOfRange =>
+      'El importe convertido a sats supera el límite.';
+
+  @override
   String get paymentHashUnverified => 'Hash de pago: referencia no verificada.';
 
   @override
