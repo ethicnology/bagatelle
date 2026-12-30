@@ -103,7 +103,10 @@ void main() {
         expect(get.bodyBytes, isEmpty);
         expect(post.followRedirects || get.followRedirects, isFalse);
         expect(post.persistentConnection || get.persistentConnection, isFalse);
-        expect(post.headers['User-Agent'], 'Bagatelle-Tricount-Import/1');
+        expect(
+          post.headers['User-Agent'],
+          'com.bunq.tricount.android:RELEASE:14.10.1:500004160:ANDROID:13:C',
+        );
         expect(get.headers['User-Agent'], post.headers['User-Agent']);
         expect(post.headers, isNot(contains('X-Bunq-Client-Authentication')));
         expect(
@@ -116,7 +119,7 @@ void main() {
         );
         final payload = jsonDecode(post.body) as Map<String, Object?>;
         expect(payload['app_installation_uuid'], post.headers['app-id']);
-        expect(payload['device_description'], 'Bagatelle');
+        expect(payload['device_description'], 'Android');
         expect(
           payload.keys,
           unorderedEquals([
@@ -149,6 +152,66 @@ void main() {
     },
     testOn: 'vm',
   );
+
+  for (final registryPhase in [false, true]) {
+    test('recognizes an app-version refusal during '
+        '${registryPhase ? 'registry fetch' : 'session setup'}', () async {
+      final transport = FakeHttp((request) {
+        if (registryPhase && request.method == 'POST') {
+          return response(session());
+        }
+        return registryPhase
+            ? response({
+                'Error': [
+                  {'error_description': 'Please update your app'},
+                ],
+              }, status: 422)
+            : http.StreamedResponse(
+                Stream.value(utf8.encode('Please update your app')),
+                422,
+                reasonPhrase: unsafeText,
+              );
+      });
+      final client = TricountClient(httpClient: transport);
+      addTearDown(client.close);
+      await expectLater(
+        client.fetch(shareLink),
+        throwsA(
+          isA<TricountException>()
+              .having(
+                (error) => error.failure.name,
+                'failure',
+                'appVersionRefused',
+              )
+              .having(
+                (error) => error.toString(),
+                'diagnostic',
+                'TricountException(appVersionRefused)',
+              ),
+        ),
+      );
+      expect(transport.requests, hasLength(registryPhase ? 2 : 1));
+    });
+  }
+
+  for (final (name, body) in [
+    ('unrelated', utf8.encode(unsafeText)),
+    ('invalid UTF-8', [255]),
+    ('oversized', utf8.encode('Please update your app${' ' * 4096}')),
+  ]) {
+    test('keeps a $name 422 as a generic refusal', () async {
+      final transport = FakeHttp(
+        (_) => http.StreamedResponse(Stream.value(body), 422),
+      );
+      final client = TricountClient(httpClient: transport);
+      addTearDown(client.close);
+      await expectLater(
+        client.fetch(shareLink),
+        throwsA(failure(TricountFailure.refused)),
+      );
+      expect(transport.requests, hasLength(1));
+    });
+  }
 
   for (final (status, reason) in [
     (301, TricountFailure.redirectRefused),

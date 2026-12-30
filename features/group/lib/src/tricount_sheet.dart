@@ -250,6 +250,7 @@ final class _TricountSheetState extends State<_TricountSheet> {
         _heading(context, switch (_fetchFailure) {
           TricountFailure.offline => t.tricountOffline,
           TricountFailure.timeout => t.tricountTimeout,
+          TricountFailure.appVersionRefused => t.tricountAppVersionRefused,
           TricountFailure.refused ||
           TricountFailure.redirectRefused ||
           TricountFailure.notFound => t.tricountRefused,

@@ -1458,6 +1458,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get tricountRefused => 'Ссылка отклонена или не найдена';
 
   @override
+  String get tricountAppVersionRefused =>
+      'Tricount больше не поддерживает эту версию импорта. Обнови Bagatelle.';
+
+  @override
   String get tricountCurrency => 'Валюта не поддерживается';
 
   @override

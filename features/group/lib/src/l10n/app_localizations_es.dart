@@ -1449,6 +1449,10 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get tricountRefused => 'Enlace rechazado o no encontrado';
 
   @override
+  String get tricountAppVersionRefused =>
+      'Tricount ya no acepta esta versión de la importación. Actualiza Bagatelle.';
+
+  @override
   String get tricountCurrency => 'Moneda no compatible';
 
   @override

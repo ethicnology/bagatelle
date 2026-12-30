@@ -1589,6 +1589,7 @@
   "tricountOffline": "No internet connection",
   "tricountTimeout": "Tricount is taking too long to respond",
   "tricountRefused": "Link refused or not found",
+  "tricountAppVersionRefused": "Tricount no longer accepts this version of the import. Update Bagatelle.",
   "tricountCurrency": "Unsupported currency",
   "tricountUnreadable": "Tricount format unreadable",
   "tricountChangeLink": "Change link",

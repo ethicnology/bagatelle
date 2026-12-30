@@ -248,6 +248,39 @@ void main() {
     },
   );
 
+  testWidgets('version refusal is not a bad link and is not retried', (
+    tester,
+  ) async {
+    var calls = 0;
+    final test = await _mount(
+      tester,
+      language: 'fr',
+      narrow: true,
+      fetch: (_, _) async {
+        calls++;
+        throw const TricountException(TricountFailure.appVersionRefused);
+      },
+    );
+    try {
+      await _tap(tester, test.t.tricountImport);
+      await _enter(tester);
+      await _tap(tester, test.t.tricountRead);
+      expect(
+        find.text(
+          "Tricount n'accepte plus cette version de l'import. Mets Bagatelle à jour.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(test.t.tricountRefused), findsNothing);
+      expect(find.text(test.t.tricountRetry), findsNothing);
+      expect(calls, 1);
+      expect(await test.workspace.listGroups(), isEmpty);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await _close(tester, test);
+    }
+  });
+
   for (final (reason, file) in [
     (TricountFailure.offline, 'offline'),
     (TricountFailure.timeout, 'timeout'),

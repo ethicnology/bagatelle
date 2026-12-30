@@ -1,9 +1,13 @@
 part of 'api.dart';
 
 const _apiHost = 'api.tricount.bunq.com';
-const _userAgent = 'Bagatelle-Tricount-Import/1';
+// Identify as the official Android client in every build. Keep its version
+// and build number together; Tricount can refuse outdated versions.
+const _userAgent =
+    'com.bunq.tricount.android:RELEASE:14.10.1:500004160:ANDROID:13:C';
 const _sessionBytes = 64 * 1024;
 const _registryBytes = 4 * 1024 * 1024;
+const _errorBytes = 4 * 1024;
 final _linkPattern = RegExp(
   r'^https://(?:www\.)?tricount\.com/([A-Za-z0-9_-]{8,128})/?$',
 );
@@ -111,7 +115,7 @@ final class TricountClient {
       body: jsonEncode({
         'app_installation_uuid': installation,
         'client_public_key': publicKey,
-        'device_description': 'Bagatelle',
+        'device_description': 'Android',
       }),
     );
     final (user, authentication) = _session(sessionBytes);
@@ -163,6 +167,9 @@ final class TricountClient {
       operation.check();
       final status = response.statusCode;
       if (status != 200) {
+        if (status == 422 && await _appVersionRefused(response, operation)) {
+          throw const TricountException(TricountFailure.appVersionRefused);
+        }
         throw TricountException(switch (status) {
           >= 300 && < 400 => TricountFailure.redirectRefused,
           404 => TricountFailure.notFound,
@@ -170,23 +177,7 @@ final class TricountClient {
           _ => TricountFailure.refused,
         });
       }
-      if ((response.contentLength ?? 0) > limit) {
-        throw const TricountException(TricountFailure.tooLarge);
-      }
-      final bytes = BytesBuilder(copy: true);
-      await for (final chunk in response.stream) {
-        operation.check();
-        if (chunk.length > limit - bytes.length) {
-          throw const TricountException(TricountFailure.tooLarge);
-        }
-        if (chunk is! Uint8List &&
-            chunk.any((byte) => byte < 0 || byte > 255)) {
-          throw const TricountException(TricountFailure.unreadableFormat);
-        }
-        bytes.add(chunk);
-      }
-      operation.check();
-      return bytes.takeBytes();
+      return await _readResponse(response, operation, limit);
     } on TricountException {
       rethrow;
     } on TimeoutException {
@@ -198,6 +189,61 @@ final class TricountClient {
       // redirect rejection or CORS). Never infer a redirect from its text.
       throw const TricountException(TricountFailure.offline);
     }
+  }
+}
+
+Future<Uint8List> _readResponse(
+  http.StreamedResponse response,
+  _Operation operation,
+  int limit,
+) async {
+  if ((response.contentLength ?? 0) > limit) {
+    throw const TricountException(TricountFailure.tooLarge);
+  }
+  final bytes = BytesBuilder(copy: true);
+  await for (final chunk in response.stream) {
+    operation.check();
+    if (chunk.length > limit - bytes.length) {
+      throw const TricountException(TricountFailure.tooLarge);
+    }
+    if (chunk is! Uint8List && chunk.any((byte) => byte < 0 || byte > 255)) {
+      throw const TricountException(TricountFailure.unreadableFormat);
+    }
+    bytes.add(chunk);
+  }
+  operation.check();
+  return bytes.takeBytes();
+}
+
+Future<bool> _appVersionRefused(
+  http.StreamedResponse response,
+  _Operation operation,
+) async {
+  bool matches(Object? value) => switch (value) {
+    final String message => switch (message.trim().toLowerCase()) {
+      'please update your app' || 'please update your app.' => true,
+      _ => false,
+    },
+    _ => false,
+  };
+
+  try {
+    final bytes = await _readResponse(response, operation, _errorBytes);
+    if (matches(utf8.decode(bytes))) return true;
+    final document = decodeTricountObject(bytes);
+    bool errorMatches(Object? error) =>
+        error is JsonMap &&
+        (matches(error['error_description']) || matches(error['message']));
+    return errorMatches(document) ||
+        switch (document['Error']) {
+          final List<Object?> errors => errors.any(errorMatches),
+          _ => false,
+        };
+  } on FormatException {
+    return false;
+  } on TricountException {
+    operation.check();
+    return false;
   }
 }
 

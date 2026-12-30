@@ -2577,6 +2577,12 @@ abstract class BagatelleLocalizations {
   /// **'Link refused or not found'**
   String get tricountRefused;
 
+  /// No description provided for @tricountAppVersionRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Tricount no longer accepts this version of the import. Update Bagatelle.'**
+  String get tricountAppVersionRefused;
+
   /// No description provided for @tricountCurrency.
   ///
   /// In en, this message translates to:

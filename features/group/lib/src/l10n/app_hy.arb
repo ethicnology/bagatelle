@@ -411,6 +411,7 @@
   "tricountOffline": "Ինտերնետ կապ չկա",
   "tricountTimeout": "Tricount-ի պատասխանը ուշանում է",
   "tricountRefused": "Հղումը մերժվել է կամ չի գտնվել",
+  "tricountAppVersionRefused": "Tricount-ն այլևս չի ընդունում ներմուծման այս տարբերակը։ Թարմացրու Bagatelle-ը։",
   "tricountCurrency": "Արժույթը չի աջակցվում",
   "tricountUnreadable": "Tricount-ի ձևաչափն անընթեռնելի է",
   "tricountChangeLink": "Փոխել հղումը",

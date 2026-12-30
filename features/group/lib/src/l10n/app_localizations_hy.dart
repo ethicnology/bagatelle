@@ -1432,6 +1432,10 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get tricountRefused => 'Հղումը մերժվել է կամ չի գտնվել';
 
   @override
+  String get tricountAppVersionRefused =>
+      'Tricount-ն այլևս չի ընդունում ներմուծման այս տարբերակը։ Թարմացրու Bagatelle-ը։';
+
+  @override
   String get tricountCurrency => 'Արժույթը չի աջակցվում';
 
   @override

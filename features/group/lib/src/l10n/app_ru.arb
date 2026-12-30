@@ -411,6 +411,7 @@
   "tricountOffline": "Нет подключения к интернету",
   "tricountTimeout": "Tricount слишком долго отвечает",
   "tricountRefused": "Ссылка отклонена или не найдена",
+  "tricountAppVersionRefused": "Tricount больше не поддерживает эту версию импорта. Обнови Bagatelle.",
   "tricountCurrency": "Валюта не поддерживается",
   "tricountUnreadable": "Не удалось прочитать формат Tricount",
   "tricountChangeLink": "Изменить ссылку",

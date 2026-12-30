@@ -3,6 +3,7 @@ enum TricountFailure {
   offline,
   timeout,
   refused,
+  appVersionRefused,
   notFound,
   tooLarge,
   unreadableFormat,
