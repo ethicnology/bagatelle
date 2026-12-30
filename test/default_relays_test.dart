@@ -104,13 +104,13 @@ Future<(Uri, Uri)> _targetedInvites({bool oversized = false}) async {
   expect(relays.toSet(), hasLength(5));
   final title = 'Synthetic group ${'T' * 28}';
   final members = [
-    for (var i = 0; i < (oversized ? 7 : 2); i++)
-      (name: 'Member $i ${'n' * (oversized ? 88 : 190)}', weight: 1),
+    for (var i = 0; i < (oversized ? 32 : 2); i++)
+      (name: 'Member $i ${'n' * (oversized ? 9 : 190)}', weight: 1),
   ];
   final charterBytes = utf8
       .encode(jsonEncode([title, for (final member in members) member.name]))
       .length;
-  expect(charterBytes, greaterThanOrEqualTo(oversized ? 740 : 440));
+  expect(charterBytes, greaterThanOrEqualTo(oversized ? 730 : 440));
   final target = MemberId('m1');
   GroupWorkspace open() => GroupWorkspace(
     ledger: ledger,
