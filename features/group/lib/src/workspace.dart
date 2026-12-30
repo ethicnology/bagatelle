@@ -811,7 +811,7 @@ final class GroupWorkspace {
               group,
               degradeOnFailure: existing != null,
             );
-            await _persistInitialRelays(invite);
+            await _persistInitialRelays(invite, rejoining: existing != null);
           },
         );
         _changes.add(group);
@@ -830,16 +830,20 @@ final class GroupWorkspace {
     }
   }
 
-  Future<void> _persistInitialRelays(GroupInvite invite) async {
+  Future<void> _persistInitialRelays(
+    GroupInvite invite, {
+    bool rejoining = false,
+  }) async {
     final key = _entry(invite.groupId, 'relays');
-    final saved = await secrets.read(key);
+    // Only a committed group owns its relay list. A failed first join may
+    // have left different bytes here without passing the durability check.
+    final saved = rejoining ? await secrets.read(key) : null;
     final expected =
         saved ??
         utf8.encode(
           jsonEncode(invite.relays.map((uri) => uri.toString()).toList()),
         );
     if (saved == null) await secrets.write(key, expected);
-    // A failed earlier join can leave a relay list without a durable reply.
     await secrets.flush();
     await _requireStoredSecret(key, expected);
   }
