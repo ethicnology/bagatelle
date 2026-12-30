@@ -8,6 +8,8 @@ import 'package:primitives/primitives.dart';
 import 'package:secrets/secrets.dart';
 
 import 'backup.dart';
+import 'backup_worker_inline.dart'
+    if (dart.library.io) 'backup_worker_native.dart';
 import 'envelope.dart';
 import 'payloads.dart';
 import 'relay.dart';
@@ -250,7 +252,7 @@ final class GroupSyncEngine {
   Future<DurabilityState> durability() => _serial(() async {
     if (!_secrets.isPersistent) return DurabilityState.temporaryBrowserSession;
     final cursor = await _readCursor();
-    final writer = _Writer.fromJson(await store.readWriter(groupId));
+    final writer = await _readWriter();
     final all = await ledger.readEntries(groupId);
     final snapshot = _Snapshot(all, cursor);
     final bundle = writer.advertised;
@@ -290,10 +292,13 @@ final class GroupSyncEngine {
     return _Cursor.fromJson(await store.readCursor(groupId));
   }
 
+  Future<_Writer> _readWriter() async =>
+      _Writer.decode(await store.readWriter(groupId));
+
   Future<void> _pull() async {
     if (_relays.isEmpty) return;
     final cursor = await _readCursor();
-    final writer = _Writer.fromJson(await store.readWriter(groupId));
+    final writer = await _readWriter();
     final ownKey = await _keys.getOrCreateOuterNostrKeypair(groupId);
     final tag = await _discoveryTag;
     final own = {...writer.previousKeys, encodeLowerHex(ownKey.xOnlyPubkey32)};
@@ -536,7 +541,7 @@ final class GroupSyncEngine {
     }
     final cursor = await _readCursor();
     final tag = await _discoveryTag;
-    final writer = _Writer.fromJson(await store.readWriter(groupId));
+    final writer = await _readWriter();
     var pair = await _keys.getOrCreateOuterNostrKeypair(groupId);
     var pubkey = encodeLowerHex(pair.xOnlyPubkey32);
     final snapshot = _Snapshot(await ledger.readEntries(groupId), cursor);
@@ -681,7 +686,14 @@ final class GroupSyncEngine {
         ),
       );
       chunks.add(
-        _historyEvent(pair, time, tag, sealed.dTag, expires, sealed.envelope),
+        await _signHistoryEvent(
+          pair,
+          time,
+          tag,
+          sealed.dTag,
+          expires,
+          sealed.envelope,
+        ),
       );
     }
     final manifest = SyncManifest(
@@ -695,7 +707,14 @@ final class GroupSyncEngine {
       manifestSeq: writer.seq + 1,
     );
     final bundle = _Bundle(
-      event: _historyEvent(pair, time, tag, manifestDTag, expires, bytes),
+      event: await _signHistoryEvent(
+        pair,
+        time,
+        tag,
+        manifestDTag,
+        expires,
+        bytes,
+      ),
       chunks: chunks,
       refs: refs,
       expires: bundleExpires,
@@ -931,7 +950,16 @@ final class GroupSyncEngine {
     _Bundle pending,
   ) async {
     if (pending.event.createdAt > _now()) return PublishResult.deferred;
-    var chunkProgress = false;
+    const chunksPerCheckpoint = 8;
+    var chunksSinceCheckpoint = 0;
+    Future<void>? checkpoint;
+    Future<void> saveChunkProgress() {
+      chunksSinceCheckpoint = 0;
+      return checkpoint = (checkpoint ?? Future<void>.value()).then(
+        (_) => _saveWriter(writer),
+      );
+    }
+
     Future<void>? recordReceipt;
     final accepted = await Future.wait(
       _pollRelays.map((relay) async {
@@ -947,7 +975,15 @@ final class GroupSyncEngine {
           if (acknowledgements.contains(identity)) continue;
           if (!await _sendTo(relay, chunk)) return null;
           acknowledgements.add(identity);
-          chunkProgress = true;
+          if (++chunksSinceCheckpoint >= chunksPerCheckpoint ||
+              checkpoint == null) {
+            await saveChunkProgress();
+          }
+        }
+        if (chunksSinceCheckpoint > 0) {
+          await saveChunkProgress();
+        } else {
+          await checkpoint;
         }
         if (!await _sendTo(relay, pending.event)) return null;
         // The first manifest ACK covers exactly this bundle, not later local
@@ -961,7 +997,7 @@ final class GroupSyncEngine {
       newlyAccepted.map((relay) => _relayIdentity(relay.url)),
     );
     if (pending.relays.isEmpty) {
-      if (chunkProgress) await _saveWriter(writer);
+      if (chunksSinceCheckpoint > 0) await saveChunkProgress();
       return PublishResult.noRelayAccepted;
     }
     writer.advertised = pending;
@@ -1042,23 +1078,25 @@ enum _WriterStatus { unreachable, unreconciled, reconciled }
 String _relayIdentity(Uri url) =>
     '${url.scheme}://${url.host.toLowerCase()}:${url.hasPort ? url.port : 443}';
 
-NostrNip01Event _historyEvent(
+Future<NostrNip01Event> _signHistoryEvent(
   Secp256k1Keypair pair,
   int time,
   String tag,
   String d,
   int expires,
   Uint8List envelope,
-) => NostrNip01Event.sign(
-  keypair: pair,
-  createdAt: time,
-  kind: historyKind,
-  tags: [
-    ['d', d],
-    ['t', tag],
-    ['expiration', '$expires'],
-  ],
-  content: base64Encode(envelope),
+) => runBackupDecode(
+  () => NostrNip01Event.sign(
+    keypair: pair,
+    createdAt: time,
+    kind: historyKind,
+    tags: [
+      ['d', d],
+      ['t', tag],
+      ['expiration', '$expires'],
+    ],
+    content: base64Encode(envelope),
+  ),
 );
 
 final class _Snapshot {
@@ -1144,6 +1182,11 @@ final class _Cursor {
 }
 
 final class _Writer {
+  // Bundle decoding verifies the signature of every stored outer event.
+  // Keep the checks, but do not run that loop on the native UI isolate.
+  static Future<_Writer> decode(JsonObject json) =>
+      runBackupDecode(() => _Writer.fromJson(json));
+
   _Writer.fromJson(JsonObject json)
     : pubkey = json['pubkey'] as String?,
       revision = json['revision'] as int? ?? 0,
