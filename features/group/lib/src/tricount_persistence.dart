@@ -109,14 +109,13 @@ extension TricountWorkspaceImport on GroupWorkspace {
           );
         }
         await _write(group, 'me', 'm0');
-        if (defaultRelays.isNotEmpty) {
-          await _write(
-            group,
-            'relays',
-            defaultRelays.map((url) => url.toString()).toList(),
-          );
-        }
+        final relayEntry = _entry(group, 'relays');
+        final relayBytes = utf8.encode(
+          jsonEncode(defaultRelays.map((url) => url.toString()).toList()),
+        );
+        await secrets.write(relayEntry, relayBytes);
         await secrets.flush();
+        await _requireStoredSecret(relayEntry, relayBytes);
         await _requireStoredSecret('group.v1/${group.toHex()}', ready.groupKey);
         await _requireStoredSecret(_entry(group, 'author/m0'), ready.authorKey);
         for (final claim in ready.claimKeys.entries) {
