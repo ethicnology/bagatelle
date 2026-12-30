@@ -54,3 +54,14 @@ For Android App Links, also set `ORG_GRADLE_PROJECT_bagatelleInviteHost=split.ex
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — package DAG, causal ledger projection, sync protocol, and Web/native storage architecture.
 - [SECURITY.md](SECURITY.md) — threat model, cryptographic boundaries, invite scrubbing, and redaction guarantees.
+
+## License
+
+Bagatelle is licensed under `GPL-3.0-only`. See [LICENSE](LICENSE).
+
+Third-party components retain their own licenses:
+
+- [`packages/tricount`](packages/tricount), ported from Moula — [MIT](packages/tricount/LICENSE).
+- Bitcoin icons — [MIT](packages/kit/assets/bitcoin-icons-LICENSE-MIT.txt).
+- Golos Text — [SIL Open Font License 1.1](packages/kit/assets/fonts/OFL.txt).
+- Noto Sans Armenian — [SIL Open Font License 1.1](packages/kit/assets/fonts/OFL-NotoSansArmenian.txt).
