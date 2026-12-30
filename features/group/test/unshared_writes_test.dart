@@ -686,30 +686,93 @@ void main() {
     },
   );
 
-  test(
-    'failed post-append creation metadata still notifies and schedules',
-    () async {
-      final failure = StateError('relay metadata failed');
-      final secrets = _FailingSecrets()..failAfterWrite = ('/relays', failure);
-      addTearDown(secrets.close);
-      final scheduled = Completer<GroupId>();
-      final local = workspace(
-        relays: [relay],
-        existingSecrets: secrets,
-        debounce: Duration.zero,
-        synchronize: (group, {bool force = false}) async {
-          scheduled.complete(group);
-          return PublishResult.unchanged;
+  for (final joining in [false, true]) {
+    for (final stage in [
+      'relay write',
+      'relay acknowledgment',
+      'origin',
+      'genesis',
+      'group row',
+    ]) {
+      test(
+        '${joining ? 'join' : 'creation'} is retryable after $stage failure',
+        () async {
+          final creator = joining ? workspace(relays: [relay]) : null;
+          final invited = creator == null ? null : await create(creator);
+          final invite = invited == null
+              ? null
+              : (await creator!.inviteLink(invited)).fragment;
+          final failure = StateError('Injected $stage failure');
+          final secrets = _FailingSecrets()
+            ..failBeforeRelay = stage == 'relay write' ? failure : null
+            ..failAfterWrite = stage == 'relay acknowledgment'
+                ? ('/relays', failure)
+                : null;
+          addTearDown(secrets.close);
+          var injecting = true;
+          final store = SyncStore.memory(
+            persist: (values) async {
+              if (injecting &&
+                  stage == 'origin' &&
+                  values.keys.any((key) => key.startsWith('local-writes/'))) {
+                throw failure;
+              }
+            },
+          );
+          final ledger = MemoryLedgerStore(
+            persist: (snapshot) async {
+              final data = jsonDecode(snapshot) as List<Object?>;
+              final groups = data[2]! as List<Object?>;
+              final ops = data[3]! as List<Object?>;
+              if (injecting &&
+                  ((stage == 'genesis' && ops.isNotEmpty) ||
+                      (stage == 'group row' && groups.isNotEmpty))) {
+                throw failure;
+              }
+              if (ops.isNotEmpty) {
+                expect(groups, hasLength(1), reason: 'No genesis-only commit');
+                final groupRow = groups.single as List<Object?>;
+                expect(
+                  await secrets.read('workspace.v1/${groupRow.first}/relays'),
+                  isNotNull,
+                  reason:
+                      'Relays must already be stored before the ledger commit',
+                );
+              }
+            },
+          );
+          final local = workspace(
+            relays: [relay],
+            ledger: ledger,
+            store: store,
+            existingSecrets: secrets,
+          );
+          Future<GroupId> run() =>
+              invite == null ? create(local) : local.join(invite);
+          final before = ledger.snapshot();
+          await expectLater(run(), throwsA(same(failure)));
+          expect(ledger.snapshot(), before);
+          expect(await local.listGroups(), isEmpty);
+          final written = secrets.relayWriteKey;
+          if (stage == 'relay acknowledgment' ||
+              stage == 'genesis' ||
+              stage == 'group row') {
+            expect(written, isNotNull);
+            expect(await secrets.read(written!), isNotNull);
+          }
+
+          injecting = false;
+          secrets.failBeforeRelay = null;
+          secrets.failAfterWrite = null;
+          final retried = await run();
+          if (invited != null) expect(retried, invited);
+          expect(await local.relays(retried), [relay]);
+          expect(await local.ledger.readOps(retried), hasLength(1));
+          expect((await local.listGroups()).single.groupId, retried);
         },
       );
-      final changed = local.changes.first.timeout(const Duration(seconds: 2));
-      await expectLater(create(local), throwsA(same(failure)));
-      final group = (await local.listGroups()).single.groupId;
-      expect(await local.ledger.readOps(group), hasLength(1));
-      expect(await changed, group);
-      expect(await scheduled.future.timeout(const Duration(seconds: 2)), group);
-    },
-  );
+    }
+  }
 
   test(
     'failed post-append claim metadata still notifies and schedules',
@@ -778,6 +841,8 @@ final class _FailingSecrets extends SecretsStore {
   final _store = InMemorySecretsStore();
   (String, StateError)? failBeforeWrite;
   (String, StateError)? failAfterWrite;
+  StateError? failBeforeRelay;
+  String? relayWriteKey;
   String? failReadKey;
 
   @override
@@ -791,6 +856,10 @@ final class _FailingSecrets extends SecretsStore {
 
   @override
   Future<void> write(String key, Uint8List value) async {
+    if (key.endsWith('/relays')) {
+      relayWriteKey = key;
+      if (failBeforeRelay case final failure?) throw failure;
+    }
     if (failBeforeWrite case (final prefix, final failure)
         when key.startsWith(prefix)) {
       throw failure;

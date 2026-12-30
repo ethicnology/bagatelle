@@ -21,7 +21,7 @@ const _marker = 'workspace.v1/tricountImportInProgress';
 final _relay = Uri.parse('wss://fixture.invalid');
 
 void main() {
-  for (final kind in ['group.v1/', '/author/m0', '/slotClaim/m1']) {
+  for (final kind in ['group.v1/', '/author/m0', '/slotClaim/m1', '/relays']) {
     for (final missing in [false, true]) {
       test('import rejects a bad durable $kind (missing=$missing)', () async {
         final fixture = await _Fixture.create();
@@ -49,6 +49,13 @@ void main() {
         );
         expect(await opened.ledger.listGroups(), isEmpty);
         expect(fixture.secrets.values.keys, everyElement(startsWith('db.v1/')));
+        if (kind == '/relays') {
+          fixture.secrets.afterFlush = null;
+          await _import(opened.workspace);
+          final group = (await opened.workspace.listGroups()).single.groupId;
+          expect(await opened.workspace.relays(group), [_relay]);
+          expect(await opened.ledger.readOps(group), hasLength(3));
+        }
       });
     }
   }
@@ -687,6 +694,10 @@ void main() {
       try {
         expect(await reopened.workspace.listGroups(), isEmpty);
         expect(fixture.secrets.values.keys.toSet(), baseline);
+        await _import(reopened.workspace);
+        final retried = (await reopened.ledger.listGroups()).single.groupId;
+        expect(await reopened.ledger.readOps(retried), hasLength(3));
+        expect(await reopened.workspace.relays(retried), [_relay]);
       } finally {
         await reopened.close();
       }
@@ -744,6 +755,11 @@ void main() {
           isEmpty,
         );
         expect(fixture.secrets.values.keys.toSet(), baseline);
+        await fixture.sql(database, 'DROP TRIGGER fixture_failure');
+        await _import(reopened.workspace);
+        final retried = (await reopened.ledger.listGroups()).single.groupId;
+        expect(await reopened.ledger.readOps(retried), hasLength(3));
+        expect(await reopened.workspace.relays(retried), [_relay]);
       } finally {
         await reopened.close();
       }
