@@ -167,39 +167,44 @@ extension _Onboarding on _GroupScreenState {
     LocalLedgerGroup group,
     Future<(GroupProjection, KitAmount?)> summary,
     VoidCallback onTap,
-  ) => FutureBuilder(
-    future: summary,
-    builder: (context, snapshot) {
-      final projection = snapshot.data?.$1;
-      final amount = snapshot.data?.$2;
-      final t = _l10n(context);
-      final selected = group.groupId == _group;
-      final balanced =
-          projection != null &&
-          projection.expenses.isNotEmpty &&
-          projection.provisionalExpenses.isEmpty &&
-          projection.pendingMissingParentOpIds.isEmpty &&
-          projection.netBalancesByPocket.values.every(
-            (balances) =>
-                balances.values.every((amount) => amount == BigInt.zero),
-          );
-      final type = KitTheme.typeOf(context);
-      return KitSummaryRow(
-        title: group.localTitle,
-        subtitle: projection == null
-            ? null
-            : t.groupParticipantCount(projection.members.length),
-        value: amount != null
-            ? KitFormattedAmount(amount: amount, keepWhole: true)
-            : balanced
-            ? Text(t.atBalance, style: type.caption)
-            : null,
-        spokenValue:
-            amount?.spokenIn(context) ?? (balanced ? t.atBalance : null),
-        selected: selected,
-        onTap: onTap,
-      );
-    },
+  ) => StreamBuilder<GroupId>(
+    stream: workspace.changes.where((id) => id == group.groupId),
+    builder: (context, _) => FutureBuilder(
+      future: summary,
+      builder: (context, snapshot) {
+        final projection = snapshot.data?.$1;
+        final amount = snapshot.data?.$2;
+        final t = _l10n(context);
+        final selected = group.groupId == _group;
+        final balanced =
+            projection != null &&
+            projection.expenses.isNotEmpty &&
+            projection.provisionalExpenses.isEmpty &&
+            projection.pendingMissingParentOpIds.isEmpty &&
+            projection.netBalancesByPocket.values.every(
+              (balances) =>
+                  balances.values.every((amount) => amount == BigInt.zero),
+            );
+        final type = KitTheme.typeOf(context);
+        return KitSummaryRow(
+          title: group.localTitle,
+          subtitle: workspace.groupDegraded(group.groupId)
+              ? t.degradedGroup
+              : projection == null
+              ? null
+              : t.groupParticipantCount(projection.members.length),
+          value: amount != null
+              ? KitFormattedAmount(amount: amount, keepWhole: true)
+              : balanced
+              ? Text(t.atBalance, style: type.caption)
+              : null,
+          spokenValue:
+              amount?.spokenIn(context) ?? (balanced ? t.atBalance : null),
+          selected: selected,
+          onTap: onTap,
+        );
+      },
+    ),
   );
 
   Future<void> _createGroup(BuildContext context) async {
@@ -234,7 +239,7 @@ extension _Onboarding on _GroupScreenState {
       _retainInvite(fragment);
       return;
     }
-    _openingInvite = true;
+    _change(() => _openingInvite = true);
     try {
       final id = await workspace.join(fragment);
       if (!mounted) return;
@@ -249,7 +254,7 @@ extension _Onboarding on _GroupScreenState {
     } on Object {
       if (mounted) _feedback(_t.invalidInvitation);
     } finally {
-      _openingInvite = false;
+      if (mounted) _change(() => _openingInvite = false);
       _openWaitingInvite();
     }
   }

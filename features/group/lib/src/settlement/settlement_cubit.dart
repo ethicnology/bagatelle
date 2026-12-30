@@ -24,6 +24,7 @@ typedef SettlementDraft = ({
   String? warning,
   String? expectedPaymentHashHex,
   String? evidenceStatus,
+  ({BigInt old, BigInt updated})? changedSats,
 });
 
 final class SettlementCubit extends Cubit<SettlementDraft> {
@@ -55,6 +56,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
          warning: null,
          expectedPaymentHashHex: null,
          evidenceStatus: null,
+         changedSats: null,
        ));
 
   final GroupWorkspace workspace;
@@ -79,6 +81,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     bool clearPaymentHash = false,
     String? evidenceStatus,
     bool clearEvidenceStatus = false,
+    ({BigInt old, BigInt updated})? changedSats,
+    bool clearChangedSats = false,
   }) {
     if (!isClosed) {
       emit((
@@ -99,6 +103,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
         evidenceStatus: clearEvidenceStatus
             ? null
             : evidenceStatus ?? state.evidenceStatus,
+        changedSats: clearChangedSats ? null : changedSats ?? state.changedSats,
       ));
     }
   }
@@ -164,7 +169,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   }
 
   Future<void> convert(bool enabled, Pocket pocket) async {
-    _update(bitcoin: enabled);
+    _update(bitcoin: enabled, clearChangedSats: true);
     if (!enabled || _replacing?.record.settlementRate != null) return;
     final rate = await _finalizedSpot(pocket);
     if (!state.bitcoin) return;
@@ -173,6 +178,14 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     } else {
       _update(rate: rate);
     }
+  }
+
+  void amountChanged() {
+    _update(
+      status: state.changedSats != null ? null : state.status,
+      overpaymentConfirmed: false,
+      clearChangedSats: true,
+    );
   }
 
   Future<RateSnapshot?> _finalizedSpot(Pocket pocket) async {
@@ -340,7 +353,7 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
       _update(status: _l10n.confirmOverpayment);
       return false;
     }
-    _update(busy: true);
+    _update(busy: true, clearChangedSats: true);
     final SignedLedgerOp op;
     String? local;
     try {
@@ -386,14 +399,22 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
           return false;
         }
         final decimals = transfer.pocket.decimals;
-        if (rate.fiatMinorToSatsExact(amount, fiatDecimals: decimals) !=
-            quote!.fiatMinorToSatsExact(amount, fiatDecimals: decimals)) {
+        final updated = rate.fiatMinorToSatsExact(
+          amount,
+          fiatDecimals: decimals,
+        );
+        final old = quote!.fiatMinorToSatsExact(amount, fiatDecimals: decimals);
+        if (updated != old) {
           // The next explicit action approves the newly displayed amount.
           _update(
             rate: rate,
             busy: false,
             overpaymentConfirmed: false,
-            status: _l10n.settlementChangedError,
+            changedSats: (old: old, updated: updated),
+            status: _l10n.repaymentRateChanged(
+              quotedSatsDigits(updated, _l10n),
+              quotedSatsDigits(old, _l10n),
+            ),
           );
           return false;
         }

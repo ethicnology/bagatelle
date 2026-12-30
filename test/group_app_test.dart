@@ -1275,7 +1275,12 @@ void main() {
                 ),
                 null,
               );
-              await _awaitWidget(tester, find.text('Invitation en attente.'));
+              await _awaitWidget(
+                tester,
+                find.text(
+                  'Invitation en attente. Elle s’ouvrira après cette action.',
+                ),
+              );
             }
             await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
               'org.ethicnology.bagatelle/deeplink',
@@ -1285,9 +1290,22 @@ void main() {
               null,
             );
             if (sheet != 'none') {
-              await _awaitWidget(
-                tester,
-                find.text('Invitation en attente.').hitTestable(),
+              final retained = find
+                  .text(
+                    'Invitation en attente. Elle s’ouvrira après cette action.',
+                  )
+                  .hitTestable();
+              await _awaitWidget(tester, retained);
+              expect(
+                find.ancestor(
+                  of: retained,
+                  matching: find.byWidgetPredicate(
+                    (widget) =>
+                        widget is Semantics &&
+                        widget.properties.liveRegion == true,
+                  ),
+                ),
+                findsOneWidget,
               );
               expect(await joined.ledger.readLocalGroup(group), isNull);
               if (sheet == 'invite') {

@@ -22,6 +22,34 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get waitingInvitation => 'Приглашение ожидает открытия.';
 
   @override
+  String get openingInvitation => 'Открываем приглашение…';
+
+  @override
+  String get retainedInvitation =>
+      'Приглашение откроется после этого действия.';
+
+  @override
+  String get degradedGroup => 'Только чтение — хранилище недоступно';
+
+  @override
+  String get backupExportHint =>
+      'Сохрани ссылку-приглашение отдельно. Одного файла недостаточно для восстановления группы.';
+
+  @override
+  String get backupImportHint =>
+      'Сначала открой группу по ссылке-приглашению. Копия не восстанавливает твою подпись.';
+
+  @override
+  String repaymentRateChanged(String newSats, String oldSats) {
+    return 'Курс изменился: $newSats сатоши вместо $oldSats. Проверь новую сумму перед подтверждением.';
+  }
+
+  @override
+  String repaymentApproveNewSats(String amount) {
+    return 'Подтвердить $amount сатоши';
+  }
+
+  @override
   String get joinWithInvitation => 'Присоединиться по приглашению';
 
   @override

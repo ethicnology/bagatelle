@@ -922,6 +922,13 @@ void main() {
         expect(cubit.state.status, isNotNull);
         if (available) {
           expect(cubit.state.rate, updated);
+          final before = initial.fiatMinorToSatsExact(amount, fiatDecimals: 2);
+          final after = updated.fiatMinorToSatsExact(amount, fiatDecimals: 2);
+          expect(cubit.state.changedSats, (old: before, updated: after));
+          expect(
+            cubit.state.status!.replaceAll('\u202f', ''),
+            contains('$after sats au lieu de $before'),
+          );
           expect(await cubit.record(transfer, amount, null), isTrue);
           final record = (await workspace.project(group))
               .settlements

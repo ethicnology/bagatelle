@@ -1099,6 +1099,15 @@ final class KitStrings {
   static KitStrings forLocale(Locale locale) => ofLocale(locale.languageCode);
 
   final String languageCode;
+
+  String get currentQuoteLabel => switch (languageCode) {
+    'fr' => 'cours actuel',
+    'es' => 'tipo de cambio actual',
+    'hy' => 'ընթացիկ փոխարժեք',
+    'ru' => 'текущий курс',
+    'uk' => 'поточний курс',
+    _ => 'current rate',
+  };
   final String decimalSeparator;
   final String groupSeparator;
 

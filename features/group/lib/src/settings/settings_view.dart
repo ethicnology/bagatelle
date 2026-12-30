@@ -291,20 +291,36 @@ extension _SettingsView on _GroupScreenState {
             );
           },
         ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 12),
+          child: Text(
+            t.backupExportHint,
+            style: KitTheme.typeOf(sheet).caption,
+          ),
+        ),
         KitTextControl(
           t.importBackup,
-          onTap: () {
-            Navigator.pop(sheet);
-            unawaited(
-              _act(() async {
-                final bytes = await io.openBackup();
-                if (bytes != null) {
-                  await _settings.merge(group, bytes);
-                  _feedback(_t.backupMerged);
-                }
-              }),
-            );
-          },
+          onTap: workspace.groupDegraded(group)
+              ? null
+              : () {
+                  Navigator.pop(sheet);
+                  unawaited(
+                    _act(() async {
+                      final bytes = await io.openBackup();
+                      if (bytes != null) {
+                        await _settings.merge(group, bytes);
+                        _feedback(_t.backupMerged);
+                      }
+                    }),
+                  );
+                },
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 12),
+          child: Text(
+            t.backupImportHint,
+            style: KitTheme.typeOf(sheet).caption,
+          ),
         ),
       ],
       navigationPage: true,

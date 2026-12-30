@@ -24,6 +24,11 @@ KitPocket kitPocket(Pocket pocket) => switch (pocket.currency) {
 KitAmount kitAmount(BigInt value, Pocket pocket, {bool signed = false}) =>
     KitAmount(value, kitPocket(pocket), signed: signed);
 
+String quotedSatsDigits(BigInt value, BagatelleLocalizations l10n) {
+  final separators = numberSeparatorsForLocale(l10n.localeName);
+  return kitAmount(value, Pocket.sats).digits(separators.groupSeparator);
+}
+
 BigInt? parseAmount(
   String text,
   Pocket pocket, {

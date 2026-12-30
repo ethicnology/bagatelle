@@ -25,6 +25,7 @@ class AdaptiveScaffold extends StatelessWidget {
     this.onSearch,
     this.searchLabel,
     this.mobileNotice,
+    this.notice,
   });
 
   final String groupName;
@@ -40,6 +41,7 @@ class AdaptiveScaffold extends StatelessWidget {
   final VoidCallback? onSearch;
   final String? searchLabel;
   final Widget? mobileNotice;
+  final Widget? notice;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +169,7 @@ class AdaptiveScaffold extends StatelessWidget {
                               ],
                             ),
                     ),
+                    ?notice,
                     if (!wide) ...[
                       ?mobileNotice,
                       KitBottomCommandBar(
@@ -501,10 +504,8 @@ class KitDurabilityPill extends StatelessWidget {
       DurabilityState.savedLocally => (strings.durabilitySavedLocally, null),
       // Neither publication evidence nor a remote ACK is a read-back of an
       // independently stored copy by this device.
-      DurabilityState.relayed || DurabilityState.syncedWithPeers => (
-        strings.durabilityRelayed,
-        null,
-      ),
+      DurabilityState.relayed ||
+      DurabilityState.syncedWithPeers => (strings.durabilityRelayed, null),
       DurabilityState.backupExported => (
         strings.durabilityBackupExported,
         null,

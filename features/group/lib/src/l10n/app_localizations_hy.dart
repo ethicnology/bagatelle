@@ -22,6 +22,33 @@ class BagatelleLocalizationsHy extends BagatelleLocalizations {
   String get waitingInvitation => 'Հրավերը սպասում է բացվելուն։';
 
   @override
+  String get openingInvitation => 'Հրավերը բացվում է…';
+
+  @override
+  String get retainedInvitation => 'Հրավերը կբացվի այս գործողությունից հետո։';
+
+  @override
+  String get degradedGroup => 'Միայն ընթերցում․ պահոցը հասանելի չէ';
+
+  @override
+  String get backupExportHint =>
+      'Հրավերի հղումը պահիր առանձին։ Միայն ֆայլով խումբը չի վերականգնվի։';
+
+  @override
+  String get backupImportHint =>
+      'Նախ բացիր խումբը հրավերի հղումով։ Պատճենը չի վերականգնում քո ստորագրման ինքնությունը։';
+
+  @override
+  String repaymentRateChanged(String newSats, String oldSats) {
+    return 'Փոխարժեքը փոխվել է․ $oldSats սատոշիի փոխարեն՝ $newSats։ Հաստատելուց առաջ ստուգիր նոր գումարը։';
+  }
+
+  @override
+  String repaymentApproveNewSats(String amount) {
+    return 'Հաստատել $amount սատոշին';
+  }
+
+  @override
   String get joinWithInvitation => 'Միանալ հրավերով';
 
   @override

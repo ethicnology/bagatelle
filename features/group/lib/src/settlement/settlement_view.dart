@@ -1239,7 +1239,11 @@ class _SettlementFormState extends State<_SettlementForm> {
                 : 0.72),
         child: KitSettlementRecordSheet(
           transfer: widget.other,
-          recordLabel: t.repaymentRecordAction,
+          recordLabel: state.changedSats != null && state.bitcoin
+              ? t.repaymentApproveNewSats(
+                  quotedSatsDigits(state.changedSats!.updated, t),
+                )
+              : t.repaymentRecordAction,
           presentation: (
             title: t.repaymentTitle,
             headline: widget.viewerIsPayer
@@ -1369,7 +1373,7 @@ class _SettlementFormState extends State<_SettlementForm> {
           },
           amountController: _amount,
           onAmountChanged: (_) {
-            widget.cubit.resetOverpaymentConfirmation();
+            widget.cubit.amountChanged();
             setState(_resetPreviousProof);
           },
           onUseBitcoin: widget.canConvert
@@ -1398,6 +1402,8 @@ class _SettlementFormState extends State<_SettlementForm> {
           nowQuote: sats == null ? null : kitAmount(sats, Pocket.sats),
           recordStatus: state.unavailable || state.needsDebtConsent
               ? null
+              : state.changedSats != null
+              ? state.status
               : state.evidenceStatus ?? state.status,
           onEvidenceChanged: (input) {
             if (_previousProof == PreviousRepaymentProof.replace) {

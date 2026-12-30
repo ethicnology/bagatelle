@@ -439,6 +439,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     var joiningGroup = false;
     try {
       if (_joinInitialFragment() case final joining?) {
+        _openingInvite = true;
         final group = await joining;
         if (!mounted) return;
         if (_group == null) {
@@ -449,6 +450,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     } on Object {
       if (!mounted) return;
       _message = _t.invalidInvitation;
+    } finally {
+      _openingInvite = false;
     }
     if (_group == null) {
       try {
@@ -479,6 +482,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
         });
       }
     }
+    _openWaitingInvite();
   }
 
   @override
@@ -1064,7 +1068,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                                         child: Semantics(
                                           liveRegion: true,
                                           child: Text(
-                                            _l10n(context).waitingInvitation,
+                                            _l10n(context).retainedInvitation,
                                             style: type.caption,
                                           ),
                                         ),
@@ -1219,12 +1223,44 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
     );
   }
 
-  bool get _canWrite => !widget.readOnly && _data?.me != null;
+  bool get _canWrite =>
+      !widget.readOnly &&
+      _data?.me != null &&
+      !workspace.groupDegraded(_data!.local.groupId);
 
   Widget _note(String text) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     child: Semantics(liveRegion: true, child: Text(text)),
   );
+
+  Widget _mainInviteNotice(BuildContext context) =>
+      ValueListenableBuilder<bool>(
+        valueListenable: _inviteWaiting,
+        builder: (context, waiting, _) {
+          if (!_openingInvite && !waiting) return const SizedBox.shrink();
+          final t = _l10n(context);
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Row(
+                children: [
+                  if (_openingInvite && !waiting) ...[
+                    const KitActivity(),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Text(
+                      waiting ? t.retainedInvitation : t.openingInvitation,
+                      style: KitTheme.typeOf(context).body,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
 
   @override
   Widget build(BuildContext context) =>
@@ -1283,6 +1319,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                                     ? _welcome(context)
                                     : _active(context, data),
                               ),
+                              if (data == null) _mainInviteNotice(context),
                             ],
                           ),
                           if (_message case final text?)
@@ -1324,6 +1361,8 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             onAddExpense: () {
               if (_canWrite) {
                 unawaited(_expenseSheet(context, data));
+              } else if (workspace.groupDegraded(data.local.groupId)) {
+                _feedback(_l10n(context).degradedGroup);
               } else if (!widget.readOnly) {
                 unawaited(_claimSheet(context, data, addExpenseAfter: true));
               } else {
@@ -1334,6 +1373,7 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
             onOpenMenu: () => unawaited(_settingsSheet(context, data)),
             onSearch: _toggleExpenseFilters,
             searchLabel: _l10n(context).searchAndFilter,
+            notice: _mainInviteNotice(context),
             mobileNotice: _recentExpense == null || _tab != KitTab.expenses
                 ? null
                 : KitCommandNotice(

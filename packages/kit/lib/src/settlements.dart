@@ -821,7 +821,7 @@ class _KitSettlementRecordSheetState extends State<KitSettlementRecordSheet> {
                             child: switch (widget.nowQuote) {
                               final quote? => KitFormattedAmount(
                                 amount: quote,
-                                suffix: ' · T_now',
+                                suffix: ' · ${strings.currentQuoteLabel}',
                                 style: type.caption,
                               ),
                               null => Text(

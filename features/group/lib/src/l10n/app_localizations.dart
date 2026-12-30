@@ -130,6 +130,48 @@ abstract class BagatelleLocalizations {
   /// **'Invitation waiting.'**
   String get waitingInvitation;
 
+  /// No description provided for @openingInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening invitation…'**
+  String get openingInvitation;
+
+  /// No description provided for @retainedInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation waiting. It will open after this action.'**
+  String get retainedInvitation;
+
+  /// No description provided for @degradedGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only — storage unavailable'**
+  String get degradedGroup;
+
+  /// No description provided for @backupExportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the invitation link separately. The file alone cannot restore the group.'**
+  String get backupExportHint;
+
+  /// No description provided for @backupImportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the group with its invitation link first. The backup does not restore your signing identity.'**
+  String get backupImportHint;
+
+  /// No description provided for @repaymentRateChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The rate changed: {newSats} sats instead of {oldSats}. Check the new amount before confirming.'**
+  String repaymentRateChanged(String newSats, String oldSats);
+
+  /// No description provided for @repaymentApproveNewSats.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm {amount} sats'**
+  String repaymentApproveNewSats(String amount);
+
   /// User-facing message: joinWithInvitation.
   ///
   /// In en, this message translates to:

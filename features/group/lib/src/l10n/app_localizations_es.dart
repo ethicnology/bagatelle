@@ -22,6 +22,34 @@ class BagatelleLocalizationsEs extends BagatelleLocalizations {
   String get waitingInvitation => 'Invitación pendiente.';
 
   @override
+  String get openingInvitation => 'Abriendo la invitación…';
+
+  @override
+  String get retainedInvitation =>
+      'Invitación pendiente. Se abrirá al terminar esta acción.';
+
+  @override
+  String get degradedGroup => 'Solo lectura: almacenamiento no disponible';
+
+  @override
+  String get backupExportHint =>
+      'Guarda el enlace de invitación por separado. El archivo por sí solo no restaura el grupo.';
+
+  @override
+  String get backupImportHint =>
+      'Abre primero el grupo con el enlace de invitación. La copia no restaura tu identidad de firma.';
+
+  @override
+  String repaymentRateChanged(String newSats, String oldSats) {
+    return 'El tipo de cambio cambió: $newSats sats en lugar de $oldSats. Revisa el nuevo importe antes de confirmar.';
+  }
+
+  @override
+  String repaymentApproveNewSats(String amount) {
+    return 'Confirmar $amount sats';
+  }
+
+  @override
   String get joinWithInvitation => 'Unirse con una invitación';
 
   @override
