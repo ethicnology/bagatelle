@@ -7,6 +7,76 @@ import 'package:test/test.dart';
 import 'doubles.dart';
 
 void main() {
+  test('restart resumes chunk checkpoints before any manifest ACK', () async {
+    final root = genesis();
+    final group = root.groupId;
+    final secrets = PersistentTestSecrets();
+    final relay = TestRelay('chunk-checkpoint');
+    final connection = relay.connect(timeout: const Duration(seconds: 10));
+    final ledger = MemoryLedgerStore();
+    await ledger.merge([
+      LedgerOpEntry(root),
+      for (var i = 1; i <= 90; i++)
+        LedgerOpEntry(sign(root, expense(amount: i))),
+    ]);
+    Map<String, String> persisted = {};
+    SyncStore makeStore(Map<String, String> initial) => SyncStore.memory(
+      initial: initial,
+      persist: (next) async => persisted = next,
+    );
+    var store = makeStore(persisted);
+    GroupSyncEngine makeEngine() => GroupSyncEngine(
+      groupId: group,
+      groupSecret32: seed,
+      ledger: RepositorySyncLedger(ledger),
+      store: store,
+      secretsStore: secrets,
+      relays: [connection],
+      nowSec: () => 100000,
+      maxJitterSec: 0,
+    );
+    var engine = makeEngine();
+    final reached = Completer<void>();
+    final allow = Completer<bool>();
+    addTearDown(() async {
+      if (!allow.isCompleted) allow.complete(false);
+      await engine.close();
+      connection.close();
+      await store.close();
+      await ledger.close();
+      secrets.close();
+    });
+    var chunks = 0;
+    relay.accept = (event) {
+      expect(event.tag('d'), isNot(manifestDTag));
+      if (++chunks == 2) {
+        reached.complete();
+        return allow.future;
+      }
+      return true;
+    };
+    final publication = engine.publish();
+    await reached.future.timeout(const Duration(seconds: 40));
+    final onRestart = Map<String, String>.of(persisted);
+    final accepted = relay.accepted.map((event) => event.id).toSet();
+    expect(accepted, hasLength(1));
+    allow.complete(false);
+    expect(await publication, PublishResult.noRelayAccepted);
+
+    await engine.close();
+    await store.close();
+    store = makeStore(onRestart);
+    engine = makeEngine();
+    relay.attempts.clear();
+    relay.accept = (_) => true;
+    expect(await engine.publish(), PublishResult.advertised);
+    expect(
+      relay.attempts.map((event) => event.id).toSet().intersection(accepted),
+      isEmpty,
+    );
+    expect(relay.attempts.last.tag('d'), manifestDTag);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('restart recovers an authenticated manifest after receipt persistence failed', () async {
     final root = genesis();
     final group = root.groupId;
