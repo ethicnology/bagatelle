@@ -260,14 +260,33 @@ final class TricountBatch {
   }
 }
 
-/// Invoked as one native worker job. A single chain plus redundant genesis
-/// parents is available only for the comparison benchmark.
+typedef TricountSigningInput = ({
+  GroupId group,
+  List<OpId> parents,
+  CoarseHlc clock,
+  Uint8List secret,
+  ExpenseAdded expense,
+});
+
+SignedLedgerOp signTricountExpense(TricountSigningInput input) =>
+    LedgerOpCodec.sign(
+      groupId: input.group,
+      causalParents: input.parents,
+      hlc: input.clock,
+      secretKey32: input.secret,
+      payload: input.expense,
+    );
+
+/// A single chain plus redundant genesis parents is available only for the
+/// comparison benchmark.
 Future<TricountBatch> buildTricountBatch(
   TricountCreationPlan plan,
   int now,
   Uri base,
   List<Uri> relays, {
   bool benchmarkLinear = false,
+  TricountImportCancellation? cancellation,
+  Future<SignedLedgerOp> Function(TricountSigningInput)? signOnWorker,
 }) async {
   final me = MemberId('m0');
   final author = _identity();
@@ -302,6 +321,10 @@ Future<TricountBatch> buildTricountBatch(
     try {
       for (final MemberId? target
           in claims.isEmpty ? <MemberId?>[null] : claims.keys) {
+        if (cancellation != null) {
+          await Future<void>.delayed(Duration.zero);
+          cancellation.check();
+        }
         final invite = GroupInvite(
           groupSecret32: secret,
           groupTitle: plan.title,
@@ -334,45 +357,73 @@ Future<TricountBatch> buildTricountBatch(
     final entries = [LedgerOpEntry(genesis)];
     final pocket = Pocket.fiat(plan.currency);
     final tips = List.filled(benchmarkLinear ? 1 : 8, genesis.opId);
-    for (final (index, row) in plan.rows.indexed) {
-      final slot = index % tips.length;
-      final parents = [
-        tips[slot],
-        if (benchmarkLinear && index != 0) genesis.opId,
-      ];
-      final label = row.label;
-      final opening = label == null
-          ? null
-          : FieldOpening.fresh(fieldId: CommitmentFieldId.label, value: label);
-      hlc = hlc.tick(now);
-      final op = LedgerOpCodec.sign(
-        groupId: group,
-        causalParents: parents,
-        hlc: hlc,
-        secretKey32: author.secret,
-        payload: ExpenseAdded(
-          kind: row.kind,
-          pocket: pocket,
-          amount: row.amount,
-          payerId: row.payer,
-          participants: [
-            for (final share in row.shares.entries)
-              ExpenseShareSpec(
-                memberId: share.key,
-                exactShareOverride: share.value,
-              ),
-          ],
-          occurredAtUtcMinute: row.minute,
-          category: row.category,
-          labelCommitmentHex: opening == null
-              ? null
-              : await CommitmentManager.computeCommitmentHex(opening),
-        ),
-      );
-      tips[slot] = op.opId;
-      entries.add(
-        LedgerOpEntry(op, openings: {CommitmentFieldId.label: ?opening}),
-      );
+    final width = signOnWorker == null || benchmarkLinear ? 1 : 2;
+    // Neighbouring rows occupy independent lanes. Assign clocks in source
+    // order and advance each tip only after both signed results return.
+    for (var start = 0; start < plan.rows.length; start += width) {
+      cancellation?.check();
+      final inputs = <(int, TricountSigningInput, FieldOpening?)>[];
+      for (
+        var index = start;
+        index < min(start + width, plan.rows.length);
+        index++
+      ) {
+        final row = plan.rows[index];
+        final slot = index % tips.length;
+        final parents = [
+          tips[slot],
+          if (benchmarkLinear && index != 0) genesis.opId,
+        ];
+        final label = row.label;
+        final opening = label == null
+            ? null
+            : FieldOpening.fresh(
+                fieldId: CommitmentFieldId.label,
+                value: label,
+              );
+        hlc = hlc.tick(now);
+        inputs.add((
+          slot,
+          (
+            group: group,
+            parents: parents,
+            clock: hlc,
+            secret: author.secret,
+            expense: ExpenseAdded(
+              kind: row.kind,
+              pocket: pocket,
+              amount: row.amount,
+              payerId: row.payer,
+              participants: [
+                for (final share in row.shares.entries)
+                  ExpenseShareSpec(
+                    memberId: share.key,
+                    exactShareOverride: share.value,
+                  ),
+              ],
+              occurredAtUtcMinute: row.minute,
+              category: row.category,
+              labelCommitmentHex: opening == null
+                  ? null
+                  : await CommitmentManager.computeCommitmentHex(opening),
+            ),
+          ),
+          opening,
+        ));
+      }
+      final signed = signOnWorker == null
+          ? [for (final (_, input, _) in inputs) signTricountExpense(input)]
+          : await Future.wait([
+              for (final (_, input, _) in inputs) signOnWorker(input),
+            ]);
+      cancellation?.check();
+      for (final (index, (slot, _, opening)) in inputs.indexed) {
+        final op = signed[index];
+        tips[slot] = op.opId;
+        entries.add(
+          LedgerOpEntry(op, openings: {CommitmentFieldId.label: ?opening}),
+        );
+      }
     }
     await verifyTricountBatch(plan, entries);
     try {
