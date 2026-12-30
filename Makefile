@@ -13,7 +13,7 @@ WEB_OUTPUT ?= build/web
 heavy = $(if $(strip $(HEAVY)),$(HEAVY) bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)',$(1))
 web_origin_define = $(if $(strip $(BAGATELLE_WEB_ORIGIN)), "--dart-define=BAGATELLE_WEB_ORIGIN=$(BAGATELLE_WEB_ORIGIN)")
 .DEFAULT_GOAL := audit
-.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner update-rates web apk apk-prod apk-release appbundle audit
+.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner update-rates web apk apk-prod apk-release apk-unsigned appbundle audit
 
 bootstrap: l10n
 	$(call heavy,dart run melos bootstrap)
@@ -51,6 +51,11 @@ apk-prod: apk-release
 
 apk-release:
 	$(call heavy,BAGATELLE_REQUIRE_PRODUCTION_SIGNING=true flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64$(web_origin_define))
+
+apk-unsigned:
+	$(call heavy,flutter pub get --enforce-lockfile && BAGATELLE_UNSIGNED_RELEASE=true flutter build apk --no-pub --release --split-per-abi --target-platform android-arm64$(web_origin_define))
+	# Flutter copies even an unsigned split to its canonical release filename.
+	mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/app-arm64-v8a-release-unsigned.apk
 
 appbundle:
 	$(call heavy,BAGATELLE_REQUIRE_PRODUCTION_SIGNING=true flutter build appbundle --no-pub --release --target-platform android-arm64$(web_origin_define))
