@@ -223,7 +223,7 @@ String _normalizeCharter(String raw) {
     }
     final seen = <MemberId>{};
     for (final member in members) {
-      if (member case [final String id, final int weight, final String _]
+      if (member case [final String id, final int weight, final String? _]
           when weight > 0 && seen.add(MemberId(id))) {
         continue;
       }
