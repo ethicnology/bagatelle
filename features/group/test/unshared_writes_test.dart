@@ -56,7 +56,7 @@ void main() {
 
   for (final activityFailure in [false, true]) {
     test(
-      'degrades only the failing group (activity=$activityFailure)',
+      'only a reservation failure degrades its group (activity=$activityFailure)',
       () async {
         final secrets = _FailingSecrets();
         addTearDown(secrets.close);
@@ -91,10 +91,21 @@ void main() {
           (await loaded.listGroups()).map((g) => g.groupId),
           unorderedEquals([bad, good]),
         );
-        expect(await loaded.isGroupDegraded(bad), isTrue);
+        expect(await loaded.isGroupDegraded(bad), !activityFailure);
         expect(await loaded.isGroupDegraded(good), isFalse);
-        await expectLater(loaded.append(bad, expense()), throwsStateError);
-        expect(await loaded.ledger.readOps(bad), hasLength(1));
+        if (activityFailure) {
+          secrets.failAfterWrite = (
+            '/activeAt',
+            StateError('Activity write failure'),
+          );
+          await loaded.activate(bad);
+          expect(await loaded.isGroupDegraded(bad), isFalse);
+          await loaded.append(bad, expense());
+          expect(await loaded.ledger.readOps(bad), hasLength(2));
+        } else {
+          await expectLater(loaded.append(bad, expense()), throwsStateError);
+          expect(await loaded.ledger.readOps(bad), hasLength(1));
+        }
         final write = await loaded.append(good, expense());
         expect(
           await store.readUnsharedLocalWrites(loaded.ledger.instanceUuid, good),
@@ -429,11 +440,18 @@ void main() {
       fail = true;
       await expectLater(local.append(group, expense()), throwsA(same(failure)));
       expect(await local.ledger.readOps(group), hasLength(1));
-      expect(
-        await local.shareState(group),
-        GroupShareState.noUnsharedLocalWrites,
-      );
+      expect(await local.isGroupDegraded(group), isTrue);
+      expect(await local.shareState(group), GroupShareState.unknown);
       fail = false;
+      await expectLater(local.append(group, expense()), throwsStateError);
+      final recovered = local.changes
+          .asyncMap(
+            (id) async => id == group && !await local.isGroupDegraded(id),
+          )
+          .firstWhere((ready) => ready);
+      local.setPublicationForeground(false);
+      local.setPublicationForeground(true);
+      await recovered.timeout(const Duration(seconds: 3));
       await local.append(group, expense());
       expect(
         await local.shareState(group),

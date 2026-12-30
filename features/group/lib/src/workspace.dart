@@ -98,6 +98,8 @@ final class GroupWorkspace {
   Future<void>? _shareStartup;
   bool _sharePrepared = false;
   final _degradedGroups = <GroupId>{};
+  final _activityFallback = <GroupId>{};
+  var _lastActivityUnavailable = false;
   Future<void>? _tricountReconciliation;
   bool _tricountWriterPending = false;
   Stream<GroupId> get changes => _changes.stream;
@@ -289,8 +291,13 @@ final class GroupWorkspace {
 
   Future<GroupId?> lastActiveGroup() async {
     await _ensureShareStartup();
-    final value = await secrets.read('workspace.v1/lastActiveGroupId');
-    return value == null ? null : GroupId.fromHex(utf8.decode(value));
+    if (_lastActivityUnavailable) return null;
+    try {
+      final value = await secrets.read('workspace.v1/lastActiveGroupId');
+      return value == null ? null : GroupId.fromHex(utf8.decode(value));
+    } on Object {
+      return null;
+    }
   }
 
   Future<Map<String, String>> readUiPreferences() async {
@@ -328,17 +335,20 @@ final class GroupWorkspace {
 
   Future<void> activate(GroupId group) async {
     final now = clock().microsecondsSinceEpoch;
-    if (!_degradedGroups.contains(group)) _activeTimes[group] = now;
-    await _groupWrite(group, () async {
+    await _serial(() async {
       try {
         await _write(group, 'activeAt', now);
         await secrets.write(
           'workspace.v1/lastActiveGroupId',
           utf8.encode(group.toHex()),
         );
+        _activityFallback.remove(group);
+        _lastActivityUnavailable = false;
+        _activeTimes[group] = now;
       } on Object {
-        _markDegraded(group);
-        rethrow;
+        _lastActivityUnavailable = true;
+        _activeTimes.remove(group);
+        _activityFallback.add(group);
       }
     });
   }
@@ -362,19 +372,24 @@ final class GroupWorkspace {
 
   Future<int> _activeTime(LocalLedgerGroup group) async {
     try {
-      final active = await _read(group.groupId, 'activeAt') as int?;
-      if (active != null) return active;
+      if (!_activityFallback.contains(group.groupId)) {
+        final active = await _read(group.groupId, 'activeAt') as int?;
+        if (active != null) return active;
+      }
     } on Object {
-      _markDegraded(group.groupId);
+      // Activity is only a sort hint; the ledger creation time remains usable.
     }
     return group.createdAtUtcMinute * 60000000;
   }
 
-  /// A degraded group remains readable but cannot write in this workspace.
+  /// A degraded group stays readable until origin preparation succeeds again.
   Future<bool> isGroupDegraded(GroupId group) async {
     await _ensureShareStartup();
-    return _degradedGroups.contains(group);
+    return groupDegraded(group);
   }
+
+  /// Current state after startup; [changes] announces any change to it.
+  bool groupDegraded(GroupId group) => _degradedGroups.contains(group);
 
   void _markDegraded(GroupId group) {
     if (_degradedGroups.add(group) && !_closing) _changes.add(group);
@@ -460,6 +475,21 @@ final class GroupWorkspace {
     bool active() =>
         _canPublishAutomatically && _publicationRevision == revision;
     try {
+      if (_degradedGroups.isNotEmpty) {
+        await _serial(() async {
+          for (final group in _degradedGroups.toList()) {
+            if (!active()) return;
+            try {
+              await _prepareLocalWrites(group);
+              if (_degradedGroups.remove(group) && !_closing) {
+                _changes.add(group);
+              }
+            } on Object {
+              // Keep the group non-writable until preparation can be retried.
+            }
+          }
+        });
+      }
       for (final group in await ledger.listGroups()) {
         if (!active()) return;
         final id = group.groupId;
@@ -1499,7 +1529,7 @@ final class GroupWorkspace {
           try {
             await _prepareLocalWrites(group.groupId);
           } on Object {
-            _markDegraded(group.groupId);
+            // The failed group is marked by the origin preparation guard.
           }
           _activeTimes[group.groupId] ??= await _activeTime(group);
         }
@@ -1513,13 +1543,18 @@ final class GroupWorkspace {
 
   Future<void> _prepareLocalWrites(GroupId group) async {
     if (temporary || demo) return;
-    await syncStore.prepareLocalWrites(
-      ledger.instanceUuid,
-      group,
-      () async => {
-        for (final row in await ledger.readOps(group)) row.op.opId.toHex(),
-      },
-    );
+    try {
+      await syncStore.prepareLocalWrites(
+        ledger.instanceUuid,
+        group,
+        () async => {
+          for (final row in await ledger.readOps(group)) row.op.opId.toHex(),
+        },
+      );
+    } on Object {
+      _markDegraded(group);
+      rethrow;
+    }
   }
 
   Future<void> _recordLocalWrite(SignedLedgerOp op) async {
@@ -1527,7 +1562,12 @@ final class GroupWorkspace {
     if (!temporary && !demo) {
       // Do not commit without a durable origin reservation: an in-memory
       // fallback to unknown would be lost on restart with a known marker.
-      await syncStore.recordLocalWrite(ledger.instanceUuid, op);
+      try {
+        await syncStore.recordLocalWrite(ledger.instanceUuid, op);
+      } on Object {
+        _markDegraded(op.groupId);
+        rethrow;
+      }
     }
   }
 
