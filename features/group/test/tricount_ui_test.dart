@@ -300,6 +300,33 @@ void main() {
       }
     },
   );
+  testWidgets('import from an active group opens the new invitation', (
+    tester,
+  ) async {
+    final fixture = (await tester.runAsync(tricountFixture))!;
+    final test = await _mount(
+      tester,
+      existing: true,
+      fetch: (_, _) async => fixture,
+    );
+    try {
+      await _wait(tester, find.byType(AdaptiveScaffold));
+      await tester.tap(find.bySemanticsLabel(RegExp('.*Old group.*')).first);
+      await tester.pumpAndSettle();
+      await _tap(tester, test.t.tricountImport);
+      await _enter(tester);
+      await _tap(tester, test.t.tricountRead);
+      await _tap(tester, test.t.tricountChoose);
+      await _tap(tester, 'Camille 2');
+      await _tap(tester, test.t.tricountCreate, settle: false);
+      await _wait(tester, find.text(test.t.tricountDone));
+      await _tap(tester, test.t.tricountInvite);
+      await _wait(tester, find.byType(KitQrCode));
+      expect(find.text(fixture.title), findsWidgets);
+    } finally {
+      await _close(tester, test);
+    }
+  });
   for (final joining in [false, true]) {
     testWidgets(
       '${joining ? 'joining device' : 'importer'} deduplicates T0 lookups and does not backfill hidden',
