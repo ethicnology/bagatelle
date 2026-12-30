@@ -78,6 +78,54 @@ class _TestPersistentSecrets extends SecretsStore {
   void close() => _store.close();
 }
 
+final class _UnreadableGroupLedger implements GroupLedgerStore {
+  final _store = MemoryLedgerStore();
+  GroupId? unreadable;
+
+  @override
+  String get instanceUuid => _store.instanceUuid;
+  @override
+  Future<void> close() => _store.close();
+  @override
+  Future<void> saveLocalGroup(LocalLedgerGroup group) =>
+      _store.saveLocalGroup(group);
+  @override
+  Future<LocalLedgerGroup?> readLocalGroup(GroupId id) =>
+      _store.readLocalGroup(id);
+  @override
+  Future<List<LocalLedgerGroup>> listGroups() => _store.listGroups();
+  @override
+  Future<void> merge(Iterable<LedgerOpEntry> entries) => _store.merge(entries);
+  @override
+  Future<void> mergeWithLocalGroup(
+    Iterable<LedgerOpEntry> entries,
+    GroupId group,
+    LocalLedgerGroup Function(LocalLedgerGroup?) update,
+  ) => _store.mergeWithLocalGroup(entries, group, update);
+  @override
+  Future<List<StoredLedgerOp>> readOps(
+    GroupId groupId, {
+    int afterLocalSeq = 0,
+    int? limit,
+  }) async {
+    if (groupId == unreadable) throw StateError('Unreadable fixture journal');
+    return _store.readOps(groupId, afterLocalSeq: afterLocalSeq, limit: limit);
+  }
+
+  @override
+  Future<GroupProjection> project(GroupId id) async {
+    if (id == unreadable) throw StateError('Unreadable fixture journal');
+    return _store.project(id);
+  }
+
+  @override
+  Future<void> append(
+    SignedLedgerOp op, {
+    Map<CommitmentFieldId, FieldOpening> openings = const {},
+    LedgerAppendValidator? validate,
+  }) => _store.append(op, openings: openings, validate: validate);
+}
+
 Future<void> _awaitWidget(WidgetTester tester, Finder finder) async {
   for (var i = 0; i < 200; i++) {
     await tester.pump(const Duration(milliseconds: 45));
@@ -497,6 +545,101 @@ void main() {
       await _close(tester, deps);
     }
   });
+
+  testWidgets(
+    'an unreadable last active journal leaves healthy groups usable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final (workspace, healthy, ledger, secrets) = (await tester.runAsync(
+        () async {
+          final ledger = _UnreadableGroupLedger();
+          final secrets = _TestPersistentSecrets();
+          final workspace = GroupWorkspace(
+            ledger: ledger,
+            secrets: secrets,
+            keys: BagatelleKeyManager(secrets),
+            syncStore: SyncStore.memory(),
+            historicalQuote: (_, _) async => null,
+            spotQuote: (_) async => null,
+            inviteBase: Uri.parse('bagatelle://invite'),
+          );
+          Future<GroupId> create(String title) => workspace.create(
+            title: title,
+            members: [(name: 'Alice', weight: 1), (name: 'Bob', weight: 1)],
+            currency: Currency.eur,
+            policy: AccountingPolicy.twoPocketFiatPreserved,
+          );
+          final healthy = await create('Voyage disponible');
+          final broken = await create('Voyage indisponible');
+          await workspace.activate(broken);
+          expect(await workspace.lastActiveGroup(), broken);
+          ledger.unreadable = broken;
+          return (workspace, healthy, ledger, secrets);
+        },
+      ))!;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('fr'),
+            localizationsDelegates:
+                BagatelleLocalizations.localizationsDelegates,
+            supportedLocales: BagatelleLocalizations.supportedLocales,
+            home: GroupScreen(workspace: workspace),
+          ),
+        );
+        await _awaitWidget(
+          tester,
+          find.text('Lecture seule — stockage indisponible'),
+        );
+        expect(find.text('Voyage indisponible'), findsOneWidget);
+        expect(find.byType(KitPersonalBalance), findsNothing);
+        expect(find.byType(KitFormattedAmount), findsNothing);
+        await _tap(tester, find.text('Mes groupes'));
+        expect(
+          find.text('Lecture seule — stockage indisponible').hitTestable(),
+          findsOneWidget,
+        );
+        await _tap(tester, find.text('Voyage disponible'));
+        await _tap(tester, find.text('+ Première dépense'));
+        await _tap(tester, find.text('4').hitTestable());
+        final title = find
+            .descendant(
+              of: find.byType(KitKineticKeypadSheet),
+              matching: find.byType(EditableText),
+            )
+            .first;
+        await tester.enterText(title, 'Train de secours');
+        await _tap(tester, find.text('Ajouter'), settle: false);
+        await _awaitDismissal(tester, find.byType(KitKineticKeypadSheet));
+        await _awaitWidget(tester, find.text('Train de secours'));
+        expect(
+          (await ledger.readOps(healthy)).last.op.payload,
+          isA<ExpenseAdded>(),
+        );
+        await expectLater(ledger.readOps(ledger.unreadable!), throwsStateError);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        Future<void> close() async {
+          await workspace.dispose();
+          await workspace.syncStore.close();
+          await ledger.close();
+          secrets.close();
+        }
+
+        var closed = false;
+        final closing = close().whenComplete(() => closed = true);
+        for (var i = 0; i < 100 && !closed; i++) {
+          await tester.pump();
+          await tester.runAsync(
+            () async => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+        }
+        expect(closed, isTrue);
+        await closing;
+      }
+    },
+  );
 
   testWidgets('inactive preserves Undo, hidden commits a pending deletion', (
     tester,

@@ -619,52 +619,33 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
   Future<void> _refreshOnce() async {
     if (!mounted) return;
     final id = _group;
-    final groups = await workspace.listGroups();
+    try {
+      final groups = await workspace.listGroups();
+      if (!mounted || _group != id) return;
+      _groups = groups;
+    } on Object {
+      // A catalogue failure must not discard the last readable group list.
+    }
     if (!mounted || _group != id) return;
     _GroupData? data;
     if (id != null) {
-      final local = await workspace.ledger.readLocalGroup(id);
-      final rows = await workspace.ledger.readOps(id);
-      final projection = workspace.projectJournal(id, rows);
-      if ((local, projection.genesis?.payload) case (
-        final LocalLedgerGroup local,
-        final GroupCreated created,
-      )) {
-        if (!widget.readOnly) await workspace.discardClaimKeys(id, projection);
-        final storedMe = await workspace.currentMember(id);
-        final boundKey = projection.members[storedMe]?.authorXOnlyPubkeyHex;
-        final matches =
-            storedMe != null &&
-            boundKey != null &&
-            boundKey == await workspace.memberPublicKey(id, storedMe);
+      try {
+        data = await _readGroupData(id);
         if (!mounted || _group != id) return;
-        data = (
-          local: local,
-          projection: projection,
-          names: await workspace.names(
-            id,
-            local: local,
-            rows: rows,
-            projection: projection,
-          ),
-          ops: {for (final row in rows) row.op.opId: row},
-          me: matches ? storedMe : null,
-          lostClaim: storedMe != null && !matches,
-          created: created,
-          durability: await workspace.durability(id),
-        );
+        if (_expensesPocket == null && data != null) {
+          final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
+          final startsInSats = await workspace.startsInSats(id);
+          if (!mounted || _group != id) return;
+          _expensesPocket = startsInSats ? Pocket.sats : fiat;
+          _balance.select(_expensesPocket!);
+        }
+      } on Object {
+        // Do not substitute an empty or previously cached journal.
+        data = null;
       }
     }
     if (!mounted || _group != id) return;
-    if (_expensesPocket == null && data != null) {
-      final fiat = Pocket.fiat(data.created.defaultFiatCurrency);
-      final startsInSats = await workspace.startsInSats(data.local.groupId);
-      if (!mounted || _group != id) return;
-      _expensesPocket = startsInSats ? Pocket.sats : fiat;
-      _balance.select(_expensesPocket!);
-    }
     setState(() {
-      _groups = groups;
       _data = data;
       _loading = false;
     });
@@ -672,6 +653,37 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
       final currency = _spotCurrency = data.created.defaultFiatCurrency;
       unawaited(_refreshSpot(currency));
     }
+  }
+
+  Future<_GroupData?> _readGroupData(GroupId id) async {
+    final local = await workspace.ledger.readLocalGroup(id);
+    final rows = await workspace.ledger.readOps(id);
+    final projection = workspace.projectJournal(id, rows);
+    final created = projection.genesis?.payload;
+    if (local == null || created is! GroupCreated) return null;
+    if (!widget.readOnly) await workspace.discardClaimKeys(id, projection);
+    final storedMe = await workspace.currentMember(id);
+    final boundKey = projection.members[storedMe]?.authorXOnlyPubkeyHex;
+    final matches =
+        storedMe != null &&
+        boundKey != null &&
+        boundKey == await workspace.memberPublicKey(id, storedMe);
+    if (!mounted || _group != id) return null;
+    return (
+      local: local,
+      projection: projection,
+      names: await workspace.names(
+        id,
+        local: local,
+        rows: rows,
+        projection: projection,
+      ),
+      ops: {for (final row in rows) row.op.opId: row},
+      me: matches ? storedMe : null,
+      lostClaim: storedMe != null && !matches,
+      created: created,
+      durability: await workspace.durability(id),
+    );
   }
 
   Future<void> _refreshSpot(Currency currency) async {
@@ -1315,9 +1327,11 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                               Expanded(
                                 child: _loading
                                     ? Center(child: Text(t.loading))
-                                    : data == null
-                                    ? _welcome(context)
-                                    : _active(context, data),
+                                    : data != null
+                                    ? _active(context, data)
+                                    : _group != null
+                                    ? _unavailableGroup(context)
+                                    : _welcome(context),
                               ),
                               if (data == null) _mainInviteNotice(context),
                             ],
@@ -1339,6 +1353,30 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
           ),
         ),
       );
+
+  Widget _unavailableGroup(BuildContext context) {
+    final t = _l10n(context);
+    final local = _groups.where((group) => group.groupId == _group).firstOrNull;
+    return Center(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.all(24),
+        children: [
+          if (local != null)
+            Text(
+              local.localTitle,
+              style: KitTheme.typeOf(context).style(24, weight: 700),
+            ),
+          _note(t.degradedGroup),
+          KitTextControl(
+            t.allMyGroups,
+            primary: true,
+            onTap: () => unawaited(_switcher(context)),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _active(BuildContext context, _GroupData data) =>
       BlocBuilder<BalancesCubit, Pocket>(

@@ -138,7 +138,15 @@ extension _Onboarding on _GroupScreenState {
     }
   }
 
-  Future<(GroupProjection, KitAmount?)> _groupSummary(GroupId group) async {
+  Future<(GroupProjection, KitAmount?)?> _groupSummary(GroupId group) async {
+    try {
+      return await _readGroupSummary(group);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<(GroupProjection, KitAmount?)> _readGroupSummary(GroupId group) async {
     final projection = await workspace.project(group);
     final actor = await workspace.boundMember(group, projection);
     if (actor == null) return (projection, null);
@@ -165,17 +173,21 @@ extension _Onboarding on _GroupScreenState {
   Widget _groupSummaryRow(
     BuildContext context,
     LocalLedgerGroup group,
-    Future<(GroupProjection, KitAmount?)> summary,
+    Future<(GroupProjection, KitAmount?)?> summary,
     VoidCallback onTap,
   ) => StreamBuilder<GroupId>(
     stream: workspace.changes.where((id) => id == group.groupId),
     builder: (context, _) => FutureBuilder(
       future: summary,
       builder: (context, snapshot) {
-        final projection = snapshot.data?.$1;
-        final amount = snapshot.data?.$2;
         final t = _l10n(context);
         final selected = group.groupId == _group;
+        final unavailable =
+            (selected && !_loading && _data == null) ||
+            (snapshot.connectionState == ConnectionState.done &&
+                snapshot.data == null);
+        final projection = unavailable ? null : snapshot.data?.$1;
+        final amount = unavailable ? null : snapshot.data?.$2;
         final balanced =
             projection != null &&
             projection.expenses.isNotEmpty &&
@@ -188,7 +200,7 @@ extension _Onboarding on _GroupScreenState {
         final type = KitTheme.typeOf(context);
         return KitSummaryRow(
           title: group.localTitle,
-          subtitle: workspace.groupDegraded(group.groupId)
+          subtitle: unavailable || workspace.groupDegraded(group.groupId)
               ? t.degradedGroup
               : projection == null
               ? null
