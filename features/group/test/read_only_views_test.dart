@@ -24,6 +24,7 @@ final class _Trip {
   _Trip({
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
     GroupLedgerStore? ledger,
+    SyncStore? syncStore,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
     Future<PublishResult> Function(GroupId)? publishGroup,
     RelayConnection Function(Uri) openRelay = RelayConnection.new,
@@ -35,7 +36,7 @@ final class _Trip {
       ledger: ledger ?? MemoryLedgerStore(),
       secrets: secrets,
       keys: BagatelleKeyManager(secrets),
-      syncStore: SyncStore.memory(),
+      syncStore: syncStore ?? SyncStore.memory(),
       clock: clock ?? () => DateTime.utc(2026, 6, 13, 12),
       historicalQuote: (_, _) async => null,
       spotQuote: (_) async =>
@@ -468,6 +469,47 @@ Finder _section(KitTab tab) => find.byKey(
 );
 
 void main() {
+  testWidgets(
+    'an open readable group keeps the degraded storage notice visible',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      var failOriginWrite = false;
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip(
+          syncStore: SyncStore.memory(
+            persist: (values) async {
+              if (failOriginWrite &&
+                  values.keys.any((key) => key.startsWith('local-writes/'))) {
+                throw StateError('Synthetic origin write failure');
+              }
+            },
+          ),
+        );
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        final notice = find.text('Lecture seule — stockage indisponible');
+        expect(notice, findsNothing);
+        failOriginWrite = true;
+        await _drive(
+          tester,
+          expectLater(trip.expense('Bus', 100, _fiat), throwsStateError),
+        );
+        expect(trip.workspace.groupDegraded(trip.group), isTrue);
+        await _awaitWidget(tester, notice);
+        await tester.pump(const Duration(seconds: 10));
+        expect(notice, findsOneWidget);
+        expect(find.text('Train'), findsOneWidget);
+        expect(find.text('Bus'), findsNothing);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   for (final (locale, self, other) in [
     ('fr', 'Ajouté par toi', 'Ajouté par Camille'),
     ('en', 'Added by you', 'Added by Camille'),
