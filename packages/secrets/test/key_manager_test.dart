@@ -12,6 +12,22 @@ final _context = utf8.encode('bagatelle-discovery-v1');
 const _secp = Secp256k1Adapter();
 
 void main() {
+  for (final slot in DatabaseSlot.values) {
+    for (final substitute in [false, true]) {
+      test(
+        '${slot.name} refuses a dropped or substituted key ($substitute)',
+        () async {
+          final store = _FaultyDbSecrets(slot, substitute);
+          addTearDown(store.close);
+          await expectLater(
+            BagatelleKeyManager(store).getOrCreateDatabaseKey(slot),
+            throwsStateError,
+          );
+        },
+      );
+    }
+  }
+
   test('keeps one different persistent database key for each slot', () async {
     final store = InMemorySecretsStore();
     final manager = BagatelleKeyManager(store);
@@ -155,4 +171,32 @@ void main() {
       );
     },
   );
+}
+
+final class _FaultyDbSecrets extends SecretsStore {
+  _FaultyDbSecrets(this.slot, this.substitute);
+  final DatabaseSlot slot;
+  final bool substitute;
+  final _inner = InMemorySecretsStore();
+  @override
+  bool get isPersistent => _inner.isPersistent;
+  @override
+  Future<Uint8List?> read(String key) => _inner.read(key);
+  @override
+  Future<void> write(String key, Uint8List value) => _inner.write(key, value);
+  @override
+  Future<bool> writeIfAbsent(String key, Uint8List value) async {
+    if (key != 'db.v1/${slot.name}') return _inner.writeIfAbsent(key, value);
+    if (substitute) {
+      final different = Uint8List.fromList(value)..[0] ^= 1;
+      await _inner.write(key, different);
+      different.fillRange(0, different.length, 0);
+    }
+    return true;
+  }
+
+  @override
+  Future<void> delete(String key) => _inner.delete(key);
+  @override
+  void close() => _inner.close();
 }

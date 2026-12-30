@@ -28,9 +28,24 @@ final class BagatelleKeyManager {
   static const _tagInfo = 'bagatelle.tag.v1';
 
   Future<DatabaseKey32> getOrCreateDatabaseKey(DatabaseSlot slot) async {
-    final key = await _getOrCreate('db.v1/${slot.name}', _random32);
+    final name = 'db.v1/${slot.name}';
+    final key = await _getOrCreate(name, _random32);
     try {
       await flush();
+      final durable = await _store.read(name);
+      if (durable == null) throw StateError('Missing durable database key');
+      try {
+        if (durable.length != key.length) {
+          throw StateError('Invalid durable database key');
+        }
+        var difference = 0;
+        for (var i = 0; i < key.length; i++) {
+          difference |= key[i] ^ durable[i];
+        }
+        if (difference != 0) throw StateError('Database key did not persist');
+      } finally {
+        durable.fillRange(0, durable.length, 0);
+      }
       return DatabaseKey32(key);
     } finally {
       key.fillRange(0, key.length, 0);
