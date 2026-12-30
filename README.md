@@ -9,6 +9,7 @@ Accountless, local-first group expense sharing in fiat and sats, synchronized ov
 - **End-to-end encrypted Nostr sync**: Signed ledger operations and detachable field openings are packed into `bagatelle-envelope-v1` (HKDF-SHA256 + AES-256-GCM) blobs and replicated over `wss://` with NIP-40 retention refresh. New persistent groups start with five configurable relays; existing groups keep their saved lists.
 - **Encrypted local persistence**: Native builds use SQLite3 Multiple Ciphers (`chacha20`) fail-closed; Web builds persist serialized store snapshots encrypted with AES-256-GCM in IndexedDB, with keys wrapped by a non-extractable `CryptoKey` under Web Locks single-writer coordination, falling back to a volatile in-memory session in private or insecure contexts.
 - **Portable `.bagatelle` backups**: Export and import authenticated encrypted snapshots to recover or migrate groups independently of relay retention.
+- **Native Tricount import**: Copy a shared group without modifying its source. Private and public builds identify as the official Tricount Android app when importing; this may breach the provider’s terms. The pinned app version and build number will age and must be bumped when the provider stops accepting them. Transfer and income rows remain excluded pending real-source verification.
 - **Bauhaus × Bitkit UI**: Dual OLED (`#000000`) and Paper (`#F4F1E8`) themes with locally bundled Golos Text typography, tabular figures, and deterministic participant totems.
 
 ## Workspace Layout
