@@ -126,6 +126,102 @@ void main() {
     }
   });
 
+  test('v1 and v2 agree at the charter, member and relay bounds', () {
+    const count = 64;
+    const charterBytes = 768;
+    final clock = CoarseHlc(-20000, 257);
+    final members = [
+      for (var n = 0; n < count; n++)
+        LedgerMemberSpec(
+          id: MemberId('m$n'),
+          defaultWeight: n + 1,
+          authorXOnlyPubkeyHex: switch (n) {
+            0 => pubkey(3),
+            1 => pubkey(4),
+            _ => null,
+          },
+          claimXOnlyPubkeyHex: n == count - 1 ? pubkey(5) : null,
+        ),
+    ];
+    final genesis = LedgerOpCodec.sign(
+      hlc: clock,
+      payload: GroupCreated(
+        genesisNonce16: '000102030405060708090a0b0c0d0e0f',
+        accountingPolicy: AccountingPolicy.satsStandardAtT0,
+        defaultFiatCurrency: Currency.eur,
+        members: members,
+        hlc: clock,
+      ),
+      secretKey32: fixtureScalar(3),
+      auxRand32: Uint8List(32),
+    );
+    const titlePrefix = 'Fête 🚀';
+    final names = List<String?>.filled(count, null)
+      ..[0] = '𐐷'
+      ..[1] = ''
+      ..[count - 1] = '旅 🧳';
+    final baseLength = utf8.encode(jsonEncode([titlePrefix, ...names])).length;
+    final title = titlePrefix + 'x' * (charterBytes - baseLength);
+    final charter = [title, ...names];
+    expect(utf8.encode(jsonEncode(charter)), hasLength(charterBytes));
+    final relays = [
+      for (var n = 0; n < 8; n++)
+        'wss://relay$n.invalid/${'p' * (256 - 'wss://relay$n.invalid/'.length)}',
+    ];
+    expect(relays.map((relay) => relay.length), everyElement(256));
+
+    for (final targeted in [false, true]) {
+      final target = targeted ? members.last.id : null;
+      final claim = targeted ? fixtureScalar(5) : null;
+      final legacy = encodeBase64Url(
+        utf8.encode(
+          jsonEncode([
+            encodeBase64Url(seed),
+            LedgerWireCodec.encodeEntry(LedgerOpEntry(genesis)),
+            charter,
+            relays,
+            if (target != null) [target.value, encodeBase64Url(claim!)],
+          ]),
+        ),
+      );
+      final v1 = InviteFragmentCodec.decode('#bagatelle=v1.$legacy');
+      final compact = InviteFragmentCodec.encode(v1);
+      final v2 = InviteFragmentCodec.decode(compact);
+
+      expect(v2.groupId, genesis.groupId);
+      expect(v2.genesis.opId, v1.genesis.opId);
+      expect(v2.genesis.unsignedCoreBytes, v1.genesis.unsignedCoreBytes);
+      expect(v2.genesis.signatureHex == v1.genesis.signatureHex, isTrue);
+      expect(v2.groupTitle, title);
+      expect(v2.accountingPolicy, v1.accountingPolicy);
+      expect(v2.defaultFiatCurrency, v1.defaultFiatCurrency);
+      expect(Bytes32(v2.groupSecret32) == Bytes32(seed), isTrue);
+      expect(v2.members, hasLength(count));
+      expect(v2.members.map((member) => member.id), members.map((m) => m.id));
+      expect(
+        v2.members.map((member) => member.defaultWeight),
+        members.map((m) => m.defaultWeight),
+      );
+      expect(v2.members.map((member) => member.localDisplayName), names);
+      expect(v2.relays.map((uri) => uri.toString()), relays);
+      expect(v2.targetMemberId, target);
+      expect(InviteFragmentCodec.encode(v2) == compact, isTrue);
+      final recovered = v2.takeSlotClaimSecret32();
+      if (claim == null) {
+        expect(recovered, isNull);
+      } else {
+        expect(
+          recovered != null && Bytes32(recovered) == Bytes32(claim),
+          isTrue,
+        );
+        recovered?.fillRange(0, recovered.length, 0);
+        claim.fillRange(0, claim.length, 0);
+      }
+      final legacyClaim = v1.takeSlotClaimSecret32();
+      legacyClaim?.fillRange(0, legacyClaim.length, 0);
+    }
+  });
+
   test('rejects every truncated length and a bit flip at every offset', () {
     final fragment = InviteFragmentCodec.encode(fixture());
     final bytes = base64Url.decode(
