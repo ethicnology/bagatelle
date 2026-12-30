@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,6 +15,37 @@ import 'fixtures.dart';
 import 'tricount_cases.dart' show edit, lucas;
 
 void main() {
+  test('concurrent identical reads share only an in-flight journal', () async {
+    final connection = sqlite3.openInMemory();
+    final ledger = LedgerRepository(
+      await LedgerDatabase.open(NativeDatabase.opened(connection)),
+    );
+    addTearDown(ledger.close);
+    final root = genesis();
+    final bill = sign(root, expense(amount: BigInt.from(100)));
+    await ledger.append(root);
+
+    final (first, second, limited) = await (
+      ledger.readOps(root.groupId),
+      ledger.readOps(root.groupId),
+      ledger.readOps(root.groupId, limit: 1),
+    ).wait;
+    expect(identical(first, second), isTrue);
+    expect(identical(first, limited), isFalse);
+
+    await ledger.append(bill);
+    expect((await ledger.readOps(root.groupId)).map((row) => row.op.opId), [
+      root.opId,
+      bill.opId,
+    ]);
+    connection.execute(
+      'UPDATE ops SET signature = zeroblob(64) WHERE op_id = ?',
+      [bill.opId.toHex()],
+    );
+    await expectLater(ledger.readOps(root.groupId), throwsFormatException);
+    await expectLater(ledger.readOps(root.groupId), throwsFormatException);
+  });
+
   test(
     'a SQLite metadata failure after journal insertion rolls back both',
     () async {
