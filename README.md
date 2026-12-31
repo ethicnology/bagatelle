@@ -56,6 +56,34 @@ Native builds default to `bagatelle://invite#bagatelle=v2.…`. New builds share
 
 For Android App Links, also set `ORG_GRADLE_PROJECT_bagatelleInviteHost=split.example.com` (or the Gradle property `bagatelleInviteHost`). On the same host, serve `/.well-known/assetlinks.json` authorizing `org.ethicnology.bagatelle` and the deployed APK signing certificate's SHA-256 fingerprint. No HTTPS intent filter is registered if the host is unset. A custom-scheme invite can also be pasted into the Web join form.
 
+### Build an unsigned Android release, then sign on your laptop
+
+Use a fresh checkout and rootless Podman. The Android build tools in the image require `linux/amd64`; on macOS start a rootless Podman machine, and on an ARM host make sure the Linux environment can run amd64 containers under emulation. Building the image accepts the Android SDK licenses and downloads the toolchain and dependencies. Do not put signing files in the checkout, pass signing variables, or mount the keystore or your home directory. On a machine with the toolchain already installed, `make apk-unsigned` builds the same release variant without Podman.
+
+```sh
+git clone https://github.com/ethicnology/bagatelle.git "$HOME/bagatelle"
+cd "$HOME/bagatelle" &&
+  podman build --platform linux/amd64 -t localhost/bagatelle-unsigned . &&
+  mkdir -p build/unsigned-apk &&
+  podman run --rm --platform linux/amd64 --network none localhost/bagatelle-unsigned \
+    > build/unsigned-apk/app-arm64-v8a-release-unsigned.apk
+```
+
+Sign **outside** Podman, using Java and Android SDK Build Tools `36.0.0` for your laptop OS. If you do not have Build Tools, install them with Android Studio's SDK Manager or run `sdkmanager --install 'build-tools;36.0.0'` from the standalone Android SDK Command-line Tools. For device installation, also install `platform-tools`. Set `ANDROID_HOME` to your local SDK directory (`$HOME/Android/Sdk` on Linux or `$HOME/Library/Android/sdk` on macOS by default) and replace the keystore path and alias below. Use the same app signing key as the installed release if updating. Enter passwords only at `apksigner`'s interactive prompts.
+
+```sh
+cd "$HOME/bagatelle" &&
+  tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/36.0.0" &&
+  apk_dir=build/unsigned-apk &&
+  "$tools/zipalign" -P 16 -f 4 "$apk_dir/app-arm64-v8a-release-unsigned.apk" "$apk_dir/app-aligned.apk" &&
+  "$tools/apksigner" sign --ks "$HOME/path/to/release.jks" --ks-key-alias YOUR_ALIAS \
+    --out "$apk_dir/bagatelle-arm64-v8a.apk" "$apk_dir/app-aligned.apk" &&
+  "$tools/zipalign" -c -P 16 4 "$apk_dir/bagatelle-arm64-v8a.apk" &&
+  "$tools/apksigner" verify --verbose --print-certs "$apk_dir/bagatelle-arm64-v8a.apk"
+```
+
+Check that the printed certificate SHA-256 fingerprint matches your release certificate before distributing or installing: `"$ANDROID_HOME/platform-tools/adb" install -r "$HOME/bagatelle/build/unsigned-apk/bagatelle-arm64-v8a.apk"`.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — package DAG, causal ledger projection, sync protocol, and Web/native storage architecture.

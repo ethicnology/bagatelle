@@ -6,23 +6,33 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val unsignedRelease = System.getenv("BAGATELLE_UNSIGNED_RELEASE") == "true"
+val requireProductionSigning = System.getenv("BAGATELLE_REQUIRE_PRODUCTION_SIGNING") == "true"
+val debugSigningRequested = project.findProperty("allowDebugSignedRelease") == "true" ||
+    System.getenv("ORG_GRADLE_PROJECT_allowDebugSignedRelease") == "true"
+if (unsignedRelease && requireProductionSigning) {
+    throw GradleException("BAGATELLE_UNSIGNED_RELEASE conflicts with BAGATELLE_REQUIRE_PRODUCTION_SIGNING.")
+}
+if (unsignedRelease && debugSigningRequested) {
+    throw GradleException("BAGATELLE_UNSIGNED_RELEASE conflicts with allowDebugSignedRelease.")
+}
+if (unsignedRelease && project.hasProperty("android.injected.signing.store.file")) {
+    throw GradleException("BAGATELLE_UNSIGNED_RELEASE conflicts with injected Android signing.")
+}
+val allowDebugSignedRelease = !requireProductionSigning && debugSigningRequested
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
-if (keystorePropertiesFile.exists()) {
+if (!unsignedRelease && keystorePropertiesFile.exists()) {
     keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
 }
-val hasReleaseKeystore = keystorePropertiesFile.exists() ||
-    System.getenv("BAGATELLE_KEYSTORE_FILE") != null
-val requireProductionSigning = System.getenv("BAGATELLE_REQUIRE_PRODUCTION_SIGNING") == "true"
-val allowDebugSignedRelease = !requireProductionSigning &&
-    (project.findProperty("allowDebugSignedRelease") == "true" ||
-        System.getenv("ORG_GRADLE_PROJECT_allowDebugSignedRelease") == "true")
+val hasReleaseKeystore = !unsignedRelease &&
+    (keystorePropertiesFile.exists() || System.getenv("BAGATELLE_KEYSTORE_FILE") != null)
 val missingReleaseKeystore = if (requireProductionSigning) {
     "Production release keystore required for distribution (configure android/key.properties or BAGATELLE_KEYSTORE_*). Debug signing is disabled."
 } else {
     "Production release keystore required (configure android/key.properties or BAGATELLE_KEYSTORE_*), or set ORG_GRADLE_PROJECT_allowDebugSignedRelease=true for local/CI verification."
 }
-if (!hasReleaseKeystore && !allowDebugSignedRelease &&
+if (!unsignedRelease && !hasReleaseKeystore && !allowDebugSignedRelease &&
     gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 ) {
     throw GradleException(missingReleaseKeystore)
@@ -116,7 +126,7 @@ android {
 }
 
 // Aggregate tasks may pull in release tasks without naming Release on the CLI.
-if (!hasReleaseKeystore && !allowDebugSignedRelease) {
+if (!unsignedRelease && !hasReleaseKeystore && !allowDebugSignedRelease) {
     val requireReleaseSigning = tasks.register("requireReleaseSigning") {
         doLast { throw GradleException(missingReleaseKeystore) }
     }
