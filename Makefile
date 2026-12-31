@@ -7,13 +7,15 @@ export ANDROID_SDK_ROOT ?= $(ANDROID_HOME)
 export PATH := $(FLUTTER_ROOT)/bin:$(JAVA_HOME)/bin:$(ANDROID_HOME)/platform-tools:$(PATH)
 
 # bash -l may restore the host's login PATH. Set the pinned PATH again inside it.
-HEAVY ?= $(HOME)/bin/heavy
+HEAVY ?= $(wildcard $(HOME)/bin/heavy)
 DART ?= dart
 WEB_OUTPUT ?= build/web
+INVITE_JAVA_PACKAGE := org/ethicnology/bagatelle
+INVITE_TEST_OUTPUT := build/invitation-link-test
 heavy = $(if $(strip $(HEAVY)),$(HEAVY) bash -lc 'export PATH="$$FLUTTER_ROOT/bin:$$JAVA_HOME/bin:$$ANDROID_HOME/platform-tools:$$PATH"; $(1)',$(1))
 web_origin_define = $(if $(strip $(BAGATELLE_WEB_ORIGIN)), "--dart-define=BAGATELLE_WEB_ORIGIN=$(BAGATELLE_WEB_ORIGIN)")
 .DEFAULT_GOAL := audit
-.PHONY: bootstrap deps l10n analyze fix-check unit-test build-runner update-rates web apk apk-prod apk-release apk-unsigned appbundle audit
+.PHONY: bootstrap deps l10n analyze fix-check unit-test invitation-link-test build-runner update-rates web apk apk-prod apk-release apk-unsigned appbundle audit
 
 bootstrap: l10n
 	$(call heavy,dart run melos bootstrap)
@@ -30,8 +32,15 @@ analyze:
 fix-check:
 	$(call heavy,output=$$(dart fix --dry-run 2>&1) || { printf "%s\n" "$$output"; exit 1; }; printf "%s\n" "$$output"; grep -Fxq "Nothing to fix!" <<< "$$output")
 
-unit-test:
+unit-test: invitation-link-test
 	$(call heavy,dart run melos run unit-test && dart run melos run flutter-test)
+
+invitation-link-test:
+	mkdir -p "$(INVITE_TEST_OUTPUT)"
+	javac -d "$(INVITE_TEST_OUTPUT)" \
+		android/app/src/main/java/$(INVITE_JAVA_PACKAGE)/InvitationLink.java \
+		android/app/src/test/java/$(INVITE_JAVA_PACKAGE)/InvitationLinkTest.java
+	java -cp "$(INVITE_TEST_OUTPUT)" org.ethicnology.bagatelle.InvitationLinkTest
 
 build-runner:
 	$(call heavy,dart run melos run build-runner)

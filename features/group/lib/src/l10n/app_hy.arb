@@ -187,6 +187,7 @@
   "confirmOverpayment": "Հաստատիր գերավճարը պահպանելուց առաջ։",
   "waitForValidRate": "Սպասիր վավեր փոխարժեքի։",
   "currentRateUnavailable": "Ընթացիկ փոխարժեքը հասանելի չէ։",
+  "repaymentConversionOutOfRange": "Սատոշիով փոխարկված գումարը գերազանցում է սահմանաչափը։",
   "paymentHashUnverified": "Վճարման հեշ. չստուգված հղում։",
   "invalidLightningProof": "Lightning ապացույցը անվավեր է։",
   "onlySettlementParties": "Միայն երկու կողմերը կարող են գրանցել այս հաշվեհարարը։",

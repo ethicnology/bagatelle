@@ -1316,6 +1316,9 @@ class _GroupScreenState extends State<GroupScreen> with WidgetsBindingObserver {
                                   _note(t.insecureBrowserNotice),
                               ] else if (workspace.temporary)
                                 _note(t.temporarySessionNotice),
+                              if (data != null &&
+                                  workspace.groupDegraded(data.local.groupId))
+                                _note(t.degradedGroup),
                               _pendingRepaymentNotice(context),
                               if (!widget.readOnly &&
                                   data != null &&

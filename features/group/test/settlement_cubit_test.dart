@@ -908,7 +908,10 @@ void main() {
           spot: false,
         );
         RateSnapshot? spot = initial;
-        final workspace = _openWorkspace(resolveSpot: (_) async => spot);
+        final workspace = _openWorkspace(
+          resolveSpot: (_) async => spot,
+          clock: () => when,
+        );
         final group = await _newGroup(workspace);
         final cubit = SettlementCubit(workspace, group);
         addTearDown(cubit.close);
@@ -954,6 +957,7 @@ void main() {
       syncStore: SyncStore.memory(),
       historicalQuote: (_, _) async => null,
       spotQuote: (_) async => rate,
+      clock: () => rate.observedAtUtc,
       inviteBase: Uri.https('bagatelle.app'),
     );
     addTearDown(() async {
@@ -1039,6 +1043,7 @@ GroupWorkspace _openWorkspace({
   RateSnapshot? quote,
   SyncStore? syncStore,
   SpotQuote? resolveSpot,
+  DateTime Function()? clock,
 }) {
   final secrets = InMemorySecretsStore();
   final workspace = GroupWorkspace(
@@ -1048,6 +1053,7 @@ GroupWorkspace _openWorkspace({
     syncStore: syncStore ?? SyncStore.memory(),
     historicalQuote: (_, _) async => null,
     spotQuote: resolveSpot ?? (_) async => quote,
+    clock: clock ?? (quote == null ? null : () => quote.observedAtUtc),
     inviteBase: Uri.https('bagatelle.app'),
   );
   addTearDown(() async {

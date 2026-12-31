@@ -39,6 +39,7 @@ final class GroupWorkspace {
     required this.syncStore,
     required this.historicalQuote,
     required this.spotQuote,
+    this.spotQuoteCacheExpiry,
     required this.inviteBase,
     DateTime Function()? clock,
     this.temporary = false,
@@ -61,6 +62,7 @@ final class GroupWorkspace {
   final SyncStore syncStore;
   final HistoricalQuote historicalQuote;
   final SpotQuote spotQuote;
+  final DateTime? Function(Currency)? spotQuoteCacheExpiry;
   final Uri inviteBase;
   final DateTime Function() clock;
   final bool temporary;
@@ -771,23 +773,12 @@ final class GroupWorkspace {
       }
       await _prepareLocalWrites(invite.groupId);
       await _recordLocalWrite(genesis);
-      var committed = false;
-      try {
-        await invite.join(
-          ledger,
-          keys,
-          onGenesisCommitted: () => committed = true,
-        );
-        if (defaultRelays.isNotEmpty) {
-          await _write(
-            invite.groupId,
-            'relays',
-            defaultRelays.map((uri) => uri.toString()).toList(),
-          );
-        }
-      } finally {
-        if (committed) _localWriteChanged(invite.groupId);
-      }
+      await invite.join(
+        ledger,
+        keys,
+        beforeCommit: () => _persistInitialRelays(invite),
+      );
+      _localWriteChanged(invite.groupId);
       return invite.groupId;
     } finally {
       for (final identity in [...authors.values, ...claims.values]) {
@@ -811,15 +802,18 @@ final class GroupWorkspace {
     final claimSecret = invite.takeSlotClaimSecret32();
     try {
       await _groupWrite(group, () async {
-        await _prepareLocalWrites(group);
-        await invite.join(ledger, keys);
-        if (await _read(group, 'relays') == null) {
-          await _write(
-            group,
-            'relays',
-            invite.relays.map((r) => r.toString()).toList(),
-          );
-        }
+        final existing = await ledger.readLocalGroup(group);
+        await invite.join(
+          ledger,
+          keys,
+          beforeCommit: () async {
+            await _prepareLocalWrites(
+              group,
+              degradeOnFailure: existing != null,
+            );
+            await _persistInitialRelays(invite, rejoining: existing != null);
+          },
+        );
         _changes.add(group);
       });
       if (target != null && claimSecret != null) {
@@ -834,6 +828,24 @@ final class GroupWorkspace {
     } finally {
       claimSecret?.fillRange(0, claimSecret.length, 0);
     }
+  }
+
+  Future<void> _persistInitialRelays(
+    GroupInvite invite, {
+    bool rejoining = false,
+  }) async {
+    final key = _entry(invite.groupId, 'relays');
+    // Only a committed group owns its relay list. A failed first join may
+    // have left different bytes here without passing the durability check.
+    final saved = rejoining ? await secrets.read(key) : null;
+    final expected =
+        saved ??
+        utf8.encode(
+          jsonEncode(invite.relays.map((uri) => uri.toString()).toList()),
+        );
+    if (saved == null) await secrets.write(key, expected);
+    await secrets.flush();
+    await _requireStoredSecret(key, expected);
   }
 
   Future<void> claim(GroupId group, MemberId member) =>
@@ -935,7 +947,10 @@ final class GroupWorkspace {
   Future<({MemberId member, String? name, bool unconfirmed})?> _pendingSlot(
     GroupId group,
   ) async {
-    if (await currentMember(group) != null) return null;
+    if (await currentMember(group) != null &&
+        await boundMember(group, await project(group)) != null) {
+      return null;
+    }
     try {
       final current = await _read(group, 'pendingSlot');
       if (current != null) {
@@ -1523,8 +1538,8 @@ final class GroupWorkspace {
   Future<void> _prepareExistingGroups() async {
     try {
       if (!demo && !temporary) {
-        // A creation interrupted before saving its group row is not listed.
-        // Its unused reservation may remain, but is not a saved journal op.
+        // Interrupted creation can leave a reservation and relay settings,
+        // but neither a listed group nor its genesis.
         for (final group in await ledger.listGroups()) {
           try {
             await _prepareLocalWrites(group.groupId);
@@ -1541,7 +1556,10 @@ final class GroupWorkspace {
     }
   }
 
-  Future<void> _prepareLocalWrites(GroupId group) async {
+  Future<void> _prepareLocalWrites(
+    GroupId group, {
+    bool degradeOnFailure = true,
+  }) async {
     if (temporary || demo) return;
     try {
       await syncStore.prepareLocalWrites(
@@ -1552,7 +1570,7 @@ final class GroupWorkspace {
         },
       );
     } on Object {
-      _markDegraded(group);
+      if (degradeOnFailure) _markDegraded(group);
       rethrow;
     }
   }

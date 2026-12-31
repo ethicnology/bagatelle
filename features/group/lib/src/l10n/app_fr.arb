@@ -187,6 +187,7 @@
   "confirmOverpayment": "Confirme le sur-paiement avant d’enregistrer.",
   "waitForValidRate": "Attends un taux de conversion valide.",
   "currentRateUnavailable": "Taux actuel indisponible.",
+  "repaymentConversionOutOfRange": "Le montant converti en sats dépasse la limite.",
   "paymentHashUnverified": "Hash de paiement : référence non vérifiée.",
   "invalidLightningProof": "Preuve Lightning invalide.",
   "onlySettlementParties": "Seules les deux parties peuvent noter ce règlement.",

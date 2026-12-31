@@ -92,7 +92,7 @@ final class GroupInvite {
   Future<void> join(
     GroupLedgerStore ledger,
     BagatelleKeyManager keys, {
-    void Function()? onGenesisCommitted,
+    Future<void> Function()? beforeCommit,
   }) async {
     final existing = await keys.loadGroupSecret(groupId);
     if (existing != null) {
@@ -116,28 +116,29 @@ final class GroupInvite {
     } finally {
       durable?.fillRange(0, durable.length, 0);
     }
-    await ledger.append(genesis);
-    onGenesisCommitted?.call();
-    if (await ledger.readLocalGroup(groupId) == null) {
-      await ledger.saveLocalGroup(
-        LocalLedgerGroup(
-          groupId: groupId,
-          localTitle: groupTitle,
-          charterJson: jsonEncode({
-            'members': [
-              for (final member in members)
-                [
-                  member.id.value,
-                  member.defaultWeight,
-                  member.localDisplayName,
-                ],
-            ],
-          }),
-          localPrivateRefsJson: '{}',
-          createdAtUtcMinute: genesis.hlc.physicalUtcMinute,
-        ),
-      );
-    }
+    await beforeCommit?.call();
+    await ledger.mergeWithLocalGroup(
+      [LedgerOpEntry(genesis)],
+      groupId,
+      (saved) =>
+          saved ??
+          LocalLedgerGroup(
+            groupId: groupId,
+            localTitle: groupTitle,
+            charterJson: jsonEncode({
+              'members': [
+                for (final member in members)
+                  [
+                    member.id.value,
+                    member.defaultWeight,
+                    member.localDisplayName,
+                  ],
+              ],
+            }),
+            localPrivateRefsJson: '{}',
+            createdAtUtcMinute: genesis.hlc.physicalUtcMinute,
+          ),
+    );
   }
 
   // Use genesis order to avoid repeating IDs/weights in the bounded charter.

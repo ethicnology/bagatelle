@@ -24,10 +24,12 @@ final class _Trip {
   _Trip({
     this.policy = AccountingPolicy.twoPocketFiatPreserved,
     GroupLedgerStore? ledger,
+    SyncStore? syncStore,
     Future<PublishResult> Function(GroupId, {bool force})? synchronizeGroup,
     Future<PublishResult> Function(GroupId)? publishGroup,
     RelayConnection Function(Uri) openRelay = RelayConnection.new,
     DateTime Function()? clock,
+    SpotQuote? resolveSpot,
     SecretsStore? store,
     bool temporary = false,
   }) : secrets = store ?? InMemorySecretsStore() {
@@ -35,11 +37,16 @@ final class _Trip {
       ledger: ledger ?? MemoryLedgerStore(),
       secrets: secrets,
       keys: BagatelleKeyManager(secrets),
-      syncStore: SyncStore.memory(),
+      syncStore: syncStore ?? SyncStore.memory(),
       clock: clock ?? () => DateTime.utc(2026, 6, 13, 12),
       historicalQuote: (_, _) async => null,
-      spotQuote: (_) async =>
-          demoRate(Currency.eur, DateTime.utc(2026, 6, 13, 12), spot: true),
+      spotQuote:
+          resolveSpot ??
+          (_) async => demoRate(
+            Currency.eur,
+            (clock ?? () => DateTime.utc(2026, 6, 13, 12))(),
+            spot: true,
+          ),
       inviteBase: Uri.https('example.invalid'),
       openRelay: openRelay,
       synchronizeGroup: synchronizeGroup,
@@ -467,7 +474,253 @@ Finder _section(KitTab tab) => find.byKey(
   PageStorageKey(tab == KitTab.expenses ? 'expenses-mobile' : 'balances'),
 );
 
+Future<void> _openFiatRepayment(WidgetTester tester) async {
+  await _tap(tester, find.text('Soldes'));
+  await _tap(tester, find.text('Nadia te doit'));
+  await _tap(tester, find.text('Détails / Bitcoin'));
+  await _awaitWidget(tester, find.byType(KitSettlementRecordSheet));
+}
+
 void main() {
+  for (final replacing in [false, true]) {
+    testWidgets(
+      'repayment quote expiry with fake time (reconciling=$replacing)',
+      (tester) async {
+        _viewport(tester, const Size(390, 844));
+        final clock = tester.binding.clock;
+        final start = clock.now();
+        DateTime now() =>
+            DateTime.utc(2026, 6, 13, 12).add(clock.now().difference(start));
+        final first = demoRate(Currency.eur, now(), spot: true);
+        RateSnapshot? spot = first;
+        var reply = Future<RateSnapshot?>.value();
+        var requests = 0;
+        final trip = (await tester.runAsync(() async {
+          final trip = _Trip(
+            clock: now,
+            resolveSpot: (_) async {
+              requests++;
+              return await reply ?? spot;
+            },
+          );
+          await trip.create();
+          await trip.expense('Train', 7950, _fiat, shares: [2]);
+          return trip;
+        }))!;
+        try {
+          await _mount(tester, trip);
+          final form = find.byType(KitSettlementRecordSheet);
+          KitSettlementRecordSheet sheet() =>
+              tester.widget<KitSettlementRecordSheet>(form);
+          BigInt? sats() => sheet().nowQuote?.exactUnits;
+          if (replacing) {
+            final transfer = trip.workspace
+                .transfers(
+                  await _drive(tester, trip.workspace.project(trip.group)),
+                  _fiat,
+                )
+                .single;
+            final draft = SettlementCubit(trip.workspace, trip.group);
+            try {
+              await _drive(tester, draft.convert(true, _fiat));
+              expect(
+                await _drive(
+                  tester,
+                  draft.record(
+                    transfer,
+                    BigInt.from(2000),
+                    null,
+                    pending: true,
+                  ),
+                ),
+                isTrue,
+              );
+            } finally {
+              await draft.close();
+            }
+            await _drive(
+              tester,
+              trip.expense('Change in debt', 100, _fiat, payer: 2, shares: [0]),
+            );
+            expect(
+              await _drive(tester, trip.workspace.pendingRepayment.flush()),
+              isFalse,
+            );
+            await _tap(
+              tester,
+              find.text('Vérifier le remboursement').hitTestable(),
+            );
+            await _awaitWidget(tester, form);
+            final originalSats = first.fiatMinorToSatsExact(
+              BigInt.from(2000),
+              fiatDecimals: 2,
+            );
+            expect(sats(), originalSats);
+            expect(
+              find.descendant(
+                of: find.byType(KitFormattedAmount),
+                matching: find.textContaining('cours convenu'),
+              ),
+              findsOneWidget,
+            );
+            expect(find.text('sats · cours convenu'), findsOneWidget);
+            final before = requests;
+            await tester.pump(const Duration(minutes: 31));
+            expect(sats(), originalSats);
+            expect(requests, before);
+          } else {
+            await _openFiatRepayment(tester);
+            sheet().onUseBitcoin!(true);
+            await tester.pumpAndSettle();
+            expect(sats(), isNotNull);
+            expect(sheet().canRecord, isTrue);
+            await tester.pump(const Duration(minutes: 31));
+            expect(sats(), isNull);
+            expect(sheet().canRecord, isFalse);
+          }
+
+          final refreshed = demoRate(Currency.eur, now(), spot: false);
+          spot = refreshed;
+          final amount = sheet().amountController!;
+          void change(String input) {
+            amount.text = input;
+            sheet().onAmountChanged!(input);
+          }
+
+          final before = requests;
+          change('15,00');
+          await tester.pumpAndSettle();
+          expect(requests, before + 1);
+          expect(
+            sats(),
+            refreshed.fiatMinorToSatsExact(BigInt.from(1500), fiatDecimals: 2),
+          );
+          await tester.pump(const Duration(minutes: 31));
+          expect(sats(), isNull);
+          expect(sheet().canRecord, isFalse);
+
+          final slow = Completer<RateSnapshot?>();
+          reply = slow.future;
+          change('14,00');
+          await tester.pump();
+          expect(sats(), isNull);
+          expect(sheet().canRecord, isFalse);
+          reply = Future<RateSnapshot?>.value();
+          spot = null;
+          change('13,00');
+          await tester.pumpAndSettle();
+          expect(sats(), isNull);
+          final latest = demoRate(Currency.eur, now(), spot: true);
+          slow.complete(latest);
+          await tester.pumpAndSettle();
+          expect(sats(), isNull);
+          expect(sheet().canRecord, isFalse);
+          expect(sheet().recordStatus, 'Taux actuel indisponible.');
+
+          spot = latest;
+          change('12,00');
+          await tester.pumpAndSettle();
+          expect(sats(), isNotNull);
+          if (replacing) {
+            spot = null;
+            final before = requests;
+            change('20,00');
+            await tester.pumpAndSettle();
+            expect(
+              sats(),
+              first.fiatMinorToSatsExact(BigInt.from(2000), fiatDecimals: 2),
+            );
+            expect(requests, before);
+            expect(sheet().quoteLocked, isTrue);
+          }
+          sheet().onUseBitcoin!(false);
+          await tester.pumpAndSettle();
+          expect(sats(), isNull);
+          expect(sheet().useBitcoin, isFalse);
+        } finally {
+          await _tearDownTrip(tester, trip);
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'an exact fiat amount exceeding the sats range cannot be recorded',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip();
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat, shares: [2]);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        await _openFiatRepayment(tester);
+        final form = find.byType(KitSettlementRecordSheet);
+        final sheet = tester.widget<KitSettlementRecordSheet>(form);
+        sheet.onUseBitcoin!(true);
+        await tester.pumpAndSettle();
+        const huge = '10000000000000000';
+        sheet.amountController!.text = huge;
+        sheet.onAmountChanged!(huge);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          find.text('Le montant converti en sats dépasse la limite.'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<KitSettlementRecordSheet>(form).canRecord,
+          isFalse,
+        );
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
+  testWidgets(
+    'an open readable group keeps the degraded storage notice visible',
+    (tester) async {
+      _viewport(tester, const Size(390, 844));
+      var failOriginWrite = false;
+      final trip = (await tester.runAsync(() async {
+        final trip = _Trip(
+          syncStore: SyncStore.memory(
+            persist: (values) async {
+              if (failOriginWrite &&
+                  values.keys.any((key) => key.startsWith('local-writes/'))) {
+                throw StateError('Synthetic origin write failure');
+              }
+            },
+          ),
+        );
+        await trip.create();
+        await trip.expense('Train', 7950, _fiat);
+        return trip;
+      }))!;
+      try {
+        await _mount(tester, trip);
+        final notice = find.text('Lecture seule — stockage indisponible');
+        expect(notice, findsNothing);
+        failOriginWrite = true;
+        await _drive(
+          tester,
+          expectLater(trip.expense('Bus', 100, _fiat), throwsStateError),
+        );
+        expect(trip.workspace.groupDegraded(trip.group), isTrue);
+        await _awaitWidget(tester, notice);
+        await tester.pump(const Duration(seconds: 10));
+        expect(notice, findsOneWidget);
+        expect(find.text('Train'), findsOneWidget);
+        expect(find.text('Bus'), findsNothing);
+      } finally {
+        await _tearDownTrip(tester, trip);
+      }
+    },
+  );
+
   for (final (locale, self, other) in [
     ('fr', 'Ajouté par toi', 'Ajouté par Camille'),
     ('en', 'Added by you', 'Added by Camille'),

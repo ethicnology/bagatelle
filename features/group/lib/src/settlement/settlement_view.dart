@@ -1163,6 +1163,7 @@ class _SettlementFormState extends State<_SettlementForm> {
 
   @override
   void dispose() {
+    widget.cubit.endQuotePreview();
     _amount.dispose();
     super.dispose();
   }
@@ -1211,12 +1212,18 @@ class _SettlementFormState extends State<_SettlementForm> {
       final overpayment = isOverpayment
           ? kitAmount(amount - suggested, pocket)
           : null;
-      final sats = amount == null
-          ? null
-          : state.rate?.fiatMinorToSatsExact(
-              amount,
-              fiatDecimals: pocket.decimals,
-            );
+      final quote = widget.cubit.quoteFor(pocket, amount);
+      BigInt? sats;
+      String? rangeError;
+      if (amount != null && quote != null) {
+        try {
+          sats =
+              widget.cubit.lockedSats(pocket, amount) ??
+              quote.fiatMinorToSatsExact(amount, fiatDecimals: pocket.decimals);
+        } on RangeError {
+          rangeError = t.repaymentConversionOutOfRange;
+        }
+      }
       final media = MediaQuery.of(context);
       final large =
           media.textScaler.scale(15) > 20 ||
@@ -1373,14 +1380,28 @@ class _SettlementFormState extends State<_SettlementForm> {
           },
           amountController: _amount,
           onAmountChanged: (_) {
-            widget.cubit.amountChanged();
+            unawaited(
+              widget.cubit.amountChanged(
+                pocket: pocket,
+                amount: parseAmount(
+                  _amount.text,
+                  pocket,
+                  bitcoinUnit: bitcoinUnit,
+                ),
+              ),
+            );
             setState(_resetPreviousProof);
           },
           onUseBitcoin: widget.canConvert
               ? (enabled) {
-                  if (state.bitcoin == enabled) return;
-                  setState(_resetPreviousProof);
-                  unawaited(widget.cubit.convert(enabled, pocket));
+                  if (state.bitcoin == enabled &&
+                      (!enabled || quote != null || state.rateLoading)) {
+                    return;
+                  }
+                  if (state.bitcoin != enabled) setState(_resetPreviousProof);
+                  unawaited(
+                    widget.cubit.convert(enabled, pocket, amount: amount),
+                  );
                 }
               : null,
           onToggleBitcoinUnit: pocket == Pocket.sats
@@ -1400,7 +1421,17 @@ class _SettlementFormState extends State<_SettlementForm> {
           useBitcoin: state.bitcoin,
           busy: state.busy,
           nowQuote: sats == null ? null : kitAmount(sats, Pocket.sats),
-          recordStatus: state.unavailable || state.needsDebtConsent
+          quoteLocked: state.rateLocked && quote != null,
+          quoteLoading: state.rateLoading,
+          recordStatus:
+              state.bitcoin &&
+                  amount != null &&
+                  quote == null &&
+                  !state.rateLoading
+              ? t.currentRateUnavailable
+              : rangeError != null ||
+                    state.unavailable ||
+                    state.needsDebtConsent
               ? null
               : state.changedSats != null
               ? state.status
@@ -1422,13 +1453,14 @@ class _SettlementFormState extends State<_SettlementForm> {
               (!isOverpayment || state.overpaymentConfirmed) &&
               (!state.bitcoin || (sats != null && sats > BigInt.zero)),
           recordError:
-              state.unavailable || state.needsDebtConsent && !isOverpayment
-              ? t.settlementChangedError
-              : amount == null
-              ? t.invalidAmount
-              : isOverpayment && !state.overpaymentConfirmed
-              ? t.repaymentConfirmExcessFirst
-              : proofChoiceError ?? t.waitForValidRate,
+              rangeError ??
+              (state.unavailable || state.needsDebtConsent && !isOverpayment
+                  ? t.settlementChangedError
+                  : amount == null
+                  ? t.invalidAmount
+                  : isOverpayment && !state.overpaymentConfirmed
+                  ? t.repaymentConfirmExcessFirst
+                  : proofChoiceError ?? t.waitForValidRate),
         ),
       );
     },

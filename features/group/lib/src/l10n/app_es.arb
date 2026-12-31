@@ -187,6 +187,7 @@
   "confirmOverpayment": "Confirma el sobrepago antes de guardar.",
   "waitForValidRate": "Espera un tipo de conversión válido.",
   "currentRateUnavailable": "Tipo de cambio actual no disponible.",
+  "repaymentConversionOutOfRange": "El importe convertido a sats supera el límite.",
   "paymentHashUnverified": "Hash de pago: referencia no verificada.",
   "invalidLightningProof": "Prueba Lightning no válida.",
   "onlySettlementParties": "Solo las dos partes pueden registrar este reembolso.",

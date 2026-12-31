@@ -657,6 +657,10 @@ class BagatelleLocalizationsRu extends BagatelleLocalizations {
   String get currentRateUnavailable => 'Текущий курс недоступен.';
 
   @override
+  String get repaymentConversionOutOfRange =>
+      'Сумма после пересчёта в сатоши превышает предел.';
+
+  @override
   String get paymentHashUnverified => 'Хеш платежа: ссылка не проверена.';
 
   @override

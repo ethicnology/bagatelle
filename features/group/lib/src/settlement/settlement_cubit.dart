@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:flutter/widgets.dart';
 import 'package:kit/kit.dart';
@@ -13,6 +15,8 @@ enum PreviousRepaymentProof { keep, replace, remove }
 
 typedef SettlementDraft = ({
   RateSnapshot? rate,
+  bool rateLocked,
+  bool rateLoading,
   bool bitcoin,
   bool busy,
   bool recorded,
@@ -27,6 +31,8 @@ typedef SettlementDraft = ({
   ({BigInt old, BigInt updated})? changedSats,
 });
 
+typedef _LiveQuote = ({RateSnapshot rate, DateTime expiresAt});
+
 final class SettlementCubit extends Cubit<SettlementDraft> {
   SettlementCubit(
     this.workspace,
@@ -38,6 +44,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
        _l10n = l10n ?? lookupBagatelleLocalizations(const Locale('fr')),
        super((
          rate: replacing?.record.settlementRate,
+         rateLocked: replacing?.record.settlementRate != null,
+         rateLoading: false,
          bitcoin: replacing?.record.settlementRate != null,
          busy: false,
          recorded: false,
@@ -65,9 +73,16 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   final BagatelleLocalizations _l10n;
   final PendingRepayment? _replacing;
   OpenSettlementRequest? _reviewedRequest;
+  Timer? _quoteTimer;
+  DateTime? _quoteExpiry;
+  int _quoteRequest = 0;
+  bool _quotePreviewActive = true;
 
   void _update({
     RateSnapshot? rate,
+    bool clearRate = false,
+    bool? rateLocked,
+    bool? rateLoading,
     bool? bitcoin,
     bool? busy,
     bool? recorded,
@@ -86,7 +101,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   }) {
     if (!isClosed) {
       emit((
-        rate: rate ?? state.rate,
+        rate: clearRate ? null : rate ?? state.rate,
+        rateLocked: rateLocked ?? state.rateLocked,
+        rateLoading: rateLoading ?? state.rateLoading,
         bitcoin: bitcoin ?? state.bitcoin,
         busy: busy ?? state.busy,
         recorded: recorded ?? state.recorded,
@@ -168,34 +185,125 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
     );
   }
 
-  Future<void> convert(bool enabled, Pocket pocket) async {
-    _update(bitcoin: enabled, clearChangedSats: true);
-    if (!enabled || _replacing?.record.settlementRate != null) return;
-    final rate = await _finalizedSpot(pocket);
-    if (!state.bitcoin) return;
-    if (rate == null) {
-      _update(status: _l10n.currentRateUnavailable);
-    } else {
-      _update(rate: rate);
+  Future<void> convert(bool enabled, Pocket pocket, {BigInt? amount}) async {
+    if (state.busy) return;
+    if (!enabled) {
+      _resetQuote();
+      _update(
+        bitcoin: false,
+        clearRate: true,
+        rateLocked: false,
+        rateLoading: false,
+        clearChangedSats: true,
+      );
+      return;
     }
+    await _refreshQuote(pocket, amount);
   }
 
-  void amountChanged() {
+  Future<void> amountChanged({Pocket? pocket, BigInt? amount}) async {
     _update(
       status: state.changedSats != null ? null : state.status,
       overpaymentConfirmed: false,
       clearChangedSats: true,
     );
+    if (state.bitcoin && pocket != null) await _refreshQuote(pocket, amount);
   }
 
-  Future<RateSnapshot?> _finalizedSpot(Pocket pocket) async {
+  SettlementRecorded? _lockedRecord(Pocket pocket, BigInt? amount) {
+    final record = _replacing?.record;
+    return record != null &&
+            record.pocket == pocket &&
+            record.amountDischarged == amount &&
+            record.settlementRate != null
+        ? record
+        : null;
+  }
+
+  RateSnapshot? quoteFor(Pocket pocket, BigInt? amount) {
+    if (!state.bitcoin || amount == null) return null;
+    if (state.rateLocked) return _lockedRecord(pocket, amount)?.settlementRate;
+    return _quoteExpiry?.isAfter(workspace.clock()) == true ? state.rate : null;
+  }
+
+  BigInt? lockedSats(Pocket pocket, BigInt? amount) =>
+      state.bitcoin && state.rateLocked
+      ? _lockedRecord(pocket, amount)?.paidSats
+      : null;
+
+  void _resetQuote() {
+    _quoteRequest++;
+    _quoteTimer?.cancel();
+    _quoteExpiry = null;
+  }
+
+  Future<void> _refreshQuote(Pocket pocket, BigInt? amount) async {
+    _resetQuote();
+    final request = _quoteRequest;
+    final locked = _lockedRecord(pocket, amount);
+    _update(
+      bitcoin: true,
+      rate: locked?.settlementRate,
+      clearRate: locked == null,
+      rateLocked: locked != null,
+      rateLoading: locked == null,
+      clearChangedSats: true,
+    );
+    if (locked != null) return;
+    final quote = await _finalizedSpot(pocket);
+    if (isClosed || !_quotePreviewActive || request != _quoteRequest) return;
+    if (quote == null || !_setLiveQuote(quote)) _dropUnavailableQuote();
+  }
+
+  bool _setLiveQuote(_LiveQuote quote) {
+    final remaining = quote.expiresAt.difference(workspace.clock());
+    if (remaining <= Duration.zero) return false;
+    _quoteTimer?.cancel();
+    _quoteExpiry = quote.expiresAt;
+    if (_quotePreviewActive) {
+      _quoteTimer = Timer(remaining, _dropUnavailableQuote);
+    }
+    _update(rate: quote.rate, rateLoading: false);
+    return true;
+  }
+
+  void _dropUnavailableQuote() {
+    _resetQuote();
+    _update(
+      clearRate: true,
+      rateLoading: false,
+      clearChangedSats: true,
+      status: _l10n.currentRateUnavailable,
+    );
+  }
+
+  void endQuotePreview() {
+    _quotePreviewActive = false;
+    _quoteTimer?.cancel();
+  }
+
+  @override
+  Future<void> close() {
+    _resetQuote();
+    return super.close();
+  }
+
+  Future<_LiveQuote?> _finalizedSpot(Pocket pocket) async {
     try {
       // The workspace resolver applies the pricer's spot freshness policy,
       // including age, cache expiry, and provisional offline fallback.
       final rate = await workspace
           .spotQuote(pocket.currency)
           .timeout(const Duration(seconds: 5));
-      return rate?.finality == RateFinality.finalized ? rate : null;
+      if (rate == null || rate.finality != RateFinality.finalized) return null;
+      final cacheExpiry = workspace.spotQuoteCacheExpiry;
+      final expiresAt = cacheExpiry == null
+          ? rate.observedAtUtc.add(const Duration(minutes: 30))
+          : cacheExpiry(pocket.currency);
+      if (expiresAt == null || !expiresAt.isAfter(workspace.clock())) {
+        return null;
+      }
+      return (rate: rate, expiresAt: expiresAt);
     } on Object {
       return null;
     }
@@ -339,7 +447,9 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
   }) async {
     final pending = stage != null;
     final useBitcoin = state.bitcoin;
-    final quote = state.rate;
+    final quoteRequest = _quoteRequest;
+    final quote = quoteFor(transfer.pocket, amount);
+    final locked = useBitcoin ? _lockedRecord(transfer.pocket, amount) : null;
     if (state.busy ||
         state.recorded ||
         state.unavailable ||
@@ -386,28 +496,40 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
           .checkSettlement(projection, reviewed, preview: preview)
           ?.request;
       RateSnapshot? rate;
-      if (useBitcoin) {
-        final original = (replacing ?? _replacing)?.record;
-        rate =
-            original?.amountDischarged == amount &&
-                original?.pocket == transfer.pocket &&
-                original?.settlementRate != null
-            ? original!.settlementRate
-            : await _finalizedSpot(transfer.pocket);
-        if (rate == null) {
-          _update(busy: false, status: _l10n.currentRateUnavailable);
+      BigInt? paidSats;
+      if (locked != null) {
+        rate = locked.settlementRate;
+        paidSats = locked.paidSats;
+      } else if (useBitcoin) {
+        final fresh = await _finalizedSpot(transfer.pocket);
+        if (quoteRequest != _quoteRequest) {
+          _update(busy: false, status: state.status);
           return false;
         }
+        if (fresh == null) {
+          _dropUnavailableQuote();
+          _update(busy: false, status: state.status);
+          return false;
+        }
+        rate = fresh.rate;
         final decimals = transfer.pocket.decimals;
-        final updated = rate.fiatMinorToSatsExact(
-          amount,
-          fiatDecimals: decimals,
-        );
+        final BigInt updated;
+        try {
+          updated = rate.fiatMinorToSatsExact(amount, fiatDecimals: decimals);
+        } on RangeError {
+          if (!_setLiveQuote(fresh)) _dropUnavailableQuote();
+          _update(busy: false, status: _l10n.repaymentConversionOutOfRange);
+          return false;
+        }
         final old = quote!.fiatMinorToSatsExact(amount, fiatDecimals: decimals);
         if (updated != old) {
           // The next explicit action approves the newly displayed amount.
+          if (!_setLiveQuote(fresh)) {
+            _dropUnavailableQuote();
+            _update(busy: false, status: state.status);
+            return false;
+          }
           _update(
-            rate: rate,
             busy: false,
             overpaymentConfirmed: false,
             changedSats: (old: old, updated: updated),
@@ -418,11 +540,8 @@ final class SettlementCubit extends Cubit<SettlementDraft> {
           );
           return false;
         }
+        paidSats = updated;
       }
-      final paidSats = rate?.fiatMinorToSatsExact(
-        amount,
-        fiatDecimals: transfer.pocket.decimals,
-      );
       final retained = previousProof == PreviousRepaymentProof.keep
           ? replacing
           : null;

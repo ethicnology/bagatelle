@@ -402,7 +402,10 @@ extension _SettingsView on _GroupScreenState {
         if (context.mounted) await _relaySheet(context, group, urls);
       case 'key':
         await _act(() async {
-          final member = await workspace.currentMember(group);
+          final member = await workspace.boundMember(
+            group,
+            await workspace.project(group),
+          );
           if (member == null) throw StateError('Select a member first');
           final key = await workspace.memberPublicKey(group, member);
           await io.copy('${member.value} $key');

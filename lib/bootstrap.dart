@@ -121,6 +121,9 @@ final class AppDependencies {
                   spot: true,
                 )
               : pricer.resolveSpot),
+      spotQuoteCacheExpiry: spotQuote == null && !demo
+          ? (currency) => storage.prices.readSpot(currency)?.expiresAtUtc
+          : null,
       inviteBase: inviteBase,
       clock: clock,
       temporary: !secrets.isPersistent && !demo,
